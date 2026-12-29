@@ -1,0 +1,231 @@
+# Only this fork has this file. It keeps `main` up to date with fursonek/smooth and publishes the builds of the fork.
+# See .github/README.md.
+name: fork
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a build even if the original has no new version
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork
+
+env:
+  UPSTREAM: fursonek/smooth
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Merges into a copy and hands it on as a file. Nothing is pushed before the tests have passed.
+  merge:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      changed: ${{ steps.merge.outputs.changed }}
+      sha: ${{ steps.merge.outputs.sha }}
+      version: ${{ steps.version.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      # A new version of the original is merged exactly as it was published, and what came after it the next time.
+      - id: version
+        env:
+          FORCED: ${{ inputs.release }}
+        run: |
+          tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          [[ $tag =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]
+          # 0.7.1 of the original is 0.7.100 here, then 0.7.101 and so on. So 0.7.2 (0.7.200) is always newer.
+          line="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          first=$((BASH_REMATCH[3] * 100))
+          last=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' \
+            | awk -F. -v line="v$line" -v a="$first" '($1 "." $2) == line && $3 >= a && $3 < a + 100 {print $3}' | sort -n | tail -1)
+          if [ -z "$last" ]; then
+            echo "version=$line.$first" >> "$GITHUB_OUTPUT"
+          elif [ "$FORCED" = true ]; then
+            [ "$last" -lt $((first + 99)) ]
+            echo "version=$line.$((last + 1))" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - id: merge
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags "https://github.com/$UPSTREAM.git" "+refs/heads/main:refs/original/main" "+refs/tags/$TAG:refs/original/$TAG"
+          from="refs/original/$TAG"
+          name="$UPSTREAM $TAG"
+          if git merge-base --is-ancestor "$from" HEAD; then
+            from=refs/original/main
+            name="$UPSTREAM $(git rev-parse --short "$from")"
+          fi
+          before=$(git rev-parse HEAD)
+          if ! git merge --no-edit -m "Merge $name" "$from"; then
+            {
+              echo "\`$name\` ne se fusionne pas tout seul. \`main\` n'a pas bougé. Fichiers en conflit :"
+              echo
+              git diff --name-only --diff-filter=U | sed 's/^/- /'
+              echo
+              echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            } > conflict.md
+            cat conflict.md >> "$GITHUB_STEP_SUMMARY"
+            title="Synchronisation bloquée par un conflit"
+            open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
+            if [ -n "$open" ]; then
+              gh issue edit "$open" -R "$GITHUB_REPOSITORY" --body-file conflict.md
+            else
+              gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body-file conflict.md
+            fi
+            exit 1
+          fi
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ "$sha" != "$before" ]; then
+            git bundle create merge.bundle HEAD "^$before"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "$name" >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.merge.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: merge
+          path: merge.bundle
+          if-no-files-found: error
+
+  # Runs code of others, so it may only read and knows no secret.
+  test:
+    needs: merge
+    if: needs.merge.outputs.changed == 'true' || needs.merge.outputs.version != ''
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - &download
+        if: needs.merge.outputs.changed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: merge
+          path: ${{ runner.temp }}/merge
+      - &merged
+        name: The merged state
+        env:
+          SHA: ${{ needs.merge.outputs.sha }}
+          CHANGED: ${{ needs.merge.outputs.changed }}
+        run: |
+          if [ "$CHANGED" = true ]; then git fetch --no-tags "$RUNNER_TEMP/merge/merge.bundle" HEAD; fi
+          git checkout --detach "$SHA"
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo test --workspace --locked
+
+  build:
+    needs: merge
+    if: needs.merge.outputs.version != ''
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.merge.outputs.version }}
+    steps:
+      - *checkout
+      - *download
+      - *merged
+      - run: rustup update stable --no-self-update && rustup default stable
+      # Only in this build, so that the line never conflicts with the one of the original.
+      - name: The version of the fork
+        run: |
+          own=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          mkdir out
+          awk -v v="$own" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > out/notes.md
+          sed -i "0,/^version = \"$own\"\$/s//version = \"$VERSION\"/" Cargo.toml
+          cargo update --workspace
+      - run: cargo build --release --locked -p smooth-shell
+      - name: It says what it should
+        run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth $VERSION"
+      - run: cp target/release/smooth.exe out/ && cd out && sha256sum -t smooth.exe > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out
+          if-no-files-found: error
+
+  # The key may push to this repository and nothing else. The token of a workflow may not: it is refused as soon as the
+  # original has changed one of its own workflows. Nothing that was merged is run here.
+  push:
+    needs: [merge, test, build]
+    if: >-
+      !cancelled() && needs.merge.outputs.changed == 'true' && needs.test.result == 'success'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          ssh-key: ${{ secrets.SYNC_KEY }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: merge
+          path: ${{ runner.temp }}/merge
+      - env:
+          SHA: ${{ needs.merge.outputs.sha }}
+        run: |
+          git fetch --no-tags "$RUNNER_TEMP/merge/merge.bundle" HEAD
+          test "$(git rev-parse FETCH_HEAD)" = "$SHA"
+          git push origin "$SHA:refs/heads/main"
+      - name: A conflict that was reported is over
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue list -R "$GITHUB_REPOSITORY" --state open --json number,title \
+            --jq '.[] | select(.title == "Synchronisation bloquée par un conflit").number' \
+            | xargs -r -n1 gh issue close -R "$GITHUB_REPOSITORY" --comment "La synchronisation est repassée."
+
+  publish:
+    needs: [merge, test, build, push]
+    if: >-
+      !cancelled() && needs.test.result == 'success' && needs.build.result == 'success'
+      && (needs.push.result == 'success' || needs.merge.outputs.changed != 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.merge.outputs.version }}
+      SHA: ${{ needs.merge.outputs.sha }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+      - run: sha256sum --check --strict SHA256SUMS.txt
+        working-directory: out
+      - run: |
+          gh release create "v$VERSION" out/smooth.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "Smooth $VERSION (fork)" --notes-file out/notes.md --latest
