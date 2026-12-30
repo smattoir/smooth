@@ -80,7 +80,7 @@ See 'Alt+Tab brings them back' (!(Panel))
 # Extras on the left, and the button for the themes in it. The panel is 880 x 620, in the middle of the screen.
 $l = $r.L; $t = $r.T
 [U]::Click($l + 87, $t + 556); Start-Sleep 2
-[U]::Click($l + 802, $t + 355); Start-Sleep 3; Shot '8-themes'
+[U]::Click($l + 802, $t + 405); Start-Sleep 3; Shot '8-themes'
 [U]::Click(30, 300); Start-Sleep 2; Shot '9-themes-behind'
 $p = Panel
 See "the themes are a window too: $(if ($p) { [U]::Title($p) })" ($p -and [U]::Title($p) -eq 'Themes')
