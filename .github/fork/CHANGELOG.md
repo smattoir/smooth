@@ -10,7 +10,10 @@ Versions up to 0.7.111 are only in French.
 
 - Turn the mouse wheel over the icon of an app on the bar to make that app louder or quieter. Over the preview of one window it is
   only that window, if the program has a separate sound for each; browsers have a single one for all their windows. It is on from
-  now on, and can be switched off under Taskbar, "Scrolling over an app".
+  now on, and can be switched off under Apps and windows, "Scrolling over an app".
+
+- Tray icons pinned to the bar are next to the weather and the clock, and no longer on their own. They can be an island of their own
+  again under Islands.
 
 ### Fixed
 

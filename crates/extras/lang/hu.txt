@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = Letöltés és telepítés…
 Could not download Windhawk. Nothing was changed = A Windhawk nem tölthető le. Semmi sem változott
 Brings the settings back where you left them, up to two minutes after they closed = Visszahozza a beállításokat ott, ahol abbahagyta, a bezárás után két percig
+Tray icons next to the weather and the clock = Tálcaikonok az időjárás és az óra mellett

@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = Λήψη και εγκατάσταση…
 Could not download Windhawk. Nothing was changed = Δεν ήταν δυνατή η λήψη του Windhawk. Δεν άλλαξε τίποτα
 Brings the settings back where you left them, up to two minutes after they closed = Επαναφέρει τις ρυθμίσεις εκεί που τις αφήσατε, έως δύο λεπτά μετά το κλείσιμο
+Tray icons next to the weather and the clock = Εικονίδια περιοχής ειδοποιήσεων δίπλα στον καιρό και το ρολόι

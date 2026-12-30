@@ -7,6 +7,7 @@ pub mod pad;
 pub mod signs;
 pub mod sound;
 pub mod themes;
+pub mod tray;
 pub mod walls;
 
 use crate::acts::At;

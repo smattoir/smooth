@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = Se descarcă și se instalează…
 Could not download Windhawk. Nothing was changed = Windhawk nu a putut fi descărcat. Nu s-a schimbat nimic
 Brings the settings back where you left them, up to two minutes after they closed = Readuce setările acolo unde le-ați lăsat, până la două minute după închidere
+Tray icons next to the weather and the clock = Pictograme de notificare lângă vreme și ceas

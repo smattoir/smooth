@@ -153,7 +153,9 @@ pub fn widget_owner(what: &What) -> Option<Island> {
 /// Opening one panel closes the one before, which can move its island.
 pub fn anchored(what: &What, from: Rect, places: &[(Island, Rect)]) -> Rect {
     let Some(island) = widget_owner(what) else { return from };
-    places.iter().find(|p| p.0 == island).map_or(from, |p| p.1)
+    let at = |i| places.iter().find(|p| p.0 == i);
+    // The icons of the tray can be in that of the clock.
+    at(island).or_else(|| at(Island::Status).filter(|_| island == Island::Tray)).map_or(from, |p| p.1)
 }
 
 /// Islands that are switched on and find no room on a screen.
@@ -352,6 +354,7 @@ mod tests {
     fn tray_only_takes_space_for_visible_pins() {
         let sh = shared();
         let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.extras.tray_inside = false;
         let original = islands(&st, &sh, &mut ctx, None);
         st.cfg.bar.toggle_tray_pin("app:chat:1");
         assert_eq!(islands(&st, &sh, &mut ctx, None), original);

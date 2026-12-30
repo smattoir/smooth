@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = Жүктеліп, орнатылуда…
 Could not download Windhawk. Nothing was changed = Windhawk жүктелмеді. Ештеңе өзгертілген жоқ
 Brings the settings back where you left them, up to two minutes after they closed = Баптауларды жабылғаннан кейін екі минутқа дейін қалған жерінен қайта ашады
+Tray icons next to the weather and the clock = Трей белгішелері ауа райы мен сағаттың жанында

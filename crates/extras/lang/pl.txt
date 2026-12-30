@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = Pobieranie i instalowanie…
 Could not download Windhawk. Nothing was changed = Nie udało się pobrać Windhawk. Nic nie zmieniono
 Brings the settings back where you left them, up to two minutes after they closed = Przywraca ustawienia tam, gdzie je zostawiono, do dwóch minut po zamknięciu
+Tray icons next to the weather and the clock = Ikony zasobnika obok pogody i zegara

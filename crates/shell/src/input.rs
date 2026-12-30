@@ -243,7 +243,7 @@ impl App {
                         self.feel(n, slot, place, None);
                         self.point(n, None);
                         self.grab = Grab::Tray;
-                        self.st.tray_drag = Some(TrayDrag { key, pinned: slot == Slot::Bar(Island::Tray), to: TrayDrop::Keep });
+                        self.st.tray_drag = Some(TrayDrag { key, pinned: matches!(slot, Slot::Bar(_)), to: TrayDrop::Keep });
                         self.dirty |= topic::TRAY;
                         self.drag_tray();
                     }
@@ -752,7 +752,7 @@ impl App {
                 }
                 self.feel(n, slot, place, Some((x, y)));
                 // Next to its icons the island of the tray is taken itself. What is below them is the edge of the screen and counts as the icon.
-                let beside = slot == Slot::Bar(Island::Tray) && r.contains(x, y) && !r.center(24.0, 24.0).contains(x, y);
+                let beside = matches!(slot, Slot::Bar(Island::Tray | Island::Status)) && r.contains(x, y) && !r.center(24.0, 24.0).contains(x, y);
                 let drag = spot.drag.clone().filter(|_| !beside);
                 let pin = match &spot.act {
                     Act::StartTile(tile) => Some(tile.clone()),

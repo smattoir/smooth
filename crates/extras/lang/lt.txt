@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = Atsisiunčiama ir diegiama…
 Could not download Windhawk. Nothing was changed = Nepavyko atsisiųsti Windhawk. Niekas nepakeista
 Brings the settings back where you left them, up to two minutes after they closed = Grąžina nustatymus ten, kur baigėte, iki dviejų minučių po uždarymo
+Tray icons next to the weather and the clock = Dėklo piktogramos šalia orų ir laikrodžio

@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = Mengunduh dan memasang…
 Could not download Windhawk. Nothing was changed = Windhawk tidak dapat diunduh. Tidak ada yang diubah
 Brings the settings back where you left them, up to two minutes after they closed = Membuka kembali pengaturan di tempat terakhir, hingga dua menit setelah ditutup
+Tray icons next to the weather and the clock = Ikon baki di samping cuaca dan jam

@@ -6,7 +6,9 @@ La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le prog
 
 ### Ajouté
 
-- Tournez la molette sur l'icône d'une application dans la barre pour monter ou baisser son volume. Sur l'aperçu d'une fenêtre, seule cette fenêtre change, si le programme a un son séparé pour chacune ; les navigateurs n'en ont qu'un pour toutes leurs fenêtres. C'est activé dès maintenant, et cela se coupe dans Barre des tâches, « Molette sur une application ».
+- Tournez la molette sur l'icône d'une application dans la barre pour monter ou baisser son volume. Sur l'aperçu d'une fenêtre, seule cette fenêtre change, si le programme a un son séparé pour chacune ; les navigateurs n'en ont qu'un pour toutes leurs fenêtres. C'est activé dès maintenant, et cela se coupe dans Applications et fenêtres, « Molette sur une application ».
+
+- Les icônes de la zone de notification épinglées à la barre se rangent à côté de la météo et de l'heure, au lieu d'être à part. Un interrupteur dans Îlots permet de les remettre séparément.
 
 ### Corrigé
 

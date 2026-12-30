@@ -22,6 +22,11 @@ pub fn back_row(l: &mut List) {
     let on = l.ui.st.cfg.extras.back_key;
     l.toggle("Alt+Z", xt("Brings the settings back where you left them, up to two minutes after they closed"), on, |c| c.extras.back_key ^= true);
 }
+/// Shown with the other settings of the tray.
+pub fn tray_row(l: &mut List) {
+    let on = l.ui.st.cfg.extras.tray_inside;
+    l.toggle(xt("Tray icons next to the weather and the clock"), "", on, |c| c.extras.tray_inside ^= true);
+}
 /// What starts over with this page.
 pub const KEYS: &[&str] = &[
     "extras.outline",
@@ -48,6 +53,7 @@ pub const KEYS: &[&str] = &[
     "extras.board_bar",
     "extras.board_keys",
     "extras.back_key",
+    "extras.tray_inside",
     "extras.auto_update",
     "extras.notes_online",
     "extras.follow",

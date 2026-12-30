@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = Скачивание и установка…
 Could not download Windhawk. Nothing was changed = Не удалось скачать Windhawk. Ничего не изменено
 Brings the settings back where you left them, up to two minutes after they closed = Возвращает настройки туда, где вы остановились, в течение двух минут после закрытия
+Tray icons next to the weather and the clock = Значки трея рядом с погодой и часами

@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = 正在下載並安裝…
 Could not download Windhawk. Nothing was changed = 無法下載 Windhawk。未做任何變更
 Brings the settings back where you left them, up to two minutes after they closed = 關閉後兩分鐘內，可在原來的位置重新開啟設定
+Tray icons next to the weather and the clock = 系統匣圖示顯示在天氣和時鐘旁邊

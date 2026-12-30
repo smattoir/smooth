@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = Preuzimanje i instaliranje…
 Could not download Windhawk. Nothing was changed = Windhawk se nije mogao preuzeti. Ništa nije promijenjeno
 Brings the settings back where you left them, up to two minutes after they closed = Vraća postavke ondje gdje ste stali, do dvije minute nakon zatvaranja
+Tray icons next to the weather and the clock = Ikone obavijesti pokraj vremena i sata

@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = İndiriliyor ve yükleniyor…
 Could not download Windhawk. Nothing was changed = Windhawk indirilemedi. Hiçbir şey değiştirilmedi
 Brings the settings back where you left them, up to two minutes after they closed = Ayarları kapandıktan sonra iki dakika içinde kaldığınız yerden açar
+Tray icons next to the weather and the clock = Tepsi simgeleri hava durumu ve saatin yanında

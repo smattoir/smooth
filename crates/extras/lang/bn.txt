@@ -252,3 +252,4 @@ Smooth downloads Windhawk from its official site and turns it on (asks admin) = 
 Downloading and installing… = ডাউনলোড ও ইনস্টল হচ্ছে…
 Could not download Windhawk. Nothing was changed = Windhawk ডাউনলোড করা যায়নি। কিছুই বদলায়নি
 Brings the settings back where you left them, up to two minutes after they closed = বন্ধ হওয়ার দুই মিনিটের মধ্যে সেটিংস যেখানে ছিল সেখানেই ফিরিয়ে আনে
+Tray icons next to the weather and the clock = আবহাওয়া ও ঘড়ির পাশে ট্রে আইকন
