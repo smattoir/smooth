@@ -26,7 +26,10 @@ impl Pixels {
     }
     /// Shrink by averaging; used for colour extraction and blurring.
     pub fn shrink(&self, w: u32, h: u32) -> Pixels {
-        let (w, h) = (w.clamp(1, self.w.max(1)), h.clamp(1, self.h.max(1)));
+        if self.w == 0 || self.h == 0 || self.bgra.len() < (self.w as usize) * (self.h as usize) * 4 {
+            return Pixels { w: 0, h: 0, bgra: vec![] };
+        }
+        let (w, h) = (w.clamp(1, self.w), h.clamp(1, self.h));
         let mut out = Vec::with_capacity((w * h * 4) as usize);
         for y in 0..h {
             let (y0, y1) = (y * self.h / h, ((y + 1) * self.h / h).max(y * self.h / h + 1));
@@ -197,15 +200,41 @@ fn premultiply(p: &mut Pixels) {
         }
     }
 }
+fn from_monochrome(mask: &Pixels) -> Option<Pixels> {
+    if mask.w == 0 || mask.h < 2 || !mask.h.is_multiple_of(2) {
+        return None;
+    }
+    let h = mask.h / 2;
+    let half = (mask.w * h * 4) as usize;
+    if mask.bgra.len() < half * 2 {
+        return None;
+    }
+    let mut bgra = Vec::with_capacity(half);
+    for (a, x) in mask.bgra[..half].as_chunks::<4>().0.iter().zip(mask.bgra[half..half * 2].as_chunks::<4>().0) {
+        if a[0] == 0 {
+            bgra.extend_from_slice(&[x[0], x[1], x[2], 255]);
+        } else {
+            bgra.extend_from_slice(&[0, 0, 0, 0]);
+        }
+    }
+    Some(Pixels { w: mask.w, h, bgra })
+}
 pub fn from_hicon(icon: HICON) -> Option<Pixels> {
     unsafe {
         let mut i = ICONINFO::default();
         GetIconInfo(icon, &mut i).ok()?;
         let color = (!i.hbmColor.is_invalid()).then(|| from_hbitmap(i.hbmColor)).flatten();
-        let mask = from_hbitmap(i.hbmMask);
-        let _ = DeleteObject(i.hbmColor.into());
-        let _ = DeleteObject(i.hbmMask.into());
-        let mut p = color?;
+        let mask = (!i.hbmMask.is_invalid()).then(|| from_hbitmap(i.hbmMask)).flatten();
+        if !i.hbmColor.is_invalid() {
+            let _ = DeleteObject(i.hbmColor.into());
+        }
+        if !i.hbmMask.is_invalid() {
+            let _ = DeleteObject(i.hbmMask.into());
+        }
+        let mut p = match color {
+            Some(c) => c,
+            None => return from_monochrome(&mask?),
+        };
         if p.bgra.as_chunks::<4>().0.iter().all(|q| q[3] == 0) {
             // An old icon without alpha: the mask says what is transparent.
             let m = mask?;
@@ -405,5 +434,20 @@ mod tests {
         p.blur(6);
         assert!(p.bgra.iter().all(|v| *v == 100));
         assert_eq!(p.shrink(4, 4).bgra, vec![100; 64]);
+        let empty = Pixels { w: 0, h: 0, bgra: vec![] }.shrink(4, 4);
+        assert_eq!((empty.w, empty.h, empty.bgra.len()), (0, 0, 0));
+    }
+    #[test]
+    fn monochrome_icon_uses_and_and_xor_masks() {
+        let mask = Pixels {
+            w: 2,
+            h: 2,
+            // Top row (AND): opaque, transparent. Bottom row (XOR): white, white.
+            bgra: vec![0, 0, 0, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0],
+        };
+        let p = from_monochrome(&mask).unwrap();
+        assert_eq!((p.w, p.h), (2, 1));
+        assert_eq!(p.bgra, vec![255, 255, 255, 255, 0, 0, 0, 0]);
+        assert!(from_monochrome(&Pixels { w: 2, h: 3, bgra: vec![0; 24] }).is_none());
     }
 }
