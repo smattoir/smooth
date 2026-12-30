@@ -1,6 +1,6 @@
 //! Space on a chosen file, and Space or Esc while it is shown. A hook on a thread of its own looks at those two; any other key
 //! only counts as writing a name in Explorer, and none is kept. The hook is there only while Explorer or the desktop is in
-//! front, so no other program's keys go through it.
+//! front, or has just been said to be, so the keys of other programs do not go through it.
 //!
 //! From PixelPerch, Copyright (c) 2026 Rover1218, see `LICENSE-PIXELPERCH`.
 use super::{is_open, over, Ask, News};
@@ -28,6 +28,8 @@ struct Typed {
 thread_local! {
     static TO: RefCell<Option<(Sender<Ask>, Post<News>)>> = const { RefCell::new(None) };
     static HOOK: Cell<Option<HHOOK>> = const { Cell::new(None) };
+    /// While it is not clear whether Explorer is being left: what wakes us, and how often it still does.
+    static LEAVING: Cell<(usize, u32)> = const { Cell::new((0, 0)) };
     static TYPED: RefCell<Typed> = const { RefCell::new(Typed { at: 0, held: None }) };
 }
 
@@ -81,6 +83,12 @@ fn at_the_files() -> bool {
     }
 }
 
+/// Another program is in front than the one with that window. Our own do not count, and neither does it when none is.
+pub fn elsewhere(window: isize) -> bool {
+    let front = unsafe { GetForegroundWindow() };
+    !front.is_invalid() && id(front) != window && wins::pid(front) != std::process::id()
+}
+
 /// Have the keys come past, or no longer.
 fn listen(on: bool) {
     unsafe {
@@ -96,15 +104,43 @@ fn listen(on: bool) {
         }
     }
 }
-/// Another window came to the front.
+/// Another window came to the front, or is said to have. With much to do Windows says so a second before it is true, and Excel
+/// says so of its hidden window when it is to show a file. So the keys come past if either of the two shows files: where they go
+/// is looked at with each of them.
 unsafe extern "system" fn came(_: HWINEVENTHOOK, _: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
-    listen(shows_files(h));
+    // Windows shows a picture in the place of a window that does not answer, and does not say when it is back.
+    if wins::class(h) == "Ghost" {
+        return;
+    }
+    let said = shows_files(h);
+    let still = !said && shows_files(unsafe { GetForegroundWindow() });
+    listen(said || still);
     // The file belongs to the window it was chosen in.
     TO.with_borrow(|to| {
-        if let Some((_, post)) = to.as_ref().filter(|_| is_open().is_some_and(|w| w != id(h))) {
+        if let Some((_, post)) = to.as_ref().filter(|_| is_open().is_some_and(elsewhere)) {
             over(Some(post));
         }
     });
+    // Explorer is still in front, and may be left in a moment or not at all.
+    let (timer, _) = LEAVING.get();
+    if still {
+        LEAVING.set((unsafe { SetTimer(None, timer, 500, Some(leaving)) }, 10));
+    } else if timer != 0 {
+        stop_waiting(timer);
+    }
+}
+unsafe extern "system" fn leaving(_: HWND, _: u32, timer: usize, _: u32) {
+    let still = shows_files(unsafe { GetForegroundWindow() });
+    let (_, looks) = LEAVING.get();
+    LEAVING.set((timer, looks.saturating_sub(1)));
+    if !still || looks <= 1 {
+        stop_waiting(timer);
+        listen(still);
+    }
+}
+fn stop_waiting(timer: usize) {
+    let _ = unsafe { KillTimer(None, timer) };
+    LEAVING.set((0, 0));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

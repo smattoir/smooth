@@ -115,8 +115,9 @@ pub fn window() -> isize {
 
 /// How often it is looked whether another file is chosen, while one is shown.
 const FOLLOW: Duration = Duration::from_millis(150);
-/// So long after the last key or click, in milliseconds, nothing more comes of it.
-const SETTLED: u32 = 1000;
+/// So long after the last key or click, in milliseconds, nothing more comes of it. An answer of Explorer counts by when it was
+/// asked: with much to do it takes seconds, and by then the next key may have been pressed.
+const SETTLED: i32 = 1000;
 
 struct Now {
     turn: u32,
@@ -127,12 +128,18 @@ struct Now {
     trail: Vec<String>,
     /// What is shown.
     path: String,
+    /// When Explorer was asked the question it answered last.
+    asked: u32,
 }
 
-fn since_input() -> u32 {
+/// Whether another file may be chosen since Explorer was last asked. The clock begins again every seven weeks.
+fn unsettled(asked: u32, last_input: u32) -> bool {
+    (asked.wrapping_sub(last_input) as i32) < SETTLED
+}
+fn last_input() -> u32 {
     let mut i = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     let _ = unsafe { GetLastInputInfo(&mut i) };
-    unsafe { GetTickCount() }.wrapping_sub(i.dwTime)
+    i.dwTime
 }
 /// The Space has only just gone to Explorer, and may choose a file there first.
 fn first(window: isize) -> Option<String> {
@@ -168,10 +175,10 @@ fn work(asked: Receiver<Ask>, post: Post<News>) {
                 now = None;
             }
             (Some(Ask::Look), None) => {
-                let window = wins::foreground();
+                let (window, asked) = (wins::foreground(), unsafe { GetTickCount() });
                 let Some(chosen) = Some(window).filter(|w| keys::shows_files(hwnd(*w))).and_then(first) else { continue };
                 if show(&chosen, window, false, true) {
-                    now = Some(Now { turn, window, path: chosen.clone(), chosen, trail: vec![] });
+                    now = Some(Now { turn, window, path: chosen.clone(), chosen, trail: vec![], asked });
                 }
             }
             (Some(Ask::Into(path)), Some(n)) => {
@@ -191,14 +198,32 @@ fn work(asked: Receiver<Ask>, post: Post<News>) {
                 let all = Some(chosen::all(n.window)).filter(|all| all.contains(&n.path));
                 post(News::Chosen(n.path.clone(), all.unwrap_or_else(|| vec![n.path.clone()])));
             }
-            (None, Some(n)) if since_input() < SETTLED => {
+            (None, Some(n)) if keys::elsewhere(n.window) => over(Some(&post)),
+            (None, Some(n)) if unsettled(n.asked, last_input()) => {
+                n.asked = unsafe { GetTickCount() };
                 if let Some(path) = chosen::chosen(n.window).filter(|p| *p != n.chosen) {
-                    n.trail.clear();
-                    (n.chosen, n.path) = (path.clone(), path);
-                    show(&n.path, n.window, false, true);
+                    if show(&path, n.window, false, true) {
+                        n.trail.clear();
+                        (n.chosen, n.path) = (path.clone(), path);
+                    }
                 }
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explorer_is_asked_until_an_answer_is_newer_than_the_last_key() {
+        assert!(unsettled(5000, 5000) && unsettled(5900, 5000));
+        assert!(!unsettled(6000, 5000) && !unsettled(90_000, 5000));
+        // It took its time to answer, and another key was pressed meanwhile.
+        assert!(unsettled(5000, 6500));
+        // The clock has begun again.
+        assert!(unsettled(u32::MAX - 100, 300) && !unsettled(1200, u32::MAX - 100));
     }
 }
