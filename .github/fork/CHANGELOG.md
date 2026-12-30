@@ -3,6 +3,14 @@
 Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
 Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.7.108
+
+### Corrigé
+
+- **Désactivation de Windhawk `OS26 Liquid Glass`** : arrête désormais Windhawk proprement (`-exit -wait` puis arrêt sans `-Force`)
+  *avant* de remettre les réglages dans le registre, sans déclencher de rechargement XAML en plein déchargement — ce qui évite
+  l'erreur `0xc0000005` de `explorer.exe` quand une fenêtre de l'Explorateur est ouverte.
+
 ## 0.7.107
 
 ### Nouveau

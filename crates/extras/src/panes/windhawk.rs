@@ -177,9 +177,13 @@ fn ps_quote(s: &str) -> String {
 /// Build the PowerShell script that applies `OS26 Liquid Glass` in Windhawk.
 pub fn enable_script(before: &Before, now: u32) -> String {
     let mut lines = vec!["$ErrorActionPreference = 'Stop'".to_string()];
+    let running = before.was_running;
     for m in &before.disabled_others {
         let k = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{m}"));
         lines.push(format!("if (Test-Path {k}) {{ Set-ItemProperty -Path {k} -Name Disabled -Value 1 -Type DWord }}"));
+    }
+    if running && !before.disabled_others.is_empty() {
+        lines.push("Start-Sleep -Milliseconds 400".into());
     }
     let mk = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{EXPLORER_MOD}"));
     let sk = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{EXPLORER_MOD}\Settings"));
@@ -193,24 +197,37 @@ pub fn enable_script(before: &Before, now: u32) -> String {
 }
 
 /// Build the PowerShell script that restores Windhawk to `before`.
+/// When Windhawk is being stopped (`!before.was_running`), we MUST stop Windhawk gracefully FIRST
+/// (without triggering a live `SettingsChangeTime` XAML reload right before unload, which races in
+/// `explorer.exe` and causes `0xc0000005`), and only restore registry values once Windhawk has stopped.
 pub fn disable_script(before: &Before, now: u32) -> String {
     let mut lines = vec!["$ErrorActionPreference = 'Stop'".to_string()];
     let mk = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{EXPLORER_MOD}"));
     let sk = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{EXPLORER_MOD}\Settings"));
+    if !before.was_running {
+        lines.push("$img = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Windhawk' -ErrorAction SilentlyContinue).ImagePath".into());
+        lines.push("$wh = if ($img -match '^\"([^\"]+)\"') { $Matches[1] } elseif ($img) { $img.Split(' ')[0] } else { '' }".into());
+        lines.push("if ($wh -and (Test-Path $wh)) { Start-Process -FilePath $wh -ArgumentList '-exit','-wait' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue }".into());
+        lines.push("$svc = Get-Service Windhawk -ErrorAction SilentlyContinue".into());
+        lines.push("if ($svc -and $svc.Status -ne 'Stopped') { Stop-Service Windhawk -ErrorAction SilentlyContinue; $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(10)) }".into());
+        lines.push("Start-Sleep -Milliseconds 350".into());
+    }
     lines.push(format!("if (Test-Path {sk}) {{"));
     lines.push(format!("  Set-ItemProperty -Path {sk} -Name theme -Value {} -Type String", ps_quote(&before.prev_theme)));
     lines.push(format!("  Set-ItemProperty -Path {sk} -Name backgroundTranslucentEffect -Value {} -Type String", ps_quote(&before.prev_effect)));
     lines.push("}".into());
     lines.push(format!("if (Test-Path {mk}) {{"));
     lines.push(format!("  Set-ItemProperty -Path {mk} -Name Disabled -Value {} -Type DWord", before.mod_disabled));
-    lines.push(format!("  Set-ItemProperty -Path {mk} -Name SettingsChangeTime -Value {now} -Type DWord"));
+    if before.was_running {
+        lines.push(format!("  Set-ItemProperty -Path {mk} -Name SettingsChangeTime -Value {now} -Type DWord"));
+    }
     lines.push("}".into());
+    if before.was_running && !before.disabled_others.is_empty() {
+        lines.push("Start-Sleep -Milliseconds 400".into());
+    }
     for m in &before.disabled_others {
         let k = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{m}"));
         lines.push(format!("if (Test-Path {k}) {{ Set-ItemProperty -Path {k} -Name Disabled -Value 0 -Type DWord }}"));
-    }
-    if !before.was_running {
-        lines.push("if ((Get-Service Windhawk -ErrorAction SilentlyContinue).Status -eq 'Running') { Stop-Service Windhawk -Force }".into());
     }
     lines.join("\r\n")
 }
@@ -294,7 +311,14 @@ mod tests {
         assert!(off.contains("'Tinted''Glass'"));
         assert!(off.contains("-Name Disabled -Value 1"));
         assert!(off.contains("Stop-Service Windhawk"));
+        assert!(!off.contains("Stop-Service Windhawk -Force"), "never force-kill Windhawk while Explorer is hooked");
+        assert!(!off.contains("SettingsChangeTime"), "do not trigger live XAML reload when stopping Windhawk");
+        assert!(off.find("Stop-Service Windhawk").unwrap() < off.find("'Tinted''Glass'").unwrap(), "stop Windhawk BEFORE restoring registry");
         assert!(off.contains("windows-11-taskbar-styler"));
+
+        let stayed = disable_script(&Before { was_running: true, ..b }, 12347);
+        assert!(stayed.contains("SettingsChangeTime -Value 12347"));
+        assert!(!stayed.contains("Stop-Service Windhawk"));
     }
     #[test]
     fn status_active_requires_running_and_matching_theme() {
