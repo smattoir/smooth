@@ -3,6 +3,17 @@
 Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
 Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.7.111
+
+### Nouveau
+
+- **Traduction complète dans les 40 langues de Smooth** : toute l'interface du fork (Thèmes, Liquid Glass, Soundboard, Routage
+  audio, Fonds d'écran, Convertisseur, Aperçu, Notes, Émojis, Extras) parle désormais les 40 langues de Smooth au lieu du
+  français/anglais uniquement.
+- **Notes de mise à jour traduites automatiquement dans la langue choisie** : dans la fenêtre de mise à jour, les sections du
+  **Fork Smooth** et de **Smooth original** s'affichent automatiquement dans la langue active de l'application (titres traduits
+  localement + traduction en arrière-plan mise en cache sur le disque).
+
 ## 0.7.110
 
 ### Amélioré

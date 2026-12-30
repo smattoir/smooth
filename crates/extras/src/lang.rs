@@ -1,22 +1,35 @@
-//! The texts of the additions. Smooth wants each of its own texts in forty languages at once, so these have files of their own:
-//! a language without one gets what Smooth says already, and the rest in English.
+//! The texts of the additions in all 40 languages supported by Smooth.
+//! Each non-English language is compressed at build time in `build.rs` and unpacked only if selected.
 use smooth_core::i18n;
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
-const FRENCH: &str = include_str!("../lang/fr.txt");
+include!(concat!(env!("OUT_DIR"), "/lang.rs"));
 
-fn read(file: &'static str) -> HashMap<&'static str, &'static str> {
-    file.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once(" = ")).map(|(en, own)| (en, own.trim_end())).collect()
+type Catalog = HashMap<&'static str, &'static str>;
+type Cache = HashMap<String, Option<&'static Catalog>>;
+
+fn unpack(code: &str) -> Option<&'static Catalog> {
+    let packed = LANGS.iter().find(|(c, _)| *c == code)?.1;
+    let raw = miniz_oxide::inflate::decompress_to_vec(packed).ok()?;
+    let text: &'static str = Box::leak(String::from_utf8(raw).ok()?.into_boxed_str());
+    let map: Catalog = text.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once(" = ")).map(|(en, own)| (en, own.trim_end())).collect();
+    Some(Box::leak(Box::new(map)))
 }
-fn own(code: &str) -> Option<&'static HashMap<&'static str, &'static str>> {
-    static ALL: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-    (code == "fr").then(|| ALL.get_or_init(|| read(FRENCH)))
+
+fn own(code: &str) -> Option<&'static Catalog> {
+    if code == "en" {
+        return None;
+    }
+    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    *guard.entry(code.to_string()).or_insert_with(|| unpack(code))
 }
 
 /// A text of the additions in the language of the interface.
 pub fn xt(en: &'static str) -> &'static str {
-    own(i18n::language_code()).and_then(|t| t.get(en).copied()).unwrap_or_else(|| i18n::tr(en))
+    own(i18n::language_code()).and_then(|t| t.get(en).copied()).filter(|s| !s.is_empty()).unwrap_or_else(|| i18n::tr(en))
 }
 /// With something in the place of `{}`.
 pub fn xt1(en: &'static str, what: impl std::fmt::Display) -> String {
@@ -77,7 +90,6 @@ mod tests {
             let mut rest = code;
             while let Some(i) = rest.find("many(") {
                 rest = &rest[i + 5..];
-                // To the bracket that belongs to it.
                 let mut open = 1;
                 let end = rest.find(|c| {
                     open += (c == '(') as i32 - (c == ')') as i32;
@@ -102,12 +114,29 @@ mod tests {
             assert_eq!(en.matches("{}").count(), fr.matches("{}").count(), "{en}");
         }
     }
+
+    #[test]
+    fn every_packed_language_preserves_placeholders() {
+        let french = own("fr").unwrap();
+        assert!(LANGS.len() >= 39, "expected all 39 non-English Smooth languages, got {}", LANGS.len());
+        for &(code, _) in LANGS {
+            let map = own(code).unwrap_or_else(|| panic!("cannot unpack {code}"));
+            let missing: Vec<_> = french.keys().filter(|k| !map.contains_key(*k)).collect();
+            assert!(missing.is_empty(), "{code}.txt missing {} keys: {missing:?}", missing.len());
+            for (en, val) in map {
+                assert!(!val.is_empty(), "{code}.txt empty translation for {en}");
+                assert_eq!(en.matches("{}").count(), val.matches("{}").count(), "{code}.txt placeholder mismatch for {en}: {val}");
+            }
+        }
+    }
+
     #[test]
     fn what_smooth_says_already_is_taken_from_there() {
         let _one = ONE_LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         i18n::set_language("de");
         assert_eq!(xt("Close"), i18n::tr("Close"));
         assert_ne!(xt("Close"), "Close");
+        assert_ne!(xt("Soundboard button on the bar"), "Soundboard button on the bar");
         i18n::set_language("en");
         assert_eq!(many(1, "{} item", "{} items"), "1 item");
         assert_eq!(many(3, "{} item", "{} items"), "3 items");

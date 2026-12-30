@@ -129,6 +129,8 @@ pub enum News {
     Pointers(smooth_extras::panes::cursors::News),
     Windhawk(smooth_extras::panes::windhawk::Done),
     Sound(sound::Event),
+    /// Translated release notes ready for `(version, language_code)`.
+    NotesReady(smooth_core::release::Version, String, Vec<smooth_core::release::Note>),
     /// The disk may be full.
     NotSaved,
 }
@@ -143,6 +145,7 @@ pub struct Shows {
     pub convert: convert::Convert,
     pub themes: themes::Themes,
     pub sound: sound::Sound,
+    pub notes_cache: std::collections::BTreeMap<(smooth_core::release::Version, String), Vec<smooth_core::release::Note>>,
     pub kept: Kept,
 }
 /// What is behind it. A part of the program.
@@ -165,6 +168,8 @@ pub struct Own {
     asked_version: Option<smooth_core::release::Version>,
     /// This start followed an update: open the release notes popup once notes arrive.
     pub just_updated: bool,
+    /// Release notes translation currently running on a worker thread.
+    notes_busy: Option<(smooth_core::release::Version, String)>,
     writer: Option<Writer>,
 }
 
@@ -306,6 +311,20 @@ pub fn bar_menu(st: &State) -> Vec<(char, &'static str, Act)> {
     }
     v
 }
+/// Return translated release notes for the active UI language if ready, else locally-translated headings over the original notes.
+pub fn release_notes(st: &State, r: &smooth_core::release::Release) -> Vec<smooth_core::release::Note> {
+    let key = (r.version, smooth_core::i18n::language_code().to_string());
+    if let Some(hit) = st.extras.notes_cache.get(&key) {
+        return hit.clone();
+    }
+    r.notes
+        .iter()
+        .map(|n| match n {
+            smooth_core::release::Note::Head(t) => smooth_core::release::Note::Head(smooth_extras::translate::heading(t).unwrap_or_else(|| t.clone())),
+            other => other.clone(),
+        })
+        .collect()
+}
 /// Height reserved for the auto-update checkbox inside `What::Update`.
 pub const UPDATE_AUTO_H: f32 = 34.0;
 /// Draw the "Install future updates automatically" checkbox inside `What::Update`.
@@ -355,6 +374,18 @@ impl App {
         self.mind_updates();
     }
     fn mind_updates(&mut self) {
+        if let Some(r) = self.st.update.release.clone() {
+            let lang = smooth_core::i18n::language_code().to_string();
+            let key = (r.version, lang.clone());
+            if !r.notes.is_empty() && !self.st.extras.notes_cache.contains_key(&key) && self.extras.notes_busy.as_ref() != Some(&key) {
+                self.extras.notes_busy = Some(key);
+                let post = self.link.post(|(v, l, n)| Msg::Extra(News::NotesReady(v, l, n)));
+                std::thread::spawn(move || {
+                    let translated = smooth_extras::translate::translate_notes(r.version, &lang, &r.notes);
+                    post((r.version, lang, translated));
+                });
+            }
+        }
         if self.st.update.stage != crate::state::Stage::Rest {
             return;
         }
@@ -437,6 +468,14 @@ impl App {
             News::Pointers(n) => self.pointers_told(n),
             News::Windhawk(d) => self.windhawk_told(d),
             News::Sound(e) => self.sound_told(e),
+            News::NotesReady(ver, lang, notes) => {
+                let key = (ver, lang);
+                if self.extras.notes_busy.as_ref() == Some(&key) {
+                    self.extras.notes_busy = None;
+                }
+                self.st.extras.notes_cache.insert(key, notes);
+                self.dirty |= topic::UPDATE;
+            }
             News::NotSaved => {
                 (self.extras.changed, self.extras.pad.changed) = (true, true);
                 self.later(Tick::Extra(Beat::Keep), 30_000);
