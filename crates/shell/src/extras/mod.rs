@@ -62,6 +62,16 @@ pub enum Text {
 pub enum Bar {
     /// Where the film is.
     Film,
+    /// Clearness of Smooth's own glass bar (0..=1 maps to tint 0.95..=0.30).
+    Clearness,
+    /// Window glass translucency (0..=40 %).
+    Sheer,
+    /// Liquid Glass specular shine (0..=100 %).
+    Shine,
+    /// Glass colour saturation (100..=200 %).
+    Vivid,
+    /// Outline stroke width (1..=6 px).
+    LineWidth,
 }
 /// What happens at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +109,7 @@ pub enum News {
     Walls(smooth_extras::walls::News),
     Convert(smooth_extras::convert::News),
     Pointers(smooth_extras::panes::cursors::News),
+    Windhawk(smooth_extras::panes::windhawk::Done),
     /// The disk may be full.
     NotSaved,
 }
@@ -237,6 +248,14 @@ pub fn found(st: &State, score: impl Fn(&str) -> Option<i32>) -> Vec<Hit> {
     };
     all.into_iter().filter_map(hit).collect()
 }
+/// Quick-access items for the right-click menu on the bar.
+pub fn bar_menu() -> [(char, &'static str, Act); 3] {
+    [
+        (g::BRUSH, xt("Themes"), Act::Open(What::Extra(Extra::Themes))),
+        (g::PICTURE, xt("Wallpapers"), Act::Open(What::Extra(Extra::Walls))),
+        ('\u{EA86}', xt("Extras"), Act::Open(What::Settings(Page::Extras))),
+    ]
+}
 /// The picture for one of our keys, or `None` if it is none of ours. Slow.
 pub fn picture(key: &str) -> Option<Option<smooth_platform::image::Pixels>> {
     key.strip_prefix(look::PICTURES).map(look::picture).or_else(|| key.strip_prefix(walls::PICTURES).map(walls::picture)).or_else(|| key.strip_prefix(themes::PICTURES).map(themes::picture))
@@ -307,6 +326,7 @@ impl App {
             News::Walls(n) => self.walls_told(n),
             News::Convert(n) => self.convert_told(n),
             News::Pointers(n) => self.pointers_told(n),
+            News::Windhawk(d) => self.windhawk_told(d),
             News::NotSaved => {
                 (self.extras.changed, self.extras.pad.changed) = (true, true);
                 self.later(Tick::Extra(Beat::Keep), 30_000);
@@ -346,6 +366,11 @@ impl App {
     pub fn extra_slide(&mut self, b: Bar, v: f32) {
         match b {
             Bar::Film => self.film_to(v),
+            Bar::Clearness => self.set(|c| c.look.tint = 0.95 - 0.65 * v),
+            Bar::Sheer => self.set(|c| c.extras.sheer = (v * 40.0).round() as u8),
+            Bar::Shine => self.set(|c| c.extras.glass_shine = (v * 100.0).round() as u8),
+            Bar::Vivid => self.set(|c| c.extras.glass_vivid = (100.0 + v * 100.0).round() as u8),
+            Bar::LineWidth => self.set(|c| c.extras.line_width = (1.0 + v * 5.0).round() as u8),
         }
     }
     /// Our own windows have come to the front.

@@ -90,6 +90,14 @@ pub struct Extras {
     pub sheer: u8,
     /// Whether the glass effect applies to all eligible windows instead of Explorer alone.
     pub glass_all: bool,
+    /// Strength of the Liquid Glass specular shine and luminous rim, 0..=100.
+    pub glass_shine: u8,
+    /// Colour saturation through the glass blur, 100..=200 (per cent).
+    pub glass_vivid: u8,
+    /// Width of the active window outline (Thick or Glass), 1..=6 px.
+    pub line_width: u8,
+    /// Opt-in bridge to Windhawk's `OS26 Liquid Glass` Explorer styler.
+    pub deep_glass: bool,
     /// Windows takes over light or dark and the accent colour.
     pub follow: bool,
 }
@@ -112,6 +120,10 @@ impl Default for Extras {
             corners: Corners::Windows,
             sheer: 0,
             glass_all: false,
+            glass_shine: 65,
+            glass_vivid: 155,
+            line_width: 2,
+            deep_glass: false,
             follow: false,
         }
     }

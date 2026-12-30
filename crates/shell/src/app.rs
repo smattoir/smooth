@@ -3514,7 +3514,11 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
-        if was.look != now.look || was.general.language != now.general.language || was.bar.round_icons != now.bar.round_icons {
+        if was.look != now.look
+            || was.general.language != now.general.language
+            || was.bar.round_icons != now.bar.round_icons
+            || (was.extras.glass_shine, was.extras.outline) != (now.extras.glass_shine, now.extras.outline)
+        {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
             }

@@ -3,6 +3,21 @@
 Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
 Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.7.104
+
+### Nouveau
+
+- **Accès rapide** : *Thèmes*, *Fonds d'écran* et *Extras* directement dans le clic droit sur la barre, et un bouton *Thèmes et
+  fenêtres* tout en haut de Paramètres → Apparence.
+- **Curseurs de réglage du thème en direct** dans Paramètres → Extras : transparence de la barre Smooth, transparence des fenêtres
+  (0–40 %), brillance/reflet Liquid Glass (0–100 %), saturation du verre (100–200 %), épaisseur du contour (1–6 px) et mode
+  *Comme Windows / Sombre / Clair*.
+- **Rendu Liquid Glass renforcé** sur la barre et les panneaux Smooth (reflet lumineux sur le haut et bordure verre modulés par
+  la brillance).
+- **Verre profond Explorateur (Windhawk)**, optionnel (désactivé par défaut) : active le vrai thème `OS26 Liquid Glass` à
+  l'intérieur de l'Explorateur via Windhawk tout en coupant les mods barre/Démarrer de Windhawk qui gêneraient Smooth, et remet
+  tout comme avant à la désactivation ou sur « Le vôtre ».
+
 ## 0.7.103
 
 ### Nouveau

@@ -12,7 +12,7 @@ use smooth_core::extras::{Bars, Corners, Outline};
 use smooth_core::{rect, Rect};
 use smooth_extras::kept::Yours;
 use smooth_extras::lang::xt;
-use smooth_extras::panes::{cursors, dress::Want, system, Panes};
+use smooth_extras::panes::{cursors, dress::Want, system, windhawk, Panes};
 use smooth_platform::image::Pixels;
 
 const PAD: f32 = 18.0;
@@ -41,6 +41,9 @@ pub struct Ready {
     corners: Corners,
     sheer: u8,
     glass_all: bool,
+    glass_shine: u8,
+    glass_vivid: u8,
+    line_width: u8,
     tint: f32,
 }
 const fn ready(
@@ -48,28 +51,29 @@ const fn ready(
     (theme, glass, border, tint): (Theme, Glass, Border, f32),
     (accent, second): (&'static str, &'static str),
     (outline, bars, corners): (Outline, Bars, Corners),
-    (sheer, glass_all): (u8, bool),
+    (sheer, glass_all, glass_shine, glass_vivid, line_width): (u8, bool, u8, u8, u8),
 ) -> Ready {
-    Ready { name, theme, glass, border, accent, second, outline, bars, corners, sheer, glass_all, tint }
+    Ready { name, theme, glass, border, accent, second, outline, bars, corners, sheer, glass_all, glass_shine, glass_vivid, line_width, tint }
 }
 pub static ALL: [Ready; 11] = [
-    ready("Liquid Glass", (Theme::Auto, Glass::Live, Border::Clear, 0.30), ("", ""), (Outline::Glass, Bars::Glass, Corners::Round), (14, true)),
-    ready("Wallpaper", (Theme::Auto, Glass::Live, Border::Normal, 0.62), ("", ""), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
-    ready("Neon", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#ff4fd8", "#27e0ff"), (Outline::Thick, Bars::Colour, Corners::Windows), (8, false)),
-    ready("Night", (Theme::Dark, Glass::Live, Border::Normal, 0.75), ("#6c8cff", "#a56cff"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
-    ready("Sunset", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#ff9e64", "#f7567c"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
-    ready("Forest", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#8fd18a", "#3fb8a0"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
-    ready("Dracula", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#bd93f9", "#ff79c6"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
-    ready("Nord", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#88c0d0", "#5e81ac"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
-    ready("Catppuccin", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#cba6f7", "#89b4fa"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
-    ready("Daylight", (Theme::Light, Glass::Live, Border::Normal, 0.6), ("#2f6fed", "#7a4ff0"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false)),
-    ready("Rose", (Theme::Light, Glass::Live, Border::Normal, 0.55), ("#d6457f", "#f08a5d"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false)),
+    ready("Liquid Glass", (Theme::Auto, Glass::Live, Border::Clear, 0.30), ("", ""), (Outline::Glass, Bars::Glass, Corners::Round), (14, true, 75, 165, 2)),
+    ready("Wallpaper", (Theme::Auto, Glass::Live, Border::Normal, 0.62), ("", ""), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
+    ready("Neon", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#ff4fd8", "#27e0ff"), (Outline::Thick, Bars::Colour, Corners::Windows), (8, false, 65, 155, 3)),
+    ready("Night", (Theme::Dark, Glass::Live, Border::Normal, 0.75), ("#6c8cff", "#a56cff"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
+    ready("Sunset", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#ff9e64", "#f7567c"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
+    ready("Forest", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#8fd18a", "#3fb8a0"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
+    ready("Dracula", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#bd93f9", "#ff79c6"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
+    ready("Nord", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#88c0d0", "#5e81ac"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
+    ready("Catppuccin", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#cba6f7", "#89b4fa"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
+    ready("Daylight", (Theme::Light, Glass::Live, Border::Normal, 0.6), ("#2f6fed", "#7a4ff0"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false, 65, 155, 2)),
+    ready("Rose", (Theme::Light, Glass::Live, Border::Normal, 0.55), ("#d6457f", "#f08a5d"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false, 65, 155, 2)),
 ];
 impl Ready {
     fn put(&self, c: &mut Config) {
         (c.look.theme, c.look.glass, c.look.border, c.look.accent, c.look.tint) = (self.theme, self.glass, self.border, self.accent.into(), self.tint);
         let x = &mut c.extras;
-        (x.outline, x.blend, x.second, x.bars, x.corners, x.sheer, x.glass_all) = (self.outline, true, self.second.into(), self.bars, self.corners, self.sheer, self.glass_all);
+        (x.outline, x.blend, x.second, x.bars, x.corners, x.sheer, x.glass_all, x.glass_shine, x.glass_vivid, x.line_width) =
+            (self.outline, true, self.second.into(), self.bars, self.corners, self.sheer, self.glass_all, self.glass_shine, self.glass_vivid, self.line_width);
         x.follow = true;
     }
     fn on(&self, c: &Config) -> bool {
@@ -102,6 +106,8 @@ pub enum Step {
     /// One of the sets. `None`: those from before.
     Pointers(Option<usize>),
     AddPointers,
+    /// Opt-in Windhawk `OS26 Liquid Glass` Explorer bridge.
+    DeepGlass(bool),
 }
 /// What there is to see. A part of the state.
 #[derive(Default)]
@@ -110,12 +116,16 @@ pub struct Themes {
     sets: Vec<cursors::Set>,
     now: Option<cursors::Before>,
     trouble: bool,
+    pub windhawk: windhawk::Status,
+    pub wh_busy: bool,
+    pub wh_err: bool,
 }
 #[derive(Default)]
 pub struct Own {
     panes: Option<(Panes, Want)>,
     told: Option<system::Wish>,
     open: bool,
+    probed: bool,
 }
 
 fn act(s: Step) -> Act {
@@ -283,11 +293,35 @@ pub fn picture(file: &str) -> Option<Pixels> {
 pub fn magnifier() -> &'static str {
     xt("Magnifier")
 }
+/// Add Liquid Glass specular top-sheen and luminous catchlight rim to Smooth's own bar and panels.
+pub fn shine(cfg: &Config, pal: &mut Palette) {
+    if cfg.look.glass != Glass::Live || cfg.extras.glass_shine == 0 {
+        return;
+    }
+    if cfg.extras.outline != Outline::Glass && cfg.look.border != Border::Clear {
+        return;
+    }
+    let s = cfg.extras.glass_shine.min(100) as f32 / 100.0;
+    if pal.dark {
+        pal.tint.0 = pal.tint.0.mix(Color::WHITE, 0.16 * s);
+        if cfg.look.border == Border::Clear {
+            pal.rim = (Color::WHITE.alpha(0.32 + 0.50 * s), pal.accent.mix(Color::WHITE, 0.6).alpha(0.18 + 0.24 * s));
+        }
+    } else {
+        pal.tint.0 = pal.tint.0.mix(Color::WHITE, 0.38 * s);
+        if cfg.look.border == Border::Clear {
+            pal.rim = (Color::WHITE.alpha(0.65 + 0.32 * s), Color::BLACK.alpha(0.14 + 0.16 * s));
+        }
+    }
+}
 
 impl App {
     /// After every painting: see that the windows and the colours of Windows are as they should be.
     pub fn mind_themes(&mut self) {
         let ours = !self.run.trial && !self.run.hands_off;
+        if !std::mem::replace(&mut self.extras.themes.probed, true) {
+            windhawk::check(self.post_windhawk());
+        }
         let x = &self.st.cfg.extras;
         let want = Some(Want::new(x, &self.st.pal)).filter(|w| ours && self.st.contrast.is_none() && !w.nothing());
         let own = &mut self.extras.themes;
@@ -315,6 +349,9 @@ impl App {
     }
     fn post_pointers(&self) -> smooth_platform::Post<cursors::News> {
         self.link.post(|n| Msg::Extra(News::Pointers(n)))
+    }
+    fn post_windhawk(&self) -> smooth_platform::Post<windhawk::Done> {
+        self.link.post(|d| Msg::Extra(News::Windhawk(d)))
     }
     fn wish(&self) -> Option<system::Wish> {
         let l = &self.st.cfg.look;
@@ -376,6 +413,9 @@ impl App {
                     self.keep_extras();
                     self.set(|c| y.put(c));
                 }
+                if self.st.cfg.extras.deep_glass {
+                    self.toggle_deep_glass(false);
+                }
             }
             Step::Pointers(Some(i)) => {
                 if let Some(s) = self.st.extras.themes.sets.get(i).cloned() {
@@ -393,6 +433,59 @@ impl App {
                 }
             }
             Step::AddPointers => cursors::add(self.post_pointers()),
+            Step::DeepGlass(on) => self.toggle_deep_glass(on),
+        }
+        self.dirty |= topic::VIEW;
+    }
+    fn toggle_deep_glass(&mut self, on: bool) {
+        if self.st.extras.themes.wh_busy {
+            return;
+        }
+        self.st.extras.themes.wh_busy = true;
+        self.st.extras.themes.wh_err = false;
+        if on {
+            let kept = self.st.extras.kept.windhawk.clone();
+            windhawk::enable(self.post_windhawk(), kept);
+        } else {
+            let before = self.st.extras.kept.windhawk.clone().unwrap_or_default();
+            windhawk::disable(self.post_windhawk(), before);
+        }
+    }
+    pub fn windhawk_told(&mut self, d: windhawk::Done) {
+        let t = &mut self.st.extras.themes;
+        match d {
+            windhawk::Done::Status(s) => t.windhawk = s,
+            windhawk::Done::Enabled(res, s) => {
+                t.wh_busy = false;
+                t.windhawk = s;
+                match res {
+                    Ok(before) => {
+                        if self.st.extras.kept.windhawk.is_none() {
+                            self.st.extras.kept.windhawk = Some(before);
+                            self.keep_extras();
+                        }
+                        self.set(|c| c.extras.deep_glass = true);
+                    }
+                    Err(_) => {
+                        self.st.extras.themes.wh_err = true;
+                        self.set(|c| c.extras.deep_glass = false);
+                    }
+                }
+            }
+            windhawk::Done::Disabled(res, s) => {
+                t.wh_busy = false;
+                t.windhawk = s;
+                match res {
+                    Ok(()) => {
+                        self.st.extras.kept.windhawk = None;
+                        self.keep_extras();
+                        self.set(|c| c.extras.deep_glass = false);
+                    }
+                    Err(_) => {
+                        self.st.extras.themes.wh_err = true;
+                    }
+                }
+            }
         }
         self.dirty |= topic::VIEW;
     }

@@ -13,8 +13,8 @@ Tout se règle dans **Paramètres → Extras**.
 | | |
 |---|---|
 | Recherche | une loupe au choix à la place de l'icône Démarrer |
-| Thèmes | dont **Liquid Glass** (suit le mode clair/sombre de Windows), un clic change Smooth, les fenêtres et Windows, un autre remet comme avant |
-| Fenêtres | contour actif (fin, épais ou liseré verre), barres de titre colorées ou en verre, coins, fenêtres en verre (Explorateur ou toutes) ; à activer |
+| Thèmes | dont **Liquid Glass** (suit le mode clair/sombre de Windows), accessible par clic droit sur la barre ou Paramètres → Apparence, avec curseurs de transparence, brillance, saturation et épaisseur |
+| Fenêtres | contour actif (fin, épais ou liseré verre), barres de titre colorées ou en verre, coins, fenêtres en verre (Explorateur ou toutes) et pont optionnel Windhawk (`OS26 Liquid Glass`) |
 | Pointeurs | ceux de Windows, ou un dossier de fichiers `.cur` et `.ani` |
 | Aperçu | Espace montre le fichier choisi dans l'Explorateur ou sur le bureau |
 | Convertisseur | images, sons, vidéos, PDF et documents Office, sur l'ordinateur ; les documents demandent Microsoft Office ou LibreOffice |

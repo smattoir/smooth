@@ -24,6 +24,7 @@ windows-numerics.workspace = true
 workspace = true
 features = [
   "Data_Pdf", "Media_Core", "Media_MediaProperties", "Media_Playback", "Media_Transcoding",
+  "Win32_System_Services",
 ]
 
 [build-dependencies]

@@ -1,5 +1,5 @@
 //! What is remembered from one run to the next, besides the settings.
-use crate::panes::{cursors, system};
+use crate::panes::{cursors, system, windhawk};
 use serde::{Deserialize, Serialize};
 use smooth_core::config::{Border, Config, Glass, Theme};
 use smooth_core::extras::{Bars, Corners, Outline};
@@ -15,6 +15,8 @@ pub struct Kept {
     pub colours: Option<system::Colours>,
     /// The mouse pointers from before.
     pub pointers: Option<cursors::Before>,
+    /// Windhawk's Explorer styler state from before Smooth turned on `OS26 Liquid Glass`.
+    pub windhawk: Option<windhawk::Before>,
 }
 
 /// All that a theme changes, as it was before the first one.
@@ -33,6 +35,9 @@ pub struct Yours {
     corners: Corners,
     sheer: u8,
     glass_all: bool,
+    glass_shine: u8,
+    glass_vivid: u8,
+    line_width: u8,
     follow: bool,
 }
 impl Yours {
@@ -51,12 +56,16 @@ impl Yours {
             corners: x.corners,
             sheer: x.sheer,
             glass_all: x.glass_all,
+            glass_shine: x.glass_shine,
+            glass_vivid: x.glass_vivid,
+            line_width: x.line_width,
             follow: x.follow,
         }
     }
     pub fn put(self, c: &mut Config) {
         (c.look.theme, c.look.glass, c.look.border, c.look.accent, c.look.tint) = (self.theme, self.glass, self.border, self.accent, self.tint);
         let x = &mut c.extras;
-        (x.outline, x.blend, x.second, x.bars, x.corners, x.sheer, x.glass_all, x.follow) = (self.outline, self.blend, self.second, self.bars, self.corners, self.sheer, self.glass_all, self.follow);
+        (x.outline, x.blend, x.second, x.bars, x.corners, x.sheer, x.glass_all, x.glass_shine, x.glass_vivid, x.line_width, x.follow) =
+            (self.outline, self.blend, self.second, self.bars, self.corners, self.sheer, self.glass_all, self.glass_shine, self.glass_vivid, self.line_width, self.follow);
     }
 }

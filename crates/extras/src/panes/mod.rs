@@ -7,6 +7,7 @@ pub mod cursors;
 pub mod dress;
 pub mod system;
 mod under;
+pub mod windhawk;
 
 use dress::{dress, takes, About, Dress, Want, USUAL};
 use smooth_core::extras::Outline;

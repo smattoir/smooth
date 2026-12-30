@@ -1013,6 +1013,7 @@ impl State {
             Border::Off => Color::WHITE.alpha(0.0),
         };
         self.pal.rim = (line, line.alpha(line.a * 0.6));
+        crate::extras::themes::shine(&self.cfg, &mut self.pal);
     }
     pub fn today(&self) -> Date {
         Date::of(self.now)

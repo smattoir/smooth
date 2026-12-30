@@ -20,10 +20,6 @@ use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
 const CLASS: PCWSTR = w!("SmoothUnder");
-/// How wide the line is, at 100 % scaling.
-const LINE: f32 = 3.0;
-/// How wide the luminous liquid-glass rim is, at 100 % scaling.
-const GLASS_LINE: f32 = 1.5;
 
 fn colour(c: Color) -> windows::UI::Color {
     let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -78,7 +74,7 @@ impl Unders {
             }
             if let Ok(behind) = c.CreateHostBackdropBrush() {
                 let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                let brush = c.CreateEffectFactory(&Effect::saturation(src.cast::<IGraphicsEffectSource>()?, 1.5))?.CreateBrush()?;
+                let brush = c.CreateEffectFactory(&Effect::saturation(src.cast::<IGraphicsEffectSource>()?, 1.55))?.CreateBrush()?;
                 brush.SetSourceParameter(h!("behind"), &behind)?;
                 blur.SetBrush(&brush)?;
             }
@@ -88,7 +84,7 @@ impl Unders {
             line.Shapes()?.Append(&stroke)?;
             root.Children()?.InsertAtTop(&pane)?;
             root.Children()?.InsertAtTop(&line)?;
-            Ok(Under { c: c.clone(), _target: target, pane, hole, tint, line, ring, stroke, inked: None, at: RECT::default(), shown: false, h })
+            Ok(Under { c: c.clone(), _target: target, pane, hole, blur, tint, line, ring, stroke, inked: None, vivid: 155, at: RECT::default(), shown: false, h })
         }
     }
 }
@@ -104,12 +100,15 @@ pub struct Under {
     _target: DesktopWindowTarget,
     pane: ContainerVisual,
     hole: CompositionRoundedRectangleGeometry,
+    blur: SpriteVisual,
     tint: SpriteVisual,
     line: ShapeVisual,
     ring: CompositionRoundedRectangleGeometry,
     stroke: CompositionSpriteShape,
     /// The colours and style that are in the brushes.
     inked: Option<(Color, Color, (Color, Color), bool)>,
+    /// Saturation per cent currently in `blur`.
+    vivid: u32,
     at: RECT,
     shown: bool,
     // The last one to go.
@@ -125,7 +124,17 @@ impl Under {
             if self.inked != Some(ink) {
                 self.ink(ink)?;
             }
-            let t = if glass_rim { (GLASS_LINE * scale).round().max(1.0) } else { (LINE * scale).round() };
+            let vivid = (w.vivid * 100.0).round() as u32;
+            if self.vivid != vivid {
+                if let Ok(behind) = self.c.CreateHostBackdropBrush() {
+                    let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+                    let brush = self.c.CreateEffectFactory(&Effect::saturation(src.cast::<IGraphicsEffectSource>()?, w.vivid))?.CreateBrush()?;
+                    brush.SetSourceParameter(h!("behind"), &behind)?;
+                    self.blur.SetBrush(&brush)?;
+                }
+                self.vivid = vivid;
+            }
+            let t = (w.line_width * scale).round().max(1.0);
             let (wide, high) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
             // A maximised window has straight corners.
             let round = if max { 0.0 } else { w.radius(scale) };

@@ -1,12 +1,16 @@
 //! The page of the settings about what this fork adds. It is a part of `views::settings`, whose rows it is made of.
 use super::*;
-use crate::extras::{convert, walls, Do, Extra};
+use crate::extras::{convert, themes, walls, Bar as ExtraBar, Do, Extra};
 use smooth_core::extras::{Bars, Corners, Daily, Outline};
 use smooth_extras::emoji;
 use smooth_extras::lang::xt;
 
 pub fn name() -> (char, &'static str) {
     ('\u{EA86}', xt("Extras"))
+}
+/// Shortcut at the top of Settings -> Appearance.
+pub fn look_shortcut(l: &mut List) {
+    l.button(xt("Themes and windows"), xt("Liquid Glass, full themes and mouse pointers"), xt("Choose"), Act::Open(What::Extra(Extra::Themes)));
 }
 /// What starts over with this page.
 pub const KEYS: &[&str] = &[
@@ -17,6 +21,10 @@ pub const KEYS: &[&str] = &[
     "extras.corners",
     "extras.sheer",
     "extras.glass_all",
+    "extras.glass_shine",
+    "extras.glass_vivid",
+    "extras.line_width",
+    "extras.deep_glass",
     "extras.follow",
     "extras.look",
     "extras.look_plays",
@@ -30,9 +38,10 @@ pub const KEYS: &[&str] = &[
 ];
 
 pub fn rows(l: &mut List) {
-    let x = &l.ui.st.cfg.extras;
+    let cfg = &l.ui.st.cfg;
+    let x = &cfg.extras;
     l.section(xt("Bar"));
-    let glass = l.ui.st.cfg.bar.start_button == StartButton::Search;
+    let glass = cfg.bar.start_button == StartButton::Search;
     l.switch(
         xt("Magnifying glass instead of Start"),
         xt("Replaces the Start icon; you can also choose under Start and search"),
@@ -41,6 +50,9 @@ pub fn rows(l: &mut List) {
     );
     l.section(xt("Windows of all programs"));
     l.button(xt("Themes"), xt("One click changes everything, another one undoes it"), xt("Choose"), Act::Open(What::Extra(Extra::Themes)));
+    l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Like Windows") => Theme::Auto, tr("Dark") => Theme::Dark, tr("Light") => Theme::Light));
+    let bar_clear = ((0.95 - cfg.look.tint) / 0.65).clamp(0.0, 1.0);
+    l.amount(xt("Bar transparency"), &percent((bar_clear * 100.0).round()), bar_clear, Slide::Extra(ExtraBar::Clearness));
     l.pick(
         xt("Line around the window in front"),
         "",
@@ -49,15 +61,47 @@ pub fn rows(l: &mut List) {
     if x.outline == Outline::Thick {
         l.toggle(xt("In two colours"), "", x.blend, |c| c.extras.blend ^= true);
     }
+    if matches!(x.outline, Outline::Thick | Outline::Glass) {
+        let w = x.line_width.clamp(1, 6);
+        l.amount(xt("Outline thickness"), &format!("{w} px"), (w - 1) as f32 / 5.0, Slide::Extra(ExtraBar::LineWidth));
+    }
     l.pick(
         xt("Title bars"),
         xt("Where Windows draws them. Many programs draw their own"),
         picks!(x.bars, extras.bars; xt("As always") => Bars::Windows, xt("Coloured") => Bars::Colour, xt("Glass") => Bars::Glass),
     );
     l.pick(xt("Corners"), "", picks!(x.corners, extras.corners; xt("As always") => Corners::Windows, xt("Round") => Corners::Round, xt("Small") => Corners::Small, xt("Square") => Corners::Square));
-    l.pick(xt("Glass windows"), xt("Let what is behind show through"), picks!(x.sheer, extras.sheer; xt("Off") => 0, xt("A little") => 8, xt("Medium") => 14, xt("Strong") => 22));
-    if x.sheer > 0 {
+    let sheer = x.sheer.min(40);
+    l.amount(xt("Window transparency"), &percent(sheer as f32), sheer as f32 / 40.0, Slide::Extra(ExtraBar::Sheer));
+    if sheer > 0 {
         l.pick(xt("Apply glass to"), xt("Games and full-screen stay solid"), picks!(x.glass_all, extras.glass_all; xt("Explorer only") => false, xt("All windows") => true));
+        let vivid = x.glass_vivid.clamp(100, 200);
+        l.amount(xt("Glass saturation"), &percent(vivid as f32), (vivid - 100) as f32 / 100.0, Slide::Extra(ExtraBar::Vivid));
+    }
+    if sheer > 0 || x.outline == Outline::Glass || cfg.look.border == Border::Clear {
+        let shine = x.glass_shine.min(100);
+        l.amount(xt("Glass shine"), &percent(shine as f32), shine as f32 / 100.0, Slide::Extra(ExtraBar::Shine));
+    }
+    let th = &l.ui.st.extras.themes;
+    if th.windhawk.ready() {
+        let on = x.deep_glass && th.windhawk.active();
+        let sub = if th.wh_busy {
+            xt("Applying in Windhawk…")
+        } else if th.wh_err {
+            xt("Cancelled or Windhawk could not be updated")
+        } else {
+            xt("OS26 Liquid Glass inside Explorer (asks admin)")
+        };
+        l.switch(xt("Deep Explorer glass (Windhawk)"), sub, on, Act::Extra(Do::Themes(themes::Step::DeepGlass(!on))));
+    } else if th.windhawk.installed {
+        l.button(
+            xt("Deep Explorer glass (Windhawk)"),
+            xt("Install the Windows 11 File Explorer Styler mod in Windhawk"),
+            xt("Get mod"),
+            Act::Url("https://windhawk.net/mods/windows-11-file-explorer-styler".into()),
+        );
+    } else {
+        l.button(xt("Deep Explorer glass (Windhawk)"), xt("Optional: brings OS26 Liquid Glass inside Explorer"), xt("Get Windhawk"), Act::Url("https://windhawk.net/".into()));
     }
     l.toggle(xt("Windows takes over the colours"), xt("Light or dark, and the accent colour"), x.follow, |c| c.extras.follow ^= true);
     l.section(xt("Files"));

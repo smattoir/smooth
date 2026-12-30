@@ -33,19 +33,34 @@ pub struct Want {
     pub sheer: u8,
     /// Apply glass to all eligible windows, not only Explorer.
     pub glass_all: bool,
+    /// Windhawk handles Explorer's interior glass, so Smooth leaves Explorer's alpha solid.
+    pub deep_glass: bool,
+    /// Outline stroke thickness at 100 % scaling (1.0..=6.0).
+    pub line_width: f32,
+    /// Colour saturation factor through the glass blur (1.0..=2.0).
+    pub vivid: f32,
     /// Top and bottom of the veil over what is blurred behind a glass window.
     pub tint: (Color, Color),
 }
 impl Want {
     pub fn new(x: &Extras, p: &Palette) -> Want {
         let second = Color::parse(&x.second).unwrap_or_else(|| beside(p.accent));
+        let shine = x.glass_shine.min(100) as f32 / 100.0;
+        let vivid = x.glass_vivid.clamp(100, 200) as f32 / 100.0;
+        let line_width = x.line_width.clamp(1, 6) as f32;
         let (line, quiet, tint) = if x.outline == Outline::Glass {
-            let line = if p.dark { (Color::WHITE.alpha(0.58), p.accent.mix(Color::WHITE, 0.55).alpha(0.30)) } else { (Color::WHITE.alpha(0.92), Color::BLACK.alpha(0.18)) };
-            let quiet = if p.dark { p.solid.mix(Color::WHITE, 0.22) } else { p.solid.mix(Color::BLACK, 0.14) };
-            let tint = if p.dark { (Color::WHITE.alpha(0.12), p.solid.alpha(0.24)) } else { (Color::WHITE.alpha(0.36), p.solid.alpha(0.26)) };
+            let line = if p.dark {
+                (Color::WHITE.alpha(0.28 + 0.56 * shine), p.accent.mix(Color::WHITE, 0.55).alpha(0.16 + 0.28 * shine))
+            } else {
+                (Color::WHITE.alpha(0.55 + 0.42 * shine), Color::BLACK.alpha(0.10 + 0.14 * shine))
+            };
+            let quiet = if p.dark { p.solid.mix(Color::WHITE, 0.14 + 0.16 * shine) } else { p.solid.mix(Color::BLACK, 0.10 + 0.08 * shine) };
+            let tint = if p.dark { (Color::WHITE.alpha(0.04 + 0.16 * shine), p.solid.alpha(0.24)) } else { (Color::WHITE.alpha(0.18 + 0.30 * shine), p.solid.alpha(0.24)) };
             (line, quiet, tint)
         } else {
-            ((p.accent, if x.blend { second } else { p.accent }), p.solid.mix(p.accent, 0.26), (p.solid.alpha(0.35), p.solid.alpha(0.35)))
+            let top = if p.dark { Color::WHITE.alpha(0.03 + 0.10 * shine) } else { Color::WHITE.alpha(0.10 + 0.20 * shine) };
+            let tint = if shine > 0.01 { (p.solid.mix(top, 0.45).alpha(0.30), p.solid.alpha(0.35)) } else { (p.solid.alpha(0.35), p.solid.alpha(0.35)) };
+            ((p.accent, if x.blend { second } else { p.accent }), p.solid.mix(p.accent, 0.26), tint)
         };
         Want {
             dark: p.dark,
@@ -56,8 +71,11 @@ impl Want {
             bar: p.solid.mix(p.accent, if p.dark { 0.10 } else { 0.06 }),
             text: p.text,
             corners: x.corners,
-            sheer: x.sheer.min(50),
+            sheer: x.sheer.min(40),
             glass_all: x.glass_all,
+            deep_glass: x.deep_glass,
+            line_width,
+            vivid,
             tint,
         }
     }
@@ -116,7 +134,7 @@ pub fn dress(w: &Want, a: About) -> Dress {
     let bars = if a.bar { w.bars } else { Bars::Windows };
     // Windows turns the glass of the others into a dull grey.
     let coloured = bars == Bars::Colour || bars == Bars::Glass && !a.front;
-    let sheer = w.sheer > 0 && (a.explorer || w.glass_all);
+    let sheer = w.sheer > 0 && !(a.explorer && w.deep_glass) && (a.explorer || w.glass_all);
     Dress {
         border: (w.outline != Outline::Off).then(|| match (a.front, w.outline) {
             // Thick and Glass are drawn by our window below theirs.
@@ -208,6 +226,10 @@ mod tests {
         assert_eq!(dress(&all, About { front: true, ..Default::default() }).border, Some(NO_LINE));
         // Full-screen windows stay opaque and untouched.
         assert_eq!(dress(&all, About { explorer: true, front: true, full: true, bar: true }), Dress::default());
+        // When Windhawk deep glass owns Explorer, Smooth leaves Explorer opaque while still frosting other windows.
+        let deep = want(|x| (x.sheer, x.glass_all, x.deep_glass) = (14, true, true));
+        assert_eq!(dress(&deep, About { explorer: true, ..Default::default() }).alpha, None);
+        assert_eq!(dress(&deep, About::default()).alpha, Some(219));
     }
     #[test]
     fn menus_hints_and_overlays_are_left_alone() {
