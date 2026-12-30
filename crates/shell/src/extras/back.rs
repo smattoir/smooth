@@ -68,6 +68,7 @@ impl App {
                 self.note_left();
             }
             if !stays(&what) {
+                self.lend_key();
                 self.park();
             }
             return what;
@@ -99,6 +100,7 @@ impl App {
     pub fn leaving(&mut self, closed: bool) {
         if self.panel().is_some_and(stays) {
             self.note_left();
+            self.lend_key();
             if !closed {
                 self.park();
             }
@@ -114,11 +116,17 @@ impl App {
             self.st.extras.left.page = Some(l.clone());
         }
         self.st.extras.left.any = Some(l);
-        if self.st.cfg.extras.back_key && !self.run.trial && !self.run.hands_off {
+    }
+    fn lend_key(&mut self) {
+        if !self.st.cfg.extras.back_key || self.run.trial || self.run.hands_off {
+            return;
+        }
+        // Asked for a second time while it is still ours, it would be refused.
+        if self.extras.back.key.is_none() {
             let post = self.link.post(|_| Msg::Extra(News::Back(None)));
             self.extras.back.key = Hotkeys::of(vec![(MOD_ALT | MOD_NOREPEAT, VK_Z)], post);
-            self.later(Tick::Extra(Beat::Back), KEY);
         }
+        self.later(Tick::Extra(Beat::Back), KEY);
     }
     fn park(&mut self) {
         let Some(p) = self.shown.panel.clone().filter(|_| !self.run.hands_off) else { return };

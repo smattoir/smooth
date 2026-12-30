@@ -25,10 +25,14 @@ impl Hotkeys {
         let work = move || unsafe {
             let mut m = MSG::default();
             let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
-            for (i, (with, key)) in keys.iter().enumerate() {
-                let _ = RegisterHotKey(None, i as i32 + 1, *with, key.0 as u32);
-            }
             let _ = ready.send(GetCurrentThreadId());
+            for (i, (with, key)) in keys.iter().enumerate() {
+                // Ours from a moment ago may still be on its way back to Windows.
+                let _ = (0..5).any(|n| {
+                    std::thread::sleep(Duration::from_millis(20 * n.min(1)));
+                    RegisterHotKey(None, i as i32 + 1, *with, key.0 as u32).is_ok()
+                });
+            }
             while GetMessageW(&mut m, None, 0, 0).0 > 0 {
                 if m.message == WM_HOTKEY {
                     post(m.wParam.0.saturating_sub(1));
