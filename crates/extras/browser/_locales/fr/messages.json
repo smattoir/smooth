@@ -1,0 +1,8 @@
+{
+  "about": {
+    "message": "Donne à chaque fenêtre du navigateur son propre volume. Il se règle avec la molette sur son aperçu dans Smooth Opaline."
+  },
+  "level": {
+    "message": "Son de cette fenêtre : $1 %. Cliquez pour revenir à 100 %."
+  }
+}

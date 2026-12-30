@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "Smooth Opaline",
+  "version": "1.0",
+  "description": "__MSG_about__",
+  "default_locale": "en",
+  "minimum_chrome_version": "119",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3vtt8HXlpQ4iUcN1NzD94q/lig8P3AOX2c0RinBNQ5XvSCsdyMzUNxlL7wYupG3ORte4UD+O7W1tnVbMxEAta2imXZvKfUlFtZ6R1oh5fl84vM/1t3bbovAXJ3aoR2OEYqD0tEW2BhY+j6i8QoVlJSbzkaKf7ltyvZtfoBa2fglgtThaDVt34MEyjE+VOigq0Zd+JdHGGUeQ4AK/Imb/U/m7skghOJMNho5QnRjQejiV0PVkBShkTYYPgCnipB2Oqg+1Zw1PU9aEzOayEkVdsKRqHm/jvapcpeM+j4dw3sKbODNFTsQAiJ7RtkzT0WBuI9BCStGJ7BOjaCmEXWLx0QIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "scripting",
+    "alarms",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "icons": {
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_title": "Smooth Opaline",
+    "default_icon": {
+      "48": "icon48.png"
+    }
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "page.js"
+      ],
+      "world": "MAIN",
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    },
+    {
+      "js": [
+        "frame.js"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    }
+  ]
+}

@@ -18,8 +18,9 @@ use smooth_extras::sound::online::{self, Category, OnlineSound, Source};
 use smooth_extras::sound::{
     self,
     board::Player,
+    browsers,
     hotkeys::{self, Hotkeys},
-    is_virtual_cable, meters, policy, Pad,
+    is_virtual_cable, meters, per_window, policy, Pad,
 };
 use smooth_platform::audio::{self, Device, Session};
 use smooth_platform::image::Pixels;
@@ -72,6 +73,8 @@ pub enum Step {
     /// Give a sound another name, or take over the one that was typed.
     Rename(usize),
     StopAll,
+    /// Shows the extension for browsers, and how to add it.
+    Extension,
     /// Cycle the Soundboard microphone output device.
     CycleDevice,
     /// Cycle the local monitor / preview output device (`""` = Windows default).
@@ -99,6 +102,10 @@ pub enum Event {
     Searched(Result<Vec<OnlineSound>, String>),
     PreviewReady(Result<PathBuf, String>),
     Downloaded(Result<Pad, String>),
+    /// What the wheel did to the tabs of a browser.
+    Turned((per_window::Turn, per_window::Rest)),
+    /// The extension of a browser is there.
+    Linked(()),
 }
 
 #[derive(Default)]
@@ -110,6 +117,8 @@ pub struct Sound {
     pub peaks: HashMap<String, f32>,
     pub routes: HashMap<String, String>,
     pub playing: bool,
+    /// The extension of a browser is there.
+    pub linked: bool,
     pub error: Option<String>,
     pub source: Source,
     pub category: Category,
@@ -129,6 +138,11 @@ pub struct Own {
     muted_for: Option<String>,
     /// Whether meters/routes polling is running.
     polling: bool,
+    /// Asks for the sound of one window of a browser.
+    tabs: Option<std::sync::mpsc::Sender<per_window::Turn>>,
+    links: browsers::Links,
+    /// The browsers know of the extension.
+    told: bool,
 }
 
 fn act(s: Step) -> Act {
@@ -737,7 +751,19 @@ impl App {
         });
         if let Some(exe) = exe {
             let pid = on.map(smooth_platform::tray::window_pid).filter(|p| *p != 0);
-            let _ = self.to.audio.send(audio::Cmd::SessionStep(exe, pid, steps * 2));
+            if !per_window::is_browser(&exe) {
+                let _ = self.to.audio.send(audio::Cmd::SessionStep(exe, pid, steps * 2));
+                return;
+            }
+            let title = on.and_then(|h| self.st.wins.iter().find(|w| w.hwnd == h)).map(|w| w.title.clone());
+            let post = self.link.post(|t| Msg::Extra(News::Sound(Event::Turned(t))));
+            let links = self.extras.sound.links.clone();
+            let tabs = self.extras.sound.tabs.get_or_insert_with(|| {
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || per_window::work(rx, links, |t| post(t)));
+                tx
+            });
+            let _ = tabs.send(per_window::Turn { id: id.into(), exe, pid, title, steps: steps * 2 });
         }
     }
 
@@ -780,6 +806,7 @@ impl App {
             self.extras.sound.last_dev = Some((cur_id, cur_hp));
         }
 
+        self.mind_browsers();
         let keys = self.st.cfg.extras.board_keys && !self.run.trial && !self.run.hands_off;
         if keys != self.extras.sound.keys.is_some() {
             let post = self.link.post(|k| Msg::Extra(News::Sound(Event::Key(k))));
@@ -796,6 +823,40 @@ impl App {
             self.extras.sound.polling = false;
             self.st.extras.sound.peaks.clear();
         }
+    }
+
+    fn mind_browsers(&mut self) {
+        let on = self.st.cfg.extras.browser_sound && !self.run.trial && !self.run.hands_off;
+        if on != self.extras.sound.told {
+            self.extras.sound.told = on;
+            let links = self.extras.sound.links.clone();
+            if on {
+                let post = self.link.post(|there| Msg::Extra(News::Sound(Event::Linked(there))));
+                std::thread::spawn(move || {
+                    let _ = browsers::set_up();
+                    links.listen(move |there| post(there));
+                });
+            } else {
+                self.st.extras.sound.linked = false;
+                std::thread::spawn(move || {
+                    browsers::undo();
+                    links.close();
+                });
+            }
+        }
+        if self.st.extras.sound.linked && self.extras.sound.links.any() == Some(false) {
+            self.st.extras.sound.linked = false;
+            self.dirty |= topic::VIEW;
+        }
+    }
+    /// Its folder. No program can open the page of a browser where it belongs, so the settings say where that is.
+    fn show_extension(&mut self) {
+        std::thread::spawn(move || {
+            let _ = browsers::set_up();
+            if let Some(d) = browsers::folder().parent() {
+                smooth_platform::util::open(&d.to_string_lossy());
+            }
+        });
     }
 
     pub fn poll_meters(&mut self) {
@@ -846,6 +907,7 @@ impl App {
             self.set_field(None);
         }
         match s {
+            Step::Extension => self.show_extension(),
             Step::Tab(tab) => {
                 self.st.extras.sound.tab = tab;
                 self.st.extras.sound.error = None;
@@ -983,6 +1045,19 @@ impl App {
 
     pub fn sound_told(&mut self, e: Event) {
         match e {
+            Event::Linked(()) => {
+                self.st.extras.sound.linked = true;
+                self.dirty |= topic::VIEW;
+            }
+            Event::Turned((t, rest)) => {
+                if rest.session {
+                    let _ = self.to.audio.send(audio::Cmd::SessionStep(t.exe, t.pid, t.steps));
+                }
+                if let Some(v) = rest.level {
+                    self.st.extras.tabs_level = Some((t.id.clone(), v, std::time::Instant::now()));
+                    self.level_shown(Some((t.id, v)));
+                }
+            }
             Event::Clips(files) => {
                 for f in files {
                     if !self.st.extras.kept.pads.iter().any(|p| p.path.eq_ignore_ascii_case(&f)) {

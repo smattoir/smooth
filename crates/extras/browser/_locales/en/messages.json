@@ -1,0 +1,8 @@
+{
+  "about": {
+    "message": "Gives each browser window its own volume. It is set with the mouse wheel over its preview in Smooth Opaline."
+  },
+  "level": {
+    "message": "Sound of this window: $1 %. Click for 100 %."
+  }
+}

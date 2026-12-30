@@ -4,6 +4,16 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.120
+
+### Added
+
+- The wheel over the preview of one browser window can change the sound of only that window. Windows cannot do this, so it takes a
+  small extension that comes with the program: switch on *Own volume for each browser window* under Extras, and add it once in Brave,
+  Chrome or Edge. The wheel over the icon still changes the whole browser, and without the extension nothing changes.
+- The extension only sets the volume. It sends nothing to the internet, and no title or address of a page leaves the browser.
+- It gets along with the separate program Monolithe, from its version 1.42.1 on: tabs that one plays are turned there, all others here.
+
 ## 0.7.119
 
 ### Changed

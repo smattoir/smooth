@@ -2,6 +2,14 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.120
+
+### Ajouté
+
+- La molette sur l'aperçu d'une fenêtre de navigateur peut changer le son de cette fenêtre seulement. Windows ne sait pas le faire, il faut donc une petite extension fournie avec le programme : activez *Un volume pour chaque fenêtre du navigateur* dans Extras, puis ajoutez-la une seule fois dans Brave, Chrome ou Edge. La molette sur l'icône change toujours tout le navigateur, et sans l'extension rien ne change.
+- L'extension règle seulement le volume. Elle n'envoie rien sur internet, et aucun titre ni adresse de page ne sort du navigateur.
+- Elle s'entend avec le programme séparé Monolithe, à partir de sa version 1.42.1 : les onglets qu'il joue se règlent chez lui, tous les autres ici.
+
 ## 0.7.119
 
 ### Modifié

@@ -55,6 +55,7 @@ pub const KEYS: &[&str] = &[
     "extras.back_key",
     "extras.tray_inside",
     "extras.level_card",
+    "extras.browser_sound",
     "extras.auto_update",
     "extras.notes_online",
     "extras.follow",
@@ -158,6 +159,15 @@ pub fn rows(l: &mut List) {
     l.toggle(xt("Soundboard button on the bar"), xt("Quick access to your favourite sounds right above the bar"), x.board_bar, |c| c.extras.board_bar ^= true);
     l.toggle(xt("Keys for the first nine sounds"), crate::extras::sound::KEYS, x.board_keys, |c| c.extras.board_keys ^= true);
     l.toggle(xt("Private listening"), xt("Mutes automatically if your headphones disconnect"), x.private_audio, |c| c.extras.private_audio ^= true);
+    l.toggle(xt("Own volume for each browser window"), xt("The wheel over its preview changes only that window"), x.browser_sound, |c| c.extras.browser_sound ^= true);
+    if x.browser_sound {
+        let linked = l.ui.st.extras.sound.linked;
+        let sub = if linked { xt("Connected to the browser") } else { xt("For Brave, Chrome and Edge, added once") };
+        l.button(xt("Browser extension"), sub, tr("Install"), Act::Extra(Do::Sound(crate::extras::sound::Step::Extension)));
+        if !linked {
+            l.note(&format!("chrome://extensions: {}", xt("Turn on developer mode there, then drag the folder “Smooth Opaline” onto that page")));
+        }
+    }
     l.section(xt("Files"));
     l.toggle(xt("Space shows the chosen file"), xt("In Explorer and on the desktop, without opening a program"), x.look, |c| c.extras.look ^= true);
     if x.look {

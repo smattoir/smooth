@@ -1,8 +1,10 @@
 //! Per-app Windows audio routing, live WASAPI VU-meters, and a dual-output Soundboard for the microphone.
 pub mod board;
+pub mod browsers;
 pub mod hotkeys;
 pub mod meters;
 pub mod online;
+pub mod per_window;
 pub mod policy;
 
 use crate::lang::xt;

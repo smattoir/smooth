@@ -156,6 +156,8 @@ pub enum News {
 pub struct Shows {
     /// The screen with the card for the volume, and until when.
     pub level: Option<(isize, std::time::Instant)>,
+    /// How loud the tabs of a browser were made just now.
+    pub tabs_level: Option<(String, f32, std::time::Instant)>,
     pub look: Option<look::Shown>,
     pub signs: signs::Signs,
     pub pad: pad::Pad,

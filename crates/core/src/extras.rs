@@ -155,6 +155,8 @@ pub struct Extras {
     pub tray_inside: bool,
     /// The wheel over an app was set to its volume once. From then on the choice in the settings counts.
     pub wheel_set: bool,
+    /// Our extension gives each window of a browser its own volume.
+    pub browser_sound: bool,
     /// Install new Smooth fork releases automatically in the background.
     pub auto_update: bool,
     /// What is new in another language is translated on the internet.
@@ -201,6 +203,7 @@ impl Default for Extras {
             level_card: true,
             tray_inside: true,
             wheel_set: false,
+            browser_sound: false,
             notes_online: true,
             auto_update: false,
             follow: false,

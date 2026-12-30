@@ -62,7 +62,13 @@ pub fn draw(ui: &mut Ui) {
 
 impl App {
     /// It is louder or quieter now: show how much. `louder`: of one app only.
-    pub fn level_shown(&mut self, louder: Option<(String, f32)>) {
+    pub fn level_shown(&mut self, mut louder: Option<(String, f32)>) {
+        // What Windows says of a browser a moment later is not what is heard of its tabs.
+        if let (Some(l), Some(t)) = (&mut louder, &self.st.extras.tabs_level) {
+            if l.0 == t.0 && t.2.elapsed() < Duration::from_millis(700) {
+                l.1 = t.1;
+            }
+        }
         self.st.hush();
         let (on, until) = (self.here(), Instant::now() + LASTS);
         if self.st.cfg.extras.level_card {
