@@ -356,6 +356,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                         v.push(i(g::WINDOW, tr("Open"), Act::Url(f.clone())));
                         v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())));
                     }
+                    v.extend(crate::extras::convert::entry(f).map(|(glyph, name, act)| i(glyph, name, act)));
                 }
                 StashKind::Text(_) if x.color().is_some() => v.extend(x.color().into_iter().flat_map(|c| [c.css_rgb(), c.css_hsl()]).map(|t| i(g::COPY, &t, Act::Copy(t.clone())))),
                 StashKind::Text(_) if x.link().is_some() => v.extend(x.link().map(|l| i(g::GLOBE, tr("Open link"), Act::Url(l.into())))),

@@ -31,13 +31,16 @@ impl From<Error> for Trouble {
     }
 }
 
+/// A file as this part of Windows wants it. It takes no path with slashes that lean forward.
+pub(crate) fn storage(path: &str) -> Result<StorageFile> {
+    StorageFile::GetFileFromPathAsync(&HSTRING::from(path.replace('/', "\\")))?.join()
+}
 pub fn open(path: &str) -> std::result::Result<PdfDocument, Trouble> {
     let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|k| k.0 == path).map(|k| k.1.clone());
     if let Some(d) = kept {
         return Ok(d);
     }
-    let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path)).and_then(|f| f.join())?;
-    Ok(PdfDocument::LoadFromFileAsync(&file).and_then(|d| d.join())?)
+    Ok(storage(path).and_then(|f| PdfDocument::LoadFromFileAsync(&f)?.join())?)
 }
 /// How large each page is, in points of 1/96 inch. The document is kept until `forget`.
 pub fn sizes(path: &str) -> std::result::Result<Vec<(f32, f32)>, Trouble> {

@@ -1,6 +1,6 @@
 //! The page of the settings about what this fork adds. It is a part of `views::settings`, whose rows it is made of.
 use super::*;
-use crate::extras::{walls, Extra};
+use crate::extras::{convert, walls, Do, Extra};
 use smooth_core::extras::Daily;
 use smooth_extras::emoji;
 use smooth_extras::lang::xt;
@@ -13,11 +13,12 @@ pub const KEYS: &[&str] = &["extras.look", "extras.look_plays", "extras.emoji", 
 
 pub fn rows(l: &mut List) {
     let x = &l.ui.st.cfg.extras;
-    l.section(xt("Preview"));
+    l.section(xt("Files"));
     l.toggle(xt("Space shows the chosen file"), xt("In Explorer and on the desktop, without opening a program"), x.look, |c| c.extras.look ^= true);
     if x.look {
         l.toggle(xt("Play videos and music at once"), "", x.look_plays, |c| c.extras.look_plays ^= true);
     }
+    l.button(xt("Convert files"), xt("Pictures, sounds, films, PDF and Office files"), xt("Choose"), Act::Extra(Do::Convert(convert::Step::Open)));
     l.section(xt("Emojis"));
     l.toggle(xt("Emojis next to what was copied"), xt("The last page of what Win + V opens"), x.emoji, |c| c.extras.emoji ^= true);
     if x.emoji {

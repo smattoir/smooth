@@ -29,6 +29,8 @@ pub enum News {
     Here(Box<Seen>, bool),
     /// It is over.
     Gone,
+    /// What was asked for with `chosen`: the file on show, and all that are chosen with it.
+    Chosen(String, Vec<String>),
 }
 /// What the thread that reads is asked for.
 enum Ask {
@@ -39,6 +41,8 @@ enum Ask {
     Back,
     /// The same once more, without the program that was to show it.
     Plain,
+    /// Which files are chosen besides the one on show.
+    Chosen,
 }
 
 /// The window whose file is shown, or nothing.
@@ -81,6 +85,10 @@ impl Look {
     }
     pub fn back(&self) {
         let _ = self.ask.send(Ask::Back);
+    }
+    /// Ask for everything that is chosen.
+    pub fn chosen(&self) {
+        let _ = self.ask.send(Ask::Chosen);
     }
     /// The program that was to show it could not. Its words can still be read, or its icon seen.
     pub fn plain(&self) {
@@ -178,6 +186,10 @@ fn work(asked: Receiver<Ask>, post: Post<News>) {
             }
             (Some(Ask::Plain), Some(n)) => {
                 show(&n.path, n.window, !n.trail.is_empty(), false);
+            }
+            (Some(Ask::Chosen), Some(n)) => {
+                let all = Some(chosen::all(n.window)).filter(|all| all.contains(&n.path));
+                post(News::Chosen(n.path.clone(), all.unwrap_or_else(|| vec![n.path.clone()])));
             }
             (None, Some(n)) if since_input() < SETTLED => {
                 if let Some(path) = chosen::chosen(n.window).filter(|p| *p != n.chosen) {

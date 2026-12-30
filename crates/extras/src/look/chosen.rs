@@ -33,6 +33,17 @@ pub fn chosen(explorer: isize) -> Option<String> {
     }
 }
 
+/// All that is chosen there, in the order in which it is shown. Not more than a few hundred.
+pub fn all(explorer: isize) -> Vec<String> {
+    let read = || unsafe {
+        let view: IFolderView = browser(explorer)?.QueryActiveShellView()?.cast()?;
+        let all: IShellItemArray = view.Items(_SVGIO(SVGIO_SELECTION.0 | SVGIO_FLAG_VIEWORDER.0))?;
+        let paths = (0..all.GetCount()?.min(500)).filter_map(|i| all.GetItemAt(i).and_then(|i| i.GetDisplayName(SIGDN_FILESYSPATH)).map(take).ok());
+        Result::Ok(paths.filter(|p| !p.is_empty()).collect())
+    };
+    read().unwrap_or_default()
+}
+
 fn top(window: &IDispatch) -> Result<IShellBrowser> {
     unsafe { window.cast::<IServiceProvider>()?.QueryService(&SID_STopLevelBrowser) }
 }

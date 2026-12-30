@@ -64,6 +64,8 @@ pub enum Step {
     /// Play, or stop.
     Play,
     Mute,
+    /// Into another format, with whatever else is chosen.
+    Convert,
 }
 /// What other threads tell.
 pub enum Told {
@@ -271,6 +273,10 @@ fn head(ui: &mut Ui, s: &Shown, mut a: Rect) {
     let open = xt("Open");
     let w = ui.p.measure(open, 13.0, 600) + 32.0;
     ui.button(a.cut_right(w).center(w, 32.0), None, open, Kind::Normal, Act::Url(s.seen.path.clone()));
+    if !s.seen.folder && !s.seen.away && smooth_extras::convert::kind_of(&s.seen.path).is_some() {
+        a.cut_right(4.0);
+        ui.icon_button(a.cut_right(32.0).center(32.0, 32.0), super::convert::SIGN, xt("Convert"), Act::Extra(Do::Look(Step::Convert)));
+    }
     a.cut_right(12.0);
     ui.text(&s.seen.name, rect(a.x, a.y, a.w, 21.0), 14.5, 600, c.text);
     ui.text(&facts(st, s), rect(a.x, a.y + 21.0, a.w, 18.0), 12.0, 400, c.dim);
@@ -590,6 +596,7 @@ impl App {
         let turn = self.extras.look.turn;
         match t {
             Told::News(look::News::Here(seen, back)) => self.show_look(*seen, back),
+            Told::News(look::News::Chosen(path, all)) => self.convert_these(Some(&path), &all),
             Told::News(look::News::Gone) => {
                 if self.panel() == Some(&PANEL) {
                     self.close(false);
@@ -756,6 +763,11 @@ impl App {
             Step::Back => {
                 if let Some(l) = &own.eyes {
                     l.back();
+                }
+            }
+            Step::Convert => {
+                if let Some(l) = &own.eyes {
+                    l.chosen();
                 }
             }
             Step::Mute => {

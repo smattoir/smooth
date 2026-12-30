@@ -1,5 +1,6 @@
 //! What this fork adds, as it is shown. Smooth knows of it through one entry in each of its lists, `What::Extra`, `Act::Extra`
 //! and so on, and through a few single lines. So a new version of Smooth can be taken over without anybody's help.
+pub mod convert;
 pub mod look;
 pub mod pad;
 pub mod signs;
@@ -29,6 +30,8 @@ pub enum Extra {
     Look,
     /// Wallpapers from the internet.
     Walls,
+    /// Files into other formats.
+    Convert,
 }
 /// What can be clicked in them.
 #[derive(Clone, Debug)]
@@ -40,6 +43,7 @@ pub enum Do {
     Pad(pad::Step),
     Sign(signs::Pick),
     Walls(walls::Step),
+    Convert(convert::Step),
 }
 /// What is written in them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -83,6 +87,7 @@ pub enum News {
     /// Signs that this Windows has no picture for.
     Missing(HashSet<usize>),
     Walls(smooth_extras::walls::News),
+    Convert(smooth_extras::convert::News),
     /// The disk may be full.
     NotSaved,
 }
@@ -94,6 +99,7 @@ pub struct Shows {
     pub signs: signs::Signs,
     pub pad: pad::Pad,
     pub walls: walls::Walls,
+    pub convert: convert::Convert,
     pub kept: Kept,
 }
 /// What is behind it. A part of the program.
@@ -103,6 +109,7 @@ pub struct Own {
     signs: signs::Own,
     pad: pad::Own,
     walls: walls::Own,
+    _convert: convert::Own,
     pub still: crate::overlay::still::Own,
     /// Whether what was kept has been read, and whether it has changed since.
     read: bool,
@@ -127,6 +134,7 @@ pub fn title(st: &State, e: Extra) -> String {
     match e {
         Extra::Look => look::title(st),
         Extra::Walls => walls::title(),
+        Extra::Convert => convert::title(),
     }
 }
 /// The parts of the state they are about.
@@ -136,28 +144,33 @@ pub fn key(st: &State, e: Extra) -> (String, String) {
     match e {
         Extra::Look => (format!("look{}", look::path(st)), String::new()),
         Extra::Walls => walls::key(st),
+        Extra::Convert => convert::key(st),
     }
 }
 pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
     match e {
         Extra::Look => look::size(st, ctx),
         Extra::Walls => walls::size(ctx),
+        Extra::Convert => convert::size(st, ctx),
     }
 }
 pub fn draw(ui: &mut Ui, e: Extra) {
     match e {
         Extra::Look => look::draw(ui),
         Extra::Walls => walls::draw(ui),
+        Extra::Convert => convert::draw(ui),
     }
 }
 pub fn body(ui: &mut Ui, e: Extra) {
     match e {
         Extra::Look => look::body(ui),
         Extra::Walls => walls::body(ui),
+        // It has no list.
+        Extra::Convert => {}
     }
 }
 /// One of our panels to be drawn into a file, see `render`: `look=C:\some\file`, `signs`, `signs=` with what is searched for,
-/// `notes` or `note`, `walls` or `walls=` with a section.
+/// `notes` or `note`, `walls` or `walls=` with a section, `convert` or `convert=` with a file or a state.
 pub fn pose(st: &mut State, name: &str) -> Option<What> {
     let (view, what) = name.split_once('=').unwrap_or((name, ""));
     match view {
@@ -177,6 +190,10 @@ pub fn pose(st: &mut State, name: &str) -> Option<What> {
             walls::show(st, what);
             Some(What::Extra(Extra::Walls))
         }
+        "convert" => {
+            convert::show(st, what);
+            Some(What::Extra(Extra::Convert))
+        }
         _ => None,
     }
 }
@@ -185,6 +202,7 @@ pub fn found(st: &State, score: impl Fn(&str) -> Option<i32>) -> Vec<Hit> {
     let x = &st.cfg.extras;
     let all = [
         (true, "Wallpapers", xt("Wallpapers"), g::PICTURE, Act::Open(What::Extra(Extra::Walls))),
+        (true, "Convert files", xt("Convert files"), convert::SIGN, Act::Extra(Do::Convert(convert::Step::Open))),
         (x.emoji, "Emojis", xt("Emojis"), signs::SIGN, Act::Extra(Do::Signs)),
         (x.notes, "Notes", xt("Notes"), g::EDIT, Act::Extra(Do::Notes)),
     ];
@@ -221,6 +239,9 @@ impl App {
     }
     /// `now`: the program or the computer may be gone in a moment.
     pub fn save_extras(&mut self, now: bool) {
+        if now {
+            smooth_extras::convert::end_with_windows();
+        }
         let link = self.link.clone();
         let own = &mut self.extras;
         if !own.changed && !own.pad.changed && own.writer.is_none() {
@@ -248,6 +269,7 @@ impl App {
             Do::Pad(s) => self.pad_step(s),
             Do::Sign(p) => self.signs_step(p),
             Do::Walls(s) => self.walls_step(s),
+            Do::Convert(s) => self.convert_step(s),
         }
     }
     pub fn extra_news(&mut self, n: News) {
@@ -255,6 +277,7 @@ impl App {
             News::Look(n) => self.look_told(n),
             News::Missing(m) => self.signs_missing(m),
             News::Walls(n) => self.walls_told(n),
+            News::Convert(n) => self.convert_told(n),
             News::NotSaved => {
                 (self.extras.changed, self.extras.pad.changed) = (true, true);
                 self.later(Tick::Extra(Beat::Keep), 30_000);
@@ -311,6 +334,7 @@ mod tests {
         let mut st = state();
         let ours = |st: &State, q: &str| results(st, q).into_iter().filter(|h| matches!(h.act, Act::Extra(_) | Act::Open(What::Extra(_)))).map(|h| h.title).collect::<Vec<_>>();
         assert_eq!(ours(&st, "wallpapers"), ["Wallpapers"]);
+        assert_eq!(ours(&st, "convert"), ["Convert files"]);
         assert_eq!(ours(&st, "emoji"), ["Emojis"]);
         assert_eq!(ours(&st, "notes"), ["Notes"]);
         // Nothing leads to a page that was switched off.

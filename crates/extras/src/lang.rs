@@ -77,8 +77,13 @@ mod tests {
             let mut rest = code;
             while let Some(i) = rest.find("many(") {
                 rest = &rest[i + 5..];
-                let end = rest.find(')').unwrap_or(rest.len());
-                let mut parts = rest[..end].split('"');
+                // To the bracket that belongs to it.
+                let mut open = 1;
+                let end = rest.find(|c| {
+                    open += (c == '(') as i32 - (c == ')') as i32;
+                    open == 0
+                });
+                let mut parts = rest[..end.unwrap_or(rest.len())].split('"');
                 parts.next();
                 while let (Some(t), _) = (parts.next(), parts.next()) {
                     said.push(t.into());
