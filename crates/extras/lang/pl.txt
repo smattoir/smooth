@@ -247,3 +247,6 @@ Changed = Zmieniono
 In short = W skrócie
 Fork Smooth = Fork Smooth
 Original Smooth = Oryginalny Smooth
+Translate what is new online = Tłumacz nowości online
+Its public text goes to MyMemory, nothing else = Do MyMemory trafia tylko publiczny tekst
+Keys for the first nine sounds = Klawisze dla pierwszych dziewięciu dźwięków

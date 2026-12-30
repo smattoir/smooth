@@ -60,7 +60,7 @@ pub fn read(json: &str) -> Option<Release> {
     let digest = text(file, "digest").to_lowercase();
     let r = Release {
         version: Version::parse(&text(&v, "tag_name"))?,
-        notes: notes(&text(&v, "body")),
+        notes: notes(&crate::extras::own_words(&text(&v, "body"), crate::i18n::language_code())),
         url: text(file, "browser_download_url"),
         size: file.get("size")?.as_u64()?,
         sum: digest.strip_prefix("sha256:")?.into(),

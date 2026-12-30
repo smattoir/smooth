@@ -247,3 +247,6 @@ Changed = Değiştirildi
 In short = Kısaca
 Fork Smooth = Fork Smooth
 Original Smooth = Orijinal Smooth
+Translate what is new online = Yenilikleri çevrimiçi çevir
+Its public text goes to MyMemory, nothing else = MyMemory'ye yalnızca herkese açık metni gider
+Keys for the first nine sounds = İlk dokuz ses için tuşlar

@@ -247,3 +247,6 @@ Changed = เปลี่ยนแปลงแล้ว
 In short = โดยสรุป
 Fork Smooth = Fork Smooth
 Original Smooth = Smooth ดั้งเดิม
+Translate what is new online = แปลสิ่งใหม่ทางออนไลน์
+Its public text goes to MyMemory, nothing else = ส่งเฉพาะข้อความสาธารณะไปยัง MyMemory
+Keys for the first nine sounds = ปุ่มสำหรับเสียงเก้ารายการแรก

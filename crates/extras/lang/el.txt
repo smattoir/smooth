@@ -247,3 +247,6 @@ Changed = Άλλαξε
 In short = Συνοπτικά
 Fork Smooth = Fork Smooth
 Original Smooth = Αρχικό Smooth
+Translate what is new online = Μετάφραση των νέων στο διαδίκτυο
+Its public text goes to MyMemory, nothing else = Μόνο το δημόσιο κείμενο πηγαίνει στο MyMemory
+Keys for the first nine sounds = Πλήκτρα για τους πρώτους εννέα ήχους

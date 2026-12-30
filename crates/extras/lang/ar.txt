@@ -247,3 +247,6 @@ Changed = تم التغيير
 In short = باختصار
 Fork Smooth = فرع Smooth
 Original Smooth = Smooth الأصلي
+Translate what is new online = ترجمة الجديد عبر الإنترنت
+Its public text goes to MyMemory, nothing else = يُرسل نصه العام فقط إلى MyMemory
+Keys for the first nine sounds = مفاتيح لأول تسعة أصوات

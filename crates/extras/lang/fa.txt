@@ -247,3 +247,6 @@ Changed = تغییر یافته
 In short = به‌طور خلاصه
 Fork Smooth = فورک Smooth
 Original Smooth = Smooth اصلی
+Translate what is new online = ترجمهٔ آنلاین تازه‌ها
+Its public text goes to MyMemory, nothing else = فقط متن عمومی آن به MyMemory می‌رود
+Keys for the first nine sounds = کلیدهای نه صدای اول

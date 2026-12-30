@@ -247,3 +247,6 @@ Changed = Mainīts
 In short = Īsumā
 Fork Smooth = Fork Smooth
 Original Smooth = Oriģinālais Smooth
+Translate what is new online = Tulkot jaunumus tiešsaistē
+Its public text goes to MyMemory, nothing else = Uz MyMemory tiek sūtīts tikai publiskais teksts
+Keys for the first nine sounds = Taustiņi pirmajām deviņām skaņām

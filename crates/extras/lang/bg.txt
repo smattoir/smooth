@@ -247,3 +247,6 @@ Changed = Променено
 In short = Накратко
 Fork Smooth = Форк Smooth
 Original Smooth = Оригинален Smooth
+Translate what is new online = Превод на новостите онлайн
+Its public text goes to MyMemory, nothing else = Само публичният им текст отива в MyMemory
+Keys for the first nine sounds = Клавиши за първите девет звука

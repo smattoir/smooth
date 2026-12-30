@@ -1,0 +1,64 @@
+//! Keys that play the sounds while another program is in front: Ctrl + Alt + F1 to F9, and F10 to stop. The digits would be the
+//! usual choice, but Ctrl + Alt is AltGr, which types signs with them on many keyboards.
+use smooth_platform::Post;
+use std::sync::mpsc::channel;
+use std::time::Duration;
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+/// So many sounds have a key.
+pub const MOST: usize = 9;
+
+/// The keys are ours until this is dropped.
+pub struct Hotkeys(u32);
+impl Hotkeys {
+    /// `post` gets the place of a sound, or `None` for stop. A key that another program has stays with it.
+    pub fn start(post: Post<Option<usize>>) -> Option<Hotkeys> {
+        let (ready, up) = channel();
+        let work = move || unsafe {
+            let mut m = MSG::default();
+            let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
+            for i in 0..=MOST {
+                let _ = RegisterHotKey(None, i as i32 + 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F1.0 as u32 + i as u32);
+            }
+            let _ = ready.send(GetCurrentThreadId());
+            while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+                if m.message == WM_HOTKEY {
+                    let i = m.wParam.0.saturating_sub(1);
+                    post((i < MOST).then_some(i));
+                }
+            }
+            for i in 0..=MOST {
+                let _ = UnregisterHotKey(None, i as i32 + 1);
+            }
+        };
+        std::thread::Builder::new().name("sound keys".into()).spawn(work).ok()?;
+        up.recv_timeout(Duration::from_secs(2)).ok().map(Hotkeys)
+    }
+}
+impl Drop for Hotkeys {
+    fn drop(&mut self) {
+        let _ = unsafe { PostThreadMessageW(self.0, WM_QUIT, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_says_which_sound_it_is() {
+        let (say, said) = channel();
+        let keys = Hotkeys::start(std::sync::Arc::new(move |k| _ = say.send(k))).unwrap();
+        for id in [1, 9, 10] {
+            // What Windows sends when one is pressed.
+            unsafe { PostThreadMessageW(keys.0, WM_HOTKEY, WPARAM(id), LPARAM(0)).unwrap() };
+        }
+        let next = || said.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!([next(), next(), next()], [Some(0), Some(8), None]);
+        drop(keys);
+        assert!(said.recv_timeout(Duration::from_secs(2)).is_err(), "the thread is gone");
+    }
+}

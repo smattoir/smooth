@@ -111,7 +111,9 @@ pub fn heading(raw: &str) -> Option<String> {
         "changed" | "modifié" | "modifie" => Some(xt("Changed").into()),
         "in short" | "en bref" => Some(xt("In short").into()),
         _ => {
-            if let Some(ver) = t.strip_prefix("Fork Smooth ").or_else(|| t.strip_prefix("fork smooth ")) {
+            if t.starts_with(smooth_core::extras::NAME) {
+                Some(t.into())
+            } else if let Some(ver) = t.strip_prefix("Fork Smooth ").or_else(|| t.strip_prefix("fork smooth ")) {
                 Some(format!("{} {}", xt("Fork Smooth"), ver.trim()))
             } else if let Some(ver) = t.strip_prefix("Smooth original ").or_else(|| t.strip_prefix("Original Smooth ")) {
                 Some(format!("{} {}", xt("Original Smooth"), ver.trim()))
@@ -169,7 +171,10 @@ pub fn parse_mymemory(bytes: &[u8]) -> Option<String> {
     Some(text.replace('\u{00A0}', " "))
 }
 
-fn translate_line(text: &str, src: &str, dst: &str) -> Option<String> {
+fn translate_line(text: &str, src: &str, dst: &str, online: bool) -> Option<String> {
+    if !online {
+        return None;
+    }
     if text.trim().is_empty() || src == dst {
         return Some(text.to_string());
     }
@@ -192,7 +197,7 @@ fn translate_chunk(text: &str, src: &str, dst: &str) -> Option<String> {
 
 /// Translate `notes` into `lang_code` (Smooth language code), using local headings, disk cache, and
 /// live HTTPS translation only for lines whose source language differs from `lang_code`.
-pub fn translate_notes(version: Version, lang_code: &str, notes: &[Note]) -> Vec<Note> {
+pub fn translate_notes(version: Version, lang_code: &str, notes: &[Note], online: bool) -> Vec<Note> {
     if notes.is_empty() {
         return vec![];
     }
@@ -223,7 +228,9 @@ pub fn translate_notes(version: Version, lang_code: &str, notes: &[Note]) -> Vec
         match n {
             Note::Head(t) => {
                 let low = t.trim().to_lowercase();
-                if low.starts_with("fork smooth") || matches!(low.as_str(), "nouveau" | "corrigé" | "amélioré" | "modifié") {
+                if low.starts_with("smooth opaline") {
+                    section_hint = None;
+                } else if low.starts_with("fork smooth") || matches!(low.as_str(), "nouveau" | "corrigé" | "amélioré" | "modifié") {
                     section_hint = Some("fr");
                 } else if low.starts_with("smooth ") || low.starts_with("original smooth") || matches!(low.as_str(), "new" | "fixed" | "better" | "improved" | "changed" | "in short") {
                     section_hint = Some("en");
@@ -232,7 +239,7 @@ pub fn translate_notes(version: Version, lang_code: &str, notes: &[Note]) -> Vec
                     out.push(Note::Head(local));
                 } else {
                     let src = detect_source(section_hint, t);
-                    match translate_line(t, src, dst) {
+                    match translate_line(t, src, dst, online) {
                         Some(tr) => out.push(Note::Head(tr)),
                         None => {
                             all_ok = false;
@@ -243,7 +250,7 @@ pub fn translate_notes(version: Version, lang_code: &str, notes: &[Note]) -> Vec
             }
             Note::Item(t) => {
                 let src = detect_source(section_hint, t);
-                match translate_line(t, src, dst) {
+                match translate_line(t, src, dst, online) {
                     Some(tr) => out.push(Note::Item(tr)),
                     None => {
                         all_ok = false;
@@ -253,7 +260,7 @@ pub fn translate_notes(version: Version, lang_code: &str, notes: &[Note]) -> Vec
             }
             Note::Text(t) => {
                 let src = detect_source(section_hint, t);
-                match translate_line(t, src, dst) {
+                match translate_line(t, src, dst, online) {
                     Some(tr) => out.push(Note::Text(tr)),
                     None => {
                         all_ok = false;
@@ -288,6 +295,7 @@ mod tests {
         assert_eq!(heading("New").as_deref(), Some("Nouveau"));
         assert_eq!(heading("Better").as_deref(), Some("Amélioré"));
         assert_eq!(heading("Smooth 0.7.1").as_deref(), Some("Smooth original 0.7.1"));
+        assert_eq!(heading("Smooth Opaline 0.7.112").as_deref(), Some("Smooth Opaline 0.7.112"));
         assert_eq!(heading("Fork Smooth 0.7.111").as_deref(), Some("Fork Smooth 0.7.111"));
         i18n::set_language("en");
         assert_eq!(heading("Corrigé").as_deref(), Some("Fixed"));

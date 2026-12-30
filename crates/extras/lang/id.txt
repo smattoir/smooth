@@ -247,3 +247,6 @@ Changed = Diubah
 In short = Singkatnya
 Fork Smooth = Fork Smooth
 Original Smooth = Smooth Asli
+Translate what is new online = Terjemahkan yang baru secara online
+Its public text goes to MyMemory, nothing else = Hanya teks publiknya dikirim ke MyMemory
+Keys for the first nine sounds = Tombol untuk sembilan suara pertama

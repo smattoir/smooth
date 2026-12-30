@@ -1,7 +1,23 @@
-# Changements de ce fork
+# What this fork changes
 
-Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
-Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
+What stands below a version becomes the text of its release, and what the program shows before it updates. The same in French is
+in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
+Versions up to 0.7.111 are only in French.
+
+## 0.7.112
+
+### New
+
+- This fork is called Smooth Opaline now, and has an icon of its own. Settings and files stay where they are.
+- The Soundboard can be played with keys while a game or a call is in front: Ctrl + Alt + F1 to F9 for the first nine sounds, F10
+  stops them. Switch it on in Settings → Extras.
+- Sounds can be renamed, with the pencil on each of them.
+- Whether release notes are translated on the internet is a setting now, in Settings → Extras.
+
+### Fixed
+
+- The switch for the Windhawk glass no longer runs a script as administrator. Another program could have exchanged that script
+  while Windows asked for permission.
 
 ## 0.7.111
 

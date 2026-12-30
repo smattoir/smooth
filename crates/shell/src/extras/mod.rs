@@ -66,6 +66,8 @@ pub enum Text {
     Note,
     /// Online Soundboard library search field.
     SoundSearch,
+    /// The name of a sound.
+    SoundName,
 }
 /// What is dragged in them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -379,9 +381,10 @@ impl App {
             let key = (r.version, lang.clone());
             if !r.notes.is_empty() && !self.st.extras.notes_cache.contains_key(&key) && self.extras.notes_busy.as_ref() != Some(&key) {
                 self.extras.notes_busy = Some(key);
+                let online = self.st.cfg.extras.notes_online;
                 let post = self.link.post(|(v, l, n)| Msg::Extra(News::NotesReady(v, l, n)));
                 std::thread::spawn(move || {
-                    let translated = smooth_extras::translate::translate_notes(r.version, &lang, &r.notes);
+                    let translated = smooth_extras::translate::translate_notes(r.version, &lang, &r.notes, online);
                     post((r.version, lang, translated));
                 });
             }
@@ -503,6 +506,7 @@ impl App {
         match t {
             Text::Jot => self.jot(text),
             Text::SoundSearch => self.sound_search(),
+            Text::SoundName => self.sound_named(text),
             Text::Note => {}
         }
     }

@@ -247,3 +247,6 @@ Changed = Gewijzigd
 In short = Kortom
 Fork Smooth = Fork Smooth
 Original Smooth = Originele Smooth
+Translate what is new online = Nieuws online vertalen
+Its public text goes to MyMemory, nothing else = Alleen de openbare tekst gaat naar MyMemory
+Keys for the first nine sounds = Toetsen voor de eerste negen geluiden

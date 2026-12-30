@@ -247,3 +247,6 @@ Changed = 变更
 In short = 简述
 Fork Smooth = Smooth 分支版
 Original Smooth = 原版 Smooth
+Translate what is new online = 在线翻译更新内容
+Its public text goes to MyMemory, nothing else = 仅将其公开文本发送到 MyMemory
+Keys for the first nine sounds = 前九个声音的按键

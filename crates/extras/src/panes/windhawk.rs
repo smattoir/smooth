@@ -3,7 +3,8 @@
 //! Explorer styler to `OS26 Liquid Glass` while disabling Windhawk taskbar/Start/notification mods that would clash
 //! with Smooth, and restores everything when turned off.
 use serde::{Deserialize, Serialize};
-use std::time::{SystemTime, UNIX_EPOCH};
+use smooth_platform::util::{reg_set_text, reg_set_u32};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Registry::*;
@@ -169,76 +170,146 @@ fn unix_now() -> u32 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_secs() as u32)
 }
 
-/// Single-quote escape for PowerShell literals.
-fn ps_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
+/// One thing the helper with administrator rights does.
+#[derive(Clone, Debug, PartialEq)]
+enum Job {
+    /// Ask Windhawk to leave the programs it is in, and wait until it has.
+    Leave,
+    Stop,
+    Start,
+    Wait(u64),
+    /// Below the key of the mods. Only written where `made` says so or the key is there.
+    Text {
+        key: String,
+        name: &'static str,
+        value: String,
+        make: bool,
+    },
+    Number {
+        key: String,
+        name: &'static str,
+        value: u32,
+    },
 }
-
-/// Build the PowerShell script that applies `OS26 Liquid Glass` in Windhawk.
-pub fn enable_script(before: &Before, now: u32) -> String {
-    let mut lines = vec!["$ErrorActionPreference = 'Stop'".to_string()];
-    let running = before.was_running;
-    for m in &before.disabled_others {
-        let k = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{m}"));
-        lines.push(format!("if (Test-Path {k}) {{ Set-ItemProperty -Path {k} -Name Disabled -Value 1 -Type DWord }}"));
-    }
-    if running && !before.disabled_others.is_empty() {
-        lines.push("Start-Sleep -Milliseconds 400".into());
-    }
-    let mk = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{EXPLORER_MOD}"));
-    let sk = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{EXPLORER_MOD}\Settings"));
-    lines.push(format!("if (-not (Test-Path {sk})) {{ New-Item -Path {sk} -Force | Out-Null }}"));
-    lines.push(format!("Set-ItemProperty -Path {mk} -Name Disabled -Value 0 -Type DWord"));
-    lines.push(format!("Set-ItemProperty -Path {sk} -Name theme -Value {} -Type String", ps_quote(LIQUID_THEME)));
-    lines.push(format!("Set-ItemProperty -Path {sk} -Name backgroundTranslucentEffect -Value '' -Type String"));
-    lines.push(format!("Set-ItemProperty -Path {mk} -Name SettingsChangeTime -Value {now} -Type DWord"));
-    lines.push("if ((Get-Service Windhawk).Status -ne 'Running') { Start-Service Windhawk }".into());
-    lines.join("\r\n")
+fn number(key: &str, name: &'static str, value: u32) -> Job {
+    Job::Number { key: key.into(), name, value }
 }
-
-/// Build the PowerShell script that restores Windhawk to `before`.
-/// When Windhawk is being stopped (`!before.was_running`), we MUST stop Windhawk gracefully FIRST
-/// (without triggering a live `SettingsChangeTime` XAML reload right before unload, which races in
-/// `explorer.exe` and causes `0xc0000005`), and only restore registry values once Windhawk has stopped.
-pub fn disable_script(before: &Before, now: u32) -> String {
-    let mut lines = vec!["$ErrorActionPreference = 'Stop'".to_string()];
-    let mk = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{EXPLORER_MOD}"));
-    let sk = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{EXPLORER_MOD}\Settings"));
-    if !before.was_running {
-        lines.push("$img = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Windhawk' -ErrorAction SilentlyContinue).ImagePath".into());
-        lines.push("$wh = if ($img -match '^\"([^\"]+)\"') { $Matches[1] } elseif ($img) { $img.Split(' ')[0] } else { '' }".into());
-        lines.push("if ($wh -and (Test-Path $wh)) { Start-Process -FilePath $wh -ArgumentList '-exit','-wait' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue }".into());
-        lines.push("$svc = Get-Service Windhawk -ErrorAction SilentlyContinue".into());
-        lines.push("if ($svc -and $svc.Status -ne 'Stopped') { Stop-Service Windhawk -ErrorAction SilentlyContinue; $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(10)) }".into());
-        lines.push("Start-Sleep -Milliseconds 350".into());
+fn on_jobs(before: &Before, now: u32) -> Vec<Job> {
+    let mut v: Vec<Job> = before.disabled_others.iter().map(|m| number(m, "Disabled", 1)).collect();
+    if before.was_running && !v.is_empty() {
+        v.push(Job::Wait(400));
     }
-    lines.push(format!("if (Test-Path {sk}) {{"));
-    lines.push(format!("  Set-ItemProperty -Path {sk} -Name theme -Value {} -Type String", ps_quote(&before.prev_theme)));
-    lines.push(format!("  Set-ItemProperty -Path {sk} -Name backgroundTranslucentEffect -Value {} -Type String", ps_quote(&before.prev_effect)));
-    lines.push("}".into());
-    lines.push(format!("if (Test-Path {mk}) {{"));
-    lines.push(format!("  Set-ItemProperty -Path {mk} -Name Disabled -Value {} -Type DWord", before.mod_disabled));
+    let settings = format!(r"{EXPLORER_MOD}\Settings");
+    v.push(number(EXPLORER_MOD, "Disabled", 0));
+    v.push(Job::Text { key: settings.clone(), name: "theme", value: LIQUID_THEME.into(), make: true });
+    v.push(Job::Text { key: settings, name: "backgroundTranslucentEffect", value: String::new(), make: true });
+    v.push(number(EXPLORER_MOD, "SettingsChangeTime", now));
+    v.push(Job::Start);
+    v
+}
+/// Where Windhawk did not run before it has to be gone first. Changing its settings while it leaves makes Explorer crash.
+fn off_jobs(before: &Before, now: u32) -> Vec<Job> {
+    let mut v = if before.was_running { vec![] } else { vec![Job::Leave, Job::Stop, Job::Wait(350)] };
+    let settings = format!(r"{EXPLORER_MOD}\Settings");
+    v.push(Job::Text { key: settings.clone(), name: "theme", value: before.prev_theme.clone(), make: false });
+    v.push(Job::Text { key: settings, name: "backgroundTranslucentEffect", value: before.prev_effect.clone(), make: false });
+    v.push(number(EXPLORER_MOD, "Disabled", before.mod_disabled));
     if before.was_running {
-        lines.push(format!("  Set-ItemProperty -Path {mk} -Name SettingsChangeTime -Value {now} -Type DWord"));
+        v.push(number(EXPLORER_MOD, "SettingsChangeTime", now));
+        if !before.disabled_others.is_empty() {
+            v.push(Job::Wait(400));
+        }
     }
-    lines.push("}".into());
-    if before.was_running && !before.disabled_others.is_empty() {
-        lines.push("Start-Sleep -Milliseconds 400".into());
+    v.extend(before.disabled_others.iter().map(|m| number(m, "Disabled", 0)));
+    v
+}
+/// The program of the service, which only an administrator can have put there.
+fn program() -> Option<String> {
+    let line = reg_string(r"SYSTEM\CurrentControlSet\Services\Windhawk", "ImagePath")?;
+    let exe = match line.strip_prefix('"') {
+        Some(rest) => rest.split('"').next()?,
+        None => line.split(".exe").next().map(|s| &line[..(s.len() + 4).min(line.len())])?,
+    };
+    std::path::Path::new(exe).is_file().then(|| exe.to_string())
+}
+fn service(start: bool) -> std::result::Result<(), String> {
+    let said = |e: Error| e.message();
+    unsafe {
+        let scm = OpenSCManagerW(None, None, SC_MANAGER_CONNECT).map_err(said)?;
+        let svc = OpenServiceW(scm, PCWSTR(wide(SERVICE).as_ptr()), SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS);
+        let done = svc.map_err(said).and_then(|svc| {
+            let mut st = SERVICE_STATUS::default();
+            QueryServiceStatus(svc, &mut st).map_err(said)?;
+            let goal = if start { SERVICE_RUNNING } else { SERVICE_STOPPED };
+            let mut res = Ok(());
+            if st.dwCurrentState != goal {
+                res = if start { StartServiceW(svc, None) } else { ControlService(svc, SERVICE_CONTROL_STOP, &mut st) }.map_err(said);
+                for _ in 0..50 {
+                    if QueryServiceStatus(svc, &mut st).is_err() || st.dwCurrentState == goal {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                if st.dwCurrentState == goal {
+                    res = Ok(());
+                }
+            }
+            let _ = CloseServiceHandle(svc);
+            res
+        });
+        let _ = CloseServiceHandle(scm);
+        done
     }
-    for m in &before.disabled_others {
-        let k = ps_quote(&format!(r"HKLM:\{MODS_KEY}\{m}"));
-        lines.push(format!("if (Test-Path {k}) {{ Set-ItemProperty -Path {k} -Name Disabled -Value 0 -Type DWord }}"));
+}
+fn work(j: Job) -> std::result::Result<(), String> {
+    let full = |k: &str| format!(r"{MODS_KEY}\{k}");
+    match j {
+        Job::Leave => {
+            if let Some(exe) = program() {
+                let _ = std::process::Command::new(exe).args(["-exit", "-wait"]).status();
+            }
+            Ok(())
+        }
+        Job::Stop => service(false),
+        Job::Start => service(true),
+        Job::Wait(ms) => {
+            std::thread::sleep(Duration::from_millis(ms));
+            Ok(())
+        }
+        Job::Text { key, name, value, make } if make || key_exists(&full(&key)) => reg_set_text(HKEY_LOCAL_MACHINE, &full(&key), name, &value).map_err(|e| e.message()),
+        Job::Number { key, name, value } if key_exists(&full(&key)) => reg_set_u32(HKEY_LOCAL_MACHINE, &full(&key), name, value).map_err(|e| e.message()),
+        _ => Ok(()),
     }
-    lines.join("\r\n")
 }
 
-fn run_elevated(script: &str) -> std::result::Result<(), String> {
-    let path = std::env::temp_dir().join(format!("smooth-wh-{}-{}.ps1", std::process::id(), unix_now()));
-    std::fs::write(&path, script).map_err(|e| e.to_string())?;
-    let args = format!("-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{}\"", path.display());
-    let verb = wide("runas");
-    let file = wide("powershell.exe");
-    let params = wide(&args);
+/// What the helper is told travels in its command line, which nobody can exchange while Windows asks for permission. It is
+/// checked there: it can switch the mods named above and nothing else.
+fn pack(on: bool, b: &Before) -> String {
+    let json = serde_json::to_string(b).unwrap_or_default();
+    format!("--windhawk {} {}", if on { "on" } else { "off" }, json.bytes().map(|b| format!("{b:02x}")).collect::<String>())
+}
+fn unpack(hex: &str) -> Option<Before> {
+    let bytes: Option<Vec<u8>> = hex.as_bytes().as_chunks::<2>().0.iter().map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok()).collect();
+    let mut b: Before = serde_json::from_slice(&bytes?).ok()?;
+    b.disabled_others.retain(|m| CLASHES.contains(&m.as_str()));
+    b.mod_disabled = b.mod_disabled.min(1);
+    let short = |s: &str| s.len() < 200 && !s.chars().any(char::is_control);
+    (short(&b.prev_theme) && short(&b.prev_effect)).then_some(b)
+}
+/// The program was started again as administrator, for this alone. Says how it ends.
+pub fn helper(how: &str, hex: &str) -> i32 {
+    let Some(b) = unpack(hex) else { return 2 };
+    let jobs = match how {
+        "on" => on_jobs(&b, unix_now()),
+        "off" => off_jobs(&b, unix_now()),
+        _ => return 2,
+    };
+    jobs.into_iter().try_for_each(work).map_or(1, |()| 0)
+}
+
+fn run_elevated(args: &str) -> std::result::Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (verb, file, params) = (wide("runas"), wide(&exe.to_string_lossy()), wide(args));
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOCLOSEPROCESS,
@@ -248,35 +319,27 @@ fn run_elevated(script: &str) -> std::result::Result<(), String> {
         nShow: SW_HIDE.0,
         ..Default::default()
     };
-    let res = unsafe { ShellExecuteExW(&mut info) };
-    let out = match res {
-        Ok(()) => {
-            let mut code = 1u32;
-            if !info.hProcess.is_invalid() {
-                unsafe {
-                    WaitForSingleObject(info.hProcess, INFINITE);
-                    let _ = GetExitCodeProcess(info.hProcess, &mut code);
-                    let _ = CloseHandle(info.hProcess);
-                }
-            }
-            if code == 0 {
-                Ok(())
-            } else {
-                Err(format!("exit {code}"))
-            }
+    unsafe {
+        ShellExecuteExW(&mut info).map_err(|e| e.message())?;
+        let mut code = 1u32;
+        if !info.hProcess.is_invalid() {
+            WaitForSingleObject(info.hProcess, INFINITE);
+            let _ = GetExitCodeProcess(info.hProcess, &mut code);
+            let _ = CloseHandle(info.hProcess);
         }
-        Err(e) => Err(e.message()),
-    };
-    let _ = std::fs::remove_file(&path);
-    out
+        if code == 0 {
+            Ok(())
+        } else {
+            Err(format!("exit {code}"))
+        }
+    }
 }
 
 /// Ask Windows (UAC) to turn on Windhawk's `OS26 Liquid Glass` Explorer theme on a background thread.
 pub fn enable(post: smooth_platform::Post<Done>, kept: Option<Before>) {
     std::thread::spawn(move || {
         let before = kept.unwrap_or_else(snapshot);
-        let script = enable_script(&before, unix_now());
-        let res = run_elevated(&script).map(|()| before);
+        let res = run_elevated(&pack(true, &before)).map(|()| before);
         post(Done::Enabled(res, probe()));
     });
 }
@@ -284,8 +347,7 @@ pub fn enable(post: smooth_platform::Post<Done>, kept: Option<Before>) {
 /// Ask Windows (UAC) to restore Windhawk to its previous state on a background thread.
 pub fn disable(post: smooth_platform::Post<Done>, before: Before) {
     std::thread::spawn(move || {
-        let script = disable_script(&before, unix_now());
-        let res = run_elevated(&script);
+        let res = run_elevated(&pack(false, &before));
         post(Done::Disabled(res, probe()));
     });
 }
@@ -299,26 +361,29 @@ pub fn check(post: smooth_platform::Post<Done>) {
 mod tests {
     use super::*;
 
+    fn before() -> Before {
+        Before { was_running: false, mod_disabled: 1, prev_theme: "Tinted'Glass".into(), prev_effect: "acrylic".into(), disabled_others: vec![CLASHES[0].into()] }
+    }
     #[test]
-    fn scripts_escape_quotes_and_restore_clashing_mods() {
-        let b = Before { was_running: false, mod_disabled: 1, prev_theme: "Tinted'Glass".into(), prev_effect: "acrylic".into(), disabled_others: vec!["windows-11-taskbar-styler".into()] };
-        let on = enable_script(&b, 12345);
-        assert!(on.contains("'OS26 Liquid Glass'"));
-        assert!(on.contains("windows-11-taskbar-styler"));
-        assert!(on.contains("SettingsChangeTime -Value 12345"));
-        assert!(on.contains("Start-Service Windhawk"));
-        let off = disable_script(&b, 12346);
-        assert!(off.contains("'Tinted''Glass'"));
-        assert!(off.contains("-Name Disabled -Value 1"));
-        assert!(off.contains("Stop-Service Windhawk"));
-        assert!(!off.contains("Stop-Service Windhawk -Force"), "never force-kill Windhawk while Explorer is hooked");
-        assert!(!off.contains("SettingsChangeTime"), "do not trigger live XAML reload when stopping Windhawk");
-        assert!(off.find("Stop-Service Windhawk").unwrap() < off.find("'Tinted''Glass'").unwrap(), "stop Windhawk BEFORE restoring registry");
-        assert!(off.contains("windows-11-taskbar-styler"));
-
-        let stayed = disable_script(&Before { was_running: true, ..b }, 12347);
-        assert!(stayed.contains("SettingsChangeTime -Value 12347"));
-        assert!(!stayed.contains("Stop-Service Windhawk"));
+    fn windhawk_is_gone_before_its_settings_change() {
+        let off = off_jobs(&before(), 7);
+        assert_eq!(off[..2], [Job::Leave, Job::Stop]);
+        assert!(!off.iter().any(|j| matches!(j, Job::Number { name: "SettingsChangeTime", .. })), "nothing is loaded again while it leaves");
+        assert_eq!(off.last(), Some(&number(CLASHES[0], "Disabled", 0)));
+        let stays = off_jobs(&Before { was_running: true, ..before() }, 7);
+        assert!(!stays.contains(&Job::Leave) && !stays.contains(&Job::Stop) && stays.contains(&number(EXPLORER_MOD, "SettingsChangeTime", 7)));
+        let on = on_jobs(&before(), 7);
+        assert_eq!((on.first(), on.last()), (Some(&number(CLASHES[0], "Disabled", 1)), Some(&Job::Start)));
+    }
+    #[test]
+    fn the_helper_does_nothing_else_with_its_rights() {
+        let line = pack(false, &before());
+        let hex = line.rsplit(' ').next().unwrap();
+        assert!(line.starts_with("--windhawk off ") && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(unpack(hex), Some(before()));
+        let evil = Before { disabled_others: vec![r"..\..\..\Evil".into(), CLASHES[1].into()], ..before() };
+        assert_eq!(unpack(pack(true, &evil).rsplit(' ').next().unwrap()).unwrap().disabled_others, [CLASHES[1]]);
+        assert_eq!((helper("on", "zz"), helper("else", hex)), (2, 2));
     }
     #[test]
     fn status_active_requires_running_and_matching_theme() {

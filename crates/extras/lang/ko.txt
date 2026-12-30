@@ -247,3 +247,6 @@ Changed = 변경
 In short = 요약
 Fork Smooth = 포크 Smooth
 Original Smooth = 원본 Smooth
+Translate what is new online = 새로운 내용을 온라인으로 번역
+Its public text goes to MyMemory, nothing else = 공개된 글만 MyMemory로 보냅니다
+Keys for the first nine sounds = 처음 아홉 개 소리의 단축키

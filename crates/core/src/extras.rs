@@ -1,6 +1,32 @@
 //! What this fork adds to Smooth, as the settings have it. What it does is in `crates/extras`.
 use serde::{Deserialize, Serialize};
 
+/// How this fork is called where people see it. Files and folders keep the name of the original.
+pub const NAME: &str = "Smooth Opaline";
+
+/// The text of a release with the part of this fork in `lang`: what stands between `<!-- en -->` and `<!-- /en -->` gives way to
+/// the lines `<!-- lang: … -->`, where there are any. GitHub does not show those.
+pub fn own_words(md: &str, lang: &str) -> String {
+    let mark = format!("<!-- {lang}: ");
+    let own: Vec<&str> = md.lines().filter_map(|l| l.trim().strip_prefix(&mark)?.strip_suffix("-->")).collect();
+    if own.is_empty() {
+        return md.into();
+    }
+    let (mut out, mut english) = (vec![], false);
+    for l in md.lines() {
+        match l.trim() {
+            "<!-- en -->" => {
+                english = true;
+                out.extend(own.iter().map(|l| l.trim_end()));
+            }
+            "<!-- /en -->" => english = false,
+            _ if !english => out.push(l),
+            _ => {}
+        }
+    }
+    out.join("\n")
+}
+
 /// Where the wallpaper of each day comes from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -116,8 +142,12 @@ pub struct Extras {
     pub board_monitor_device: String,
     /// Show a quick-access Soundboard button directly on the bar.
     pub board_bar: bool,
+    /// Ctrl + Alt + F1 to F9 play the first sounds, wherever one is.
+    pub board_keys: bool,
     /// Install new Smooth fork releases automatically in the background.
     pub auto_update: bool,
+    /// What is new in another language is translated on the internet.
+    pub notes_online: bool,
     /// Windows takes over light or dark and the accent colour.
     pub follow: bool,
 }
@@ -153,6 +183,8 @@ impl Default for Extras {
             board_device: String::new(),
             board_monitor_device: String::new(),
             board_bar: true,
+            board_keys: false,
+            notes_online: true,
             auto_update: false,
             follow: false,
         }
@@ -163,6 +195,13 @@ impl Default for Extras {
 mod tests {
     use crate::edit::{Move, TextBox};
 
+    #[test]
+    fn a_release_speaks_the_language_of_the_reader() {
+        let md = "### Smooth Opaline 1\n<!-- en -->\n- New\n<!-- /en -->\n<!-- fr: - Nouveau -->\n<!-- fr:  -->\n### Smooth original\n- Old";
+        let fr = super::own_words(md, "fr");
+        assert!(fr.contains("- Nouveau\n") && !fr.contains("- New") && fr.contains("- Old"));
+        assert_eq!(super::own_words(md, "de"), md);
+    }
     #[test]
     fn a_page_keeps_its_lines() {
         let mut t = TextBox { lines: true, ..TextBox::new("a") };

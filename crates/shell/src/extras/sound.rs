@@ -9,11 +9,17 @@ use crate::state::{Act, Field, IconRef, Slide, State, What};
 use crate::ui::{g, Ctx, Kind, Role, Ui};
 use crate::views::topic;
 use smooth_core::color::{rgb, Color};
+use smooth_core::edit::TextBox;
 use smooth_core::i18n::{percent, tr};
 use smooth_core::{rect, Rect};
 use smooth_extras::lang::xt;
 use smooth_extras::sound::online::{self, Category, OnlineSound, Source};
-use smooth_extras::sound::{self, board::Player, is_virtual_cable, meters, policy, Pad};
+use smooth_extras::sound::{
+    self,
+    board::Player,
+    hotkeys::{self, Hotkeys},
+    is_virtual_cable, meters, policy, Pad,
+};
 use smooth_platform::audio::{self, Device, Session};
 use smooth_platform::image::Pixels;
 use std::collections::HashMap;
@@ -35,6 +41,9 @@ const STAR_ON: char = '\u{E735}';
 /// Height added at the bottom of a window-preview popup when the app has audio.
 pub const PREVIEW_H: f32 = 38.0;
 const PANEL: What = What::Extra(Extra::Sound);
+/// The same in every language.
+pub const KEYS: &str = "Ctrl + Alt + F1 – F9  ·  F10 = ■";
+const NAME_FIELD: Field = Field::Extra(Text::SoundName);
 const SEARCH_FIELD: Field = Field::Extra(Text::SoundSearch);
 /// Icon cache prefix for Soundboard cover thumbnails (local files or allowlisted HTTPS URLs).
 pub const PICTURES: &str = "sndcover:";
@@ -59,6 +68,8 @@ pub enum Step {
     ToggleFav(usize),
     FavOnly(bool),
     Remove(usize),
+    /// Give a sound another name, or take over the one that was typed.
+    Rename(usize),
     StopAll,
     /// Cycle the Soundboard microphone output device.
     CycleDevice,
@@ -79,6 +90,8 @@ pub enum Step {
 #[derive(Clone, Debug)]
 pub enum Event {
     Clips(Vec<String>),
+    /// A key for a sound was pressed; `None` stops them.
+    Key(Option<usize>),
     PlayDone(Option<String>),
     Meters(HashMap<String, f32>, HashMap<String, String>),
     Routed(HashMap<String, String>),
@@ -91,6 +104,8 @@ pub enum Event {
 pub struct Sound {
     pub tab: Tab,
     pub fav_only: bool,
+    /// The sound that gets another name.
+    renaming: Option<usize>,
     pub peaks: HashMap<String, f32>,
     pub routes: HashMap<String, String>,
     pub playing: bool,
@@ -106,6 +121,7 @@ pub struct Sound {
 #[derive(Default)]
 pub struct Own {
     player: Player,
+    keys: Option<Hotkeys>,
     /// Last active output device (id, was_headphones) for private listening.
     last_dev: Option<(String, bool)>,
     /// Headphone ID that disconnected and triggered auto-mute.
@@ -152,6 +168,11 @@ pub fn show(st: &mut State, view: &str) {
         "sound-online" => Tab::Online,
         _ => Tab::Board,
     };
+    if s.tab == Tab::Board {
+        show_bar(st);
+        st.cfg.extras.board_keys = true;
+        return;
+    }
     if s.tab == Tab::Online && s.results.is_empty() {
         s.fetched_once = true;
         s.results = vec![
@@ -232,6 +253,10 @@ fn visible_pads(st: &State, fav_only: bool) -> Vec<(usize, &Pad)> {
     list
 }
 
+/// Which key plays the sound at this place, if any.
+fn key_name(st: &State, place: usize) -> Option<String> {
+    (st.cfg.extras.board_keys && !st.extras.sound.fav_only && place < hotkeys::MOST).then(|| format!("F{}", place + 1))
+}
 fn short_device(name: &str) -> String {
     let head = name.split(" (").next().unwrap_or(name).trim();
     if head.chars().count() > 20 {
@@ -510,7 +535,17 @@ pub fn body(ui: &mut Ui) {
                 ui.p.icon(if pad.favorite { STAR_ON } else { STAR_OFF }, fav, 12.5, if pad.favorite { c.accent } else { c.faint });
                 ui.spot(fav, fav_tip, 7.0, act(Step::ToggleFav(i))).tip = Some(fav_tip.into());
 
-                let play_r = rect(r.x, r.y, r.w - 30.0, r.h);
+                let naming = st.extras.sound.renaming == Some(i);
+                ui.icon_button(rect(r.right() - 52.0, r.y + 6.0, 22.0, 22.0), if naming { g::CHECK } else { g::EDIT }, tr("Rename"), act(Step::Rename(i)));
+                if let Some(k) = key_name(st, pos) {
+                    ui.right(&k, rect(r.right() - 62.0, r.bottom() - 27.0, 30.0, 20.0), 11.0, 600, c.faint);
+                }
+                if naming {
+                    ui.field(rect(r.x + 8.0, r.y + 14.0, r.w - 66.0, 36.0), NAME_FIELD, tr("Rename"), None, 12.5);
+                    continue;
+                }
+
+                let play_r = rect(r.x, r.y, r.w - 54.0, r.h);
                 let mut inner = play_r.inset(10.0, 10.0);
                 let art = inner.cut_left(38.0).center(36.0, 36.0);
                 let badge = pad.color.as_deref().and_then(Color::parse).unwrap_or(c.accent);
@@ -723,6 +758,12 @@ impl App {
             self.extras.sound.last_dev = Some((cur_id, cur_hp));
         }
 
+        let keys = self.st.cfg.extras.board_keys && !self.run.trial && !self.run.hands_off;
+        if keys != self.extras.sound.keys.is_some() {
+            let post = self.link.post(|k| Msg::Extra(News::Sound(Event::Key(k))));
+            self.extras.sound.keys = keys.then(|| Hotkeys::start(post)).flatten();
+        }
+
         // 2. Live VU-meters & per-app route polling ONLY while a sound/mixer/preview panel is visible.
         let watching = matches!(self.panel(), Some(What::Quick(crate::state::Quick::Sound)) | Some(What::Windows(_)) | Some(What::Extra(Extra::Sound)))
             || (matches!(self.panel(), Some(What::Quick(crate::state::Quick::Main))) && self.st.mixer);
@@ -763,7 +804,25 @@ impl App {
         self.dirty |= topic::VIEW;
     }
 
+    /// Enter in the field for a name. An empty one changes nothing.
+    pub fn sound_named(&mut self, text: &str) {
+        let name: String = text.trim().chars().take(60).collect();
+        if let Some(pad) = self.st.extras.sound.renaming.take().and_then(|i| self.st.extras.kept.pads.get_mut(i)) {
+            if !name.is_empty() {
+                pad.name = name;
+                self.keep_extras();
+            }
+        }
+        self.set_field(None);
+        self.st.drafts.remove(&NAME_FIELD);
+        self.dirty |= topic::VIEW;
+    }
+
     pub fn sound_step(&mut self, s: Step) {
+        // Whatever else is clicked: the name stays as it was.
+        if !matches!(s, Step::Rename(_)) && self.st.extras.sound.renaming.take().is_some() {
+            self.set_field(None);
+        }
         match s {
             Step::Tab(tab) => {
                 self.st.extras.sound.tab = tab;
@@ -825,6 +884,18 @@ impl App {
                 if i < self.st.extras.kept.pads.len() {
                     self.st.extras.kept.pads.remove(i);
                     self.keep_extras();
+                }
+            }
+            Step::Rename(i) => {
+                if self.st.extras.sound.renaming == Some(i) {
+                    let text = self.st.draft(NAME_FIELD).to_string();
+                    self.sound_named(&text);
+                } else if let Some(pad) = self.st.extras.kept.pads.get(i) {
+                    let mut name = TextBox::new(&pad.name);
+                    name.select_all();
+                    self.st.extras.sound.renaming = Some(i);
+                    self.st.drafts.insert(NAME_FIELD, name);
+                    self.set_field(Some(NAME_FIELD));
                 }
             }
             Step::StopAll => {
@@ -898,6 +969,13 @@ impl App {
                 }
                 self.keep_extras();
                 self.dirty |= topic::VIEW;
+            }
+            Event::Key(None) => self.sound_step(Step::StopAll),
+            Event::Key(Some(place)) => {
+                let at = visible_pads(&self.st, false).get(place).map(|p| p.0);
+                if let Some(i) = at {
+                    self.sound_step(Step::Play(i));
+                }
             }
             Event::PlayDone(err) => {
                 self.st.extras.sound.playing = self.extras.sound.player.playing();

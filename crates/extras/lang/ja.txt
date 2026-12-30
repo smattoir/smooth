@@ -247,3 +247,6 @@ Changed = 変更
 In short = 概要
 Fork Smooth = Smooth フォーク版
 Original Smooth = オリジナル Smooth
+Translate what is new online = 新着情報をオンラインで翻訳
+Its public text goes to MyMemory, nothing else = 公開文だけを MyMemory に送信
+Keys for the first nine sounds = 最初の 9 個の音のキー

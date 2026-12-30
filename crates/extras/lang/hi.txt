@@ -247,3 +247,6 @@ Changed = बदला गया
 In short = संक्षेप में
 Fork Smooth = फ़ोर्क Smooth
 Original Smooth = मूल Smooth
+Translate what is new online = नई चीज़ों का ऑनलाइन अनुवाद करें
+Its public text goes to MyMemory, nothing else = केवल सार्वजनिक पाठ MyMemory को जाता है
+Keys for the first nine sounds = पहली नौ ध्वनियों के लिए कुंजियाँ

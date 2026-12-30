@@ -247,3 +247,6 @@ Changed = Módosítva
 In short = Röviden
 Fork Smooth = Fork Smooth
 Original Smooth = Eredeti Smooth
+Translate what is new online = Újdonságok fordítása az interneten
+Its public text goes to MyMemory, nothing else = Csak a nyilvános szöveg kerül a MyMemoryhoz
+Keys for the first nine sounds = Billentyűk az első kilenc hanghoz

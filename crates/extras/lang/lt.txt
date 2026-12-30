@@ -247,3 +247,6 @@ Changed = Pakeista
 In short = Trumpai
 Fork Smooth = Fork Smooth
 Original Smooth = Originalus Smooth
+Translate what is new online = Versti naujienas internete
+Its public text goes to MyMemory, nothing else = Į MyMemory siunčiamas tik viešas tekstas
+Keys for the first nine sounds = Klavišai pirmiesiems devyniems garsams

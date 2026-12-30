@@ -1,90 +1,86 @@
-# Smooth, fork de smattoir
+<p align="center"><img src="images/logo.png" width="112" alt=""></p>
+<h1 align="center">Smooth Opaline</h1>
+<p align="center">The Windows 11 taskbar, in liquid glass. One file, nothing to install.</p>
+<p align="center"><a href="https://github.com/smattoir/smooth/releases/latest"><b>Download</b></a> · <a href="fork/CHANGELOG.md">What is new</a> · <a href="https://github.com/smattoir/smooth/discussions">Ideas and questions</a> · <a href="#en-français">Français</a></p>
 
-Fork de [fursonek/smooth](https://github.com/fursonek/smooth) (GPL-3.0) qui suit l'original automatiquement et y ajoute quelques fonctions.
-Le mode d'emploi du programme est le [README d'origine](../README.md).
+![The bar with its glass islands](images/bar.png)
 
-[Télécharger la dernière version](https://github.com/smattoir/smooth/releases/latest). Un seul fichier, sans installation. `smooth.exe --try`
-l'essaie sans rien changer à Windows.
+<sub>The pictures on this page are drawn by the program itself with made-up data. On a real screen the glass shows what is behind it.</sub>
 
-## Ce que le fork ajoute
+A fork of [Smooth](https://github.com/fursonek/smooth), the floating glass bar, Start menu and Alt+Tab for Windows 11, written in Rust.
+Opaline follows the original automatically and adds liquid glass, themes for the whole computer and a small set of desktop tools.
 
-Tout se règle dans **Paramètres → Extras**.
+**Try it without changing anything:** download `smooth.exe` and run `smooth.exe --try`. Close it, and Windows is as it was.
 
-| | |
-|---|---|
-| Recherche | une loupe au choix à la place de l'icône Démarrer |
-| Thèmes | dont **Liquid Glass** (suit le mode clair/sombre de Windows), accessible par clic droit sur la barre ou Paramètres → Apparence, avec curseurs de transparence, brillance, saturation et épaisseur |
-| Fenêtres | contour actif (fin, épais ou liseré verre), barres de titre colorées ou en verre, coins, fenêtres en verre (Explorateur ou toutes) et pont optionnel Windhawk (`OS26 Liquid Glass`) |
-| Pointeurs | ceux de Windows, ou un dossier de fichiers `.cur` et `.ani` |
-| Aperçu | Espace montre le fichier choisi dans l'Explorateur ou sur le bureau |
-| Convertisseur | images, sons, vidéos, PDF et documents Office, sur l'ordinateur ; les documents demandent Microsoft Office ou LibreOffice |
-| Fonds d'écran | de Bing, Unsplash et Wallhaven, avec un nouveau chaque jour si on veut ; le vôtre est gardé |
-| Notes | dans le panneau d'accueil, elles restent sur l'ordinateur |
-| Audio & Soundboard | molette et barre de volume sur les aperçus de fenêtres, routage par appli, VU-mètres en direct, écoute privée casque et Soundboard micro (double sortie câble virtuel + retour casque) |
-| Émojis | à côté du presse-papiers, avec Win + V |
-| Écrans OLED | la barre bouge d'un pixel et s'estompe quand il n'y a personne ; à activer |
+## What Opaline adds
 
-L'aperçu, le convertisseur, les fonds d'écran et les notes viennent de [PixelPerch](https://github.com/Rover1218/PixelPerch) (MIT), adaptés à Smooth.
+### Liquid glass
 
-Il contient aussi des corrections proposées à l'original et pas encore reprises, chacune avec son auteur :
-`git log --grep '^Upstream-PR:'`.
+Glass that catches the light at its edges and follows the pointer, with nine tints. Strength, shine and transparency are yours to set.
 
-## Fenêtres des autres programmes
+### Themes for all windows
 
-Aucun code n'entre dans les autres programmes. Smooth demande à Windows de dessiner leur cadre autrement, et pose sa propre fenêtre juste en dessous
-pour le contour épais et le verre. Ce qui a été changé est noté sur la fenêtre elle-même, ce qui permet de le défaire aussi après un plantage. Les
-fenêtres des moteurs de jeu connus ne sont pas touchées. Tout est dans `crates/extras/src/panes/`.
+<img src="images/themes.png" width="620" alt="The themes">
 
-## Antivirus
+One click changes the bar, the outline and title bars of other programs, Explorer as glass, and the colours of Windows. One more click
+brings back what you had.
 
-Le programme n'est pas signé, comme l'original : Windows peut donc afficher un avertissement au premier lancement. Chaque version est compilée par
-GitHub à partir de ce dépôt, et cela se vérifie : `gh attestation verify smooth.exe -R smattoir/smooth`.
+### A soundboard above the bar
 
-## Synchronisation
+<img src="images/soundboard.png" width="448" alt="The small soundboard">
 
-[`fork.yml`](workflows/fork.yml) tourne toutes les six heures :
+Your own clips, played into your microphone through a virtual cable and into your headphones. Favourites are one click away, and
+Ctrl + Alt + F1 to F9 play them while a game is in front. It needs a virtual cable such as [VB-Cable](https://vb-audio.com/Cable/).
 
-1. il fusionne la dernière version publiée de l'original ou, si elle est déjà là, son `main` ;
-2. il lance tous les tests sur le résultat, sans rien pousser ;
-3. si tout passe, `main` avance. Sinon rien ne bouge, et l'issue « Synchronisation bloquée » dit ce qu'il reste à faire. Elle se ferme toute seule.
-
-[`merge.py`](fork/merge.py) règle seul la plupart des conflits. Il rend une correction empruntée quand l'original la reprend ou qu'elle gêne, puis
-fusionne mot par mot les lignes que les deux ont changées. Il vérifie ensuite que chaque ligne du fork est encore dans la même fonction.
-
-Pour la lancer tout de suite : `gh workflow run fork.yml -R smattoir/smooth`.
-
-GitHub arrête une tâche planifiée quand un dépôt public n'a eu aucune activité depuis 60 jours. Pour la relancer :
-`gh workflow enable fork.yml -R smattoir/smooth`, ou le bouton de l'onglet Actions.
-
-## Versions
-
-À chaque version de l'original, le fork publie la sienne : 0.7.1 donne 0.7.100, puis 0.7.101, 0.7.102… pour les changements propres au fork.
-Le numéro n'est écrit que pendant la compilation, jamais dans `Cargo.toml`. La mise à jour intégrée au programme regarde les versions de ce fork,
-sinon elle remplacerait le programme par celui de l'original.
-
-Pour publier un changement du fork :
-
-1. l'écrire dans [`fork/CHANGELOG.md`](fork/CHANGELOG.md), sous le numéro qui vient ;
-2. `gh workflow run fork.yml -R smattoir/smooth -f release=true`.
-
-## Ajouter une fonction sans casser la synchronisation
-
-L'original change très vite, surtout `shell/src/app.rs`, `config.rs`, `state.rs`, `views/settings.rs` et les fichiers de langue. Donc :
-
-- le code du fork va dans ses propres fichiers, ou mieux dans son propre crate sous `crates/` ;
-- dans les fichiers de l'original, seulement les quelques lignes qui l'appellent ;
-- dans un `enum` de l'original, notre variante va juste après la première, et dans un `match`, notre cas va en premier : l'original ajoute les siens à la fin ;
-- les textes du fork passent par `xt("…")` et `crates/extras/lang/`, pas par les fichiers de langue de l'original ;
-- ne pas reformater, renommer ni déplacer ce qui vient de l'original ;
-- une correction empruntée est un seul commit, avec son auteur et la ligne `Upstream-PR: <numéro>` ;
-- du code repris de PixelPerch garde sa notice de copyright dans le fichier.
-
-## Fichiers propres au fork
+### And the small things
 
 | | |
 |---|---|
-| `.github/README.md`, `.github/fork/`, `.github/workflows/fork.yml` | ce texte, les changements et la synchronisation |
-| `crates/extras/` | les fonctions, sans leur affichage |
-| `crates/shell/src/extras/` | leur affichage |
-| `crates/core/src/extras.rs`, `crates/compose/src/more.rs` | leurs réglages, et ce qu'il leur faut pour dessiner |
-| `crates/core/src/release.rs` | une ligne : `REPO` désigne ce fork |
+| Preview | Space shows the chosen file, in Explorer and on the desktop |
+| Converter | pictures, sounds, films, PDF and Office files, on your computer. Documents need Microsoft Office or LibreOffice |
+| Sound | volume in the window previews, an output for each program, live meters |
+| Wallpapers | from Bing, Unsplash and Wallhaven, a new one every day if you like |
+| Notes, emojis | next to what is there already, the notes stay on your computer |
+| OLED screens | the bar moves by a pixel now and then, and fades when nobody is there |
+| Languages | all 40 of Smooth. Most of them were translated by machine, corrections are welcome |
+
+Everything is in **Settings → Extras**.
+
+## Compared with the original
+
+| | Smooth | Smooth Opaline |
+|---|:---:|:---:|
+| Bar, Start, Alt+Tab, quick settings, notifications | ✓ | ✓ |
+| Updates of the original | ✓ | ✓, checked every six hours, taken over once all tests pass |
+| Liquid glass that follows the pointer | – | ✓ |
+| Themes for the windows of other programs | – | ✓ |
+| Soundboard, output for each program | – | ✓ |
+| File preview, converter, online wallpapers, notes | – | ✓ |
+
+The original is smaller and has been used by many more people. If you want only the bar, take that one.
+
+## Good to know
+
+- **Windows may warn you.** The program is not signed, like the original. GitHub builds every version from this repository, and you can
+  check that: `gh attestation verify smooth.exe -R smattoir/smooth`.
+- **No code goes into other programs.** Smooth Opaline asks Windows to draw their frames differently and puts a window of its own below them.
+  Windows of known game engines are left alone. One optional switch turns on a mod of [Windhawk](https://windhawk.net/), if you have it.
+  That mod does go into Explorer, and Windows asks you first.
+- **What goes to the internet.** The original's list is in [its README](../README.md). Opaline adds online wallpapers and sounds when you open them,
+  and MyMemory, which translates the public release notes and can be switched off.
+- **Sounds from the online libraries** belong to whoever made them. Check before you use them in public.
+
+## Thanks
+
+To [fursonek](https://github.com/fursonek/smooth) and everybody who works on Smooth. Preview, converter, wallpapers and notes come from
+[PixelPerch](https://github.com/Rover1218/PixelPerch) (MIT). Fixes proposed to the original and not merged there yet keep the name of their
+author: `git log --grep '^Upstream-PR:'`. Free software under the [GPL 3.0](../LICENSE).
+
+How the fork stays up to date, and how to add to it: [MAINTENANCE.md](fork/MAINTENANCE.md) (in French).
+
+## En français
+
+La barre de Windows 11 en verre liquide, dans un seul fichier. Opaline suit [Smooth](https://github.com/fursonek/smooth) automatiquement et ajoute le
+verre liquide, des thèmes pour toutes les fenêtres, un soundboard, l'aperçu des fichiers avec Espace, un convertisseur, des fonds d'écran et
+des notes. [Téléchargez `smooth.exe`](https://github.com/smattoir/smooth/releases/latest) et lancez `smooth.exe --try` pour l'essayer sans
+rien changer à Windows. Le programme parle français, et tout se règle dans **Paramètres → Extras**.

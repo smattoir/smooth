@@ -39,7 +39,9 @@ pub const KEYS: &[&str] = &[
     "extras.board_device",
     "extras.board_monitor_device",
     "extras.board_bar",
+    "extras.board_keys",
     "extras.auto_update",
+    "extras.notes_online",
     "extras.follow",
     "extras.look",
     "extras.look_plays",
@@ -64,6 +66,7 @@ pub fn rows(l: &mut List) {
         Act::Set(Rc::new(move |c| c.bar.start_button = if glass { StartButton::Smooth } else { StartButton::Search })),
     );
     l.toggle(xt("Automatic updates"), xt("Installs new fork versions in the background"), x.auto_update, |c| c.extras.auto_update ^= true);
+    l.toggle(xt("Translate what is new online"), xt("Its public text goes to MyMemory, nothing else"), x.notes_online, |c| c.extras.notes_online ^= true);
     l.section(xt("Windows of all programs"));
     l.button(xt("Themes"), xt("One click changes everything, another one undoes it"), xt("Choose"), Act::Open(What::Extra(Extra::Themes)));
     l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Like Windows") => Theme::Auto, tr("Dark") => Theme::Dark, tr("Light") => Theme::Light));
@@ -136,6 +139,7 @@ pub fn rows(l: &mut List) {
     l.section(xt("Audio"));
     l.button(xt("Audio & Soundboard"), xt("Mic soundboard, per-app output routing and VU-meters"), xt("Choose"), Act::Open(What::Extra(Extra::Sound)));
     l.toggle(xt("Soundboard button on the bar"), xt("Quick access to your favourite sounds right above the bar"), x.board_bar, |c| c.extras.board_bar ^= true);
+    l.toggle(xt("Keys for the first nine sounds"), crate::extras::sound::KEYS, x.board_keys, |c| c.extras.board_keys ^= true);
     l.toggle(xt("Private listening"), xt("Mutes automatically if your headphones disconnect"), x.private_audio, |c| c.extras.private_audio ^= true);
     l.section(xt("Files"));
     l.toggle(xt("Space shows the chosen file"), xt("In Explorer and on the desktop, without opening a program"), x.look, |c| c.extras.look ^= true);

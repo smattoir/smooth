@@ -247,3 +247,6 @@ Changed = Modificat
 In short = Pe scurt
 Fork Smooth = Fork Smooth
 Original Smooth = Smooth original
+Translate what is new online = Tradu noutățile online
+Its public text goes to MyMemory, nothing else = Doar textul public ajunge la MyMemory
+Keys for the first nine sounds = Taste pentru primele nouă sunete

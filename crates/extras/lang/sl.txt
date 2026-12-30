@@ -247,3 +247,6 @@ Changed = Spremenjeno
 In short = Na kratko
 Fork Smooth = Fork Smooth
 Original Smooth = Izvirni Smooth
+Translate what is new online = Prevedi novosti na spletu
+Its public text goes to MyMemory, nothing else = V MyMemory gre samo javno besedilo
+Keys for the first nine sounds = Tipke za prvih devet zvokov

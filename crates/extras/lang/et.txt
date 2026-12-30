@@ -247,3 +247,6 @@ Changed = Muudetud
 In short = Lühidalt
 Fork Smooth = Fork Smooth
 Original Smooth = Algne Smooth
+Translate what is new online = Tõlgi uudised veebis
+Its public text goes to MyMemory, nothing else = MyMemorysse läheb ainult avalik tekst
+Keys for the first nine sounds = Klahvid esimesele üheksale helile

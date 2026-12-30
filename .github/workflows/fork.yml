@@ -151,8 +151,11 @@ jobs:
           section() { awk -v v="$1" '/^## /{on = ($2 == v)} on && !/^## /' "$2"; }
           section "$VERSION" .github/fork/CHANGELOG.md > out/fork.md
           if [ -s out/fork.md ]; then
-            printf '### Fork Smooth %s\n\n' "$VERSION" > out/notes.md
+            # The program shows the French lines to those who read French, GitHub hides them.
+            printf '### Smooth Opaline %s\n\n<!-- en -->\n' "$VERSION" > out/notes.md
             cat out/fork.md >> out/notes.md
+            printf '<!-- /en -->\n\n' >> out/notes.md
+            section "$VERSION" .github/fork/CHANGELOG.fr.md | sed 's/^\(.*\)$/<!-- fr: \1 -->/' >> out/notes.md
             printf '\n### Smooth original %s\n\n' "$own" >> out/notes.md
           else
             printf '### Smooth original %s\n\n' "$own" > out/notes.md
@@ -224,7 +227,7 @@ jobs:
           subject-path: out/smooth.exe
       - run: |
           gh release create "v$VERSION" out/smooth.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "$SHA" \
-            --title "Smooth $VERSION (fork)" --notes-file out/notes.md --latest
+            --title "Smooth Opaline $VERSION" --notes-file out/notes.md --latest
 
   # Opens an issue when somebody has to look at it, and closes it when that is over.
   report:

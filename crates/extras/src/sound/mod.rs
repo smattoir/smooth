@@ -1,5 +1,6 @@
 //! Per-app Windows audio routing, live WASAPI VU-meters, and a dual-output Soundboard for the microphone.
 pub mod board;
+pub mod hotkeys;
 pub mod meters;
 pub mod online;
 pub mod policy;
