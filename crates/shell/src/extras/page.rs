@@ -54,6 +54,7 @@ pub const KEYS: &[&str] = &[
     "extras.board_keys",
     "extras.back_key",
     "extras.tray_inside",
+    "extras.level_card",
     "extras.auto_update",
     "extras.notes_online",
     "extras.follow",
@@ -72,6 +73,7 @@ pub fn rows(l: &mut List) {
     let cfg = &l.ui.st.cfg;
     let x = &cfg.extras;
     l.section(xt("Bar"));
+    l.toggle(xt("Show the volume on a card above the bar"), "", x.level_card, |c| c.extras.level_card ^= true);
     let glass = cfg.bar.start_button == StartButton::Search;
     l.switch(
         xt("Magnifying glass instead of Start"),

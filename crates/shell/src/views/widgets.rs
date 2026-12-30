@@ -721,7 +721,8 @@ fn app_windows(ui: &mut Ui, id: &str) {
             ui.chosen(r, 15.0, 0.18);
         }
         ui.spot(r, &w.title, 15.0, Act::Window(w.hwnd)).role = Role::Radio(on);
-        preview(ui, w, r, true, player);
+        // A cover says nothing about which of several windows it is.
+        preview(ui, w, r, true, player.filter(|_| list.len() == 1));
     }
 }
 /// The name of a window and what it looks like now. `closes`: with a button for that.

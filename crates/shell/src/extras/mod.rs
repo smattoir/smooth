@@ -2,6 +2,7 @@
 //! and so on, and through a few single lines. So a new version of Smooth can be taken over without anybody's help.
 pub mod back;
 pub mod convert;
+pub mod level;
 pub mod look;
 pub mod pad;
 pub mod signs;
@@ -16,6 +17,7 @@ use crate::jobs::Msg;
 use crate::state::{Act, Hit, IconRef, Page, State, Tab, What};
 use crate::ui::{g, Ctx, Ui};
 use crate::views::topic;
+use smooth_core::i18n::tr;
 use smooth_core::store::{self, Writer};
 use smooth_extras::kept::Kept;
 use smooth_extras::lang::xt;
@@ -42,6 +44,8 @@ pub enum Extra {
     Sound,
     /// Compact quick-access Soundboard flyout anchored to the bar.
     SoundBar,
+    /// How loud it is now.
+    Level,
 }
 /// What can be clicked in them.
 #[derive(Clone, Debug)]
@@ -150,6 +154,8 @@ pub enum News {
 /// What there is to show. A part of the state.
 #[derive(Default)]
 pub struct Shows {
+    /// The screen with the card for the volume, and until when.
+    pub level: Option<(isize, std::time::Instant)>,
     pub look: Option<look::Shown>,
     pub signs: signs::Signs,
     pub pad: pad::Pad,
@@ -207,6 +213,7 @@ pub fn title(st: &State, e: Extra) -> String {
         Extra::Convert => convert::title(),
         Extra::Themes => themes::title(),
         Extra::Sound | Extra::SoundBar => sound::title(),
+        Extra::Level => tr("Volume").into(),
     }
 }
 /// The parts of the state they are about.
@@ -220,6 +227,7 @@ pub fn key(st: &State, e: Extra) -> (String, String) {
         Extra::Themes => themes::key(st),
         Extra::Sound => sound::key(st),
         Extra::SoundBar => sound::key_bar(st),
+        Extra::Level => ("level".into(), String::new()),
     }
 }
 pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
@@ -230,6 +238,7 @@ pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
         Extra::Themes => themes::size(ctx),
         Extra::Sound => sound::size(ctx),
         Extra::SoundBar => sound::size_bar(st, ctx),
+        Extra::Level => level::SIZE,
     }
 }
 pub fn draw(ui: &mut Ui, e: Extra) {
@@ -240,6 +249,7 @@ pub fn draw(ui: &mut Ui, e: Extra) {
         Extra::Themes => themes::draw(ui),
         Extra::Sound => sound::draw(ui),
         Extra::SoundBar => sound::draw_bar(ui),
+        Extra::Level => level::draw(ui),
     }
 }
 pub fn body(ui: &mut Ui, e: Extra) {
@@ -250,7 +260,7 @@ pub fn body(ui: &mut Ui, e: Extra) {
         Extra::Sound => sound::body(ui),
         Extra::SoundBar => sound::body_bar(ui),
         // It has no list.
-        Extra::Convert => {}
+        Extra::Convert | Extra::Level => {}
     }
 }
 /// One of our panels to be drawn into a file, see `render`: `look=C:\some\file`, `signs`, `signs=` with what is searched for,
@@ -259,6 +269,10 @@ pub fn body(ui: &mut Ui, e: Extra) {
 pub fn pose(st: &mut State, name: &str) -> Option<What> {
     let (view, what) = name.split_once('=').unwrap_or((name, ""));
     match view {
+        "level" => {
+            st.louder = st.tasks.iter().find(|t| !t.windows.is_empty()).map(|t| (t.id.clone(), 0.4));
+            Some(What::Extra(Extra::Level))
+        }
         "look" => {
             look::show(st, what);
             Some(What::Extra(Extra::Look))

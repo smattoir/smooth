@@ -253,3 +253,4 @@ Downloading and installing… = 正在下載並安裝…
 Could not download Windhawk. Nothing was changed = 無法下載 Windhawk。未做任何變更
 Brings the settings back where you left them, up to two minutes after they closed = 關閉後兩分鐘內，可在原來的位置重新開啟設定
 Tray icons next to the weather and the clock = 系統匣圖示顯示在天氣和時鐘旁邊
+Show the volume on a card above the bar = 在列上方的卡片中顯示音量

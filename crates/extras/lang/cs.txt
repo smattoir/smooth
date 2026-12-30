@@ -253,3 +253,4 @@ Downloading and installing… = Stahování a instalace…
 Could not download Windhawk. Nothing was changed = Windhawk se nepodařilo stáhnout. Nic se nezměnilo
 Brings the settings back where you left them, up to two minutes after they closed = Vrátí nastavení tam, kde jste skončili, až dvě minuty po zavření
 Tray icons next to the weather and the clock = Ikony oznamovací oblasti vedle počasí a hodin
+Show the volume on a card above the bar = Zobrazovat hlasitost na kartě nad lištou

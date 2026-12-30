@@ -1297,6 +1297,7 @@ impl State {
     /// Of the small things that change the pill says only the last one.
     pub fn hush(&mut self) {
         (self.volume_until, self.light, self.hint, self.keyboard_until) = (None, None, None, None);
+        self.extras.level = None;
     }
     /// The music, if the pill is to show it.
     pub fn music(&self) -> Option<&os::media::Track> {

@@ -253,3 +253,4 @@ Downloading and installing… = Laster ned og installerer…
 Could not download Windhawk. Nothing was changed = Kunne ikke laste ned Windhawk. Ingenting ble endret
 Brings the settings back where you left them, up to two minutes after they closed = Henter innstillingene tilbake der du var, inntil to minutter etter at de ble lukket
 Tray icons next to the weather and the clock = Systemstatusikoner ved siden av været og klokken
+Show the volume on a card above the bar = Vis volumet på et kort over linjen

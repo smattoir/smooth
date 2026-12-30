@@ -253,3 +253,4 @@ Downloading and installing… = Downloaden en installeren…
 Could not download Windhawk. Nothing was changed = Windhawk kon niet worden gedownload. Er is niets gewijzigd
 Brings the settings back where you left them, up to two minutes after they closed = Brengt de instellingen terug waar je was, tot twee minuten na het sluiten
 Tray icons next to the weather and the clock = Systeemvakpictogrammen naast het weer en de klok
+Show the volume on a card above the bar = Volume tonen op een kaart boven de balk

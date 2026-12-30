@@ -253,3 +253,4 @@ Downloading and installing… = Allalaadimine ja installimine…
 Could not download Windhawk. Nothing was changed = Windhawki ei saanud alla laadida. Midagi ei muudetud
 Brings the settings back where you left them, up to two minutes after they closed = Toob sätted tagasi sinna, kus pooleli jäid, kuni kaks minutit pärast sulgemist
 Tray icons next to the weather and the clock = Süsteemisalve ikoonid ilma ja kella kõrval
+Show the volume on a card above the bar = Näita helitugevust kaardil riba kohal

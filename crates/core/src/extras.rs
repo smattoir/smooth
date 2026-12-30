@@ -149,6 +149,8 @@ pub struct Extras {
     pub board_keys: bool,
     /// Alt + Z brings back settings that were just closed.
     pub back_key: bool,
+    /// The volume is on a card above the bar, not in the pill.
+    pub level_card: bool,
     /// Pinned tray icons are in the island of the clock.
     pub tray_inside: bool,
     /// The wheel over an app was set to its volume once. From then on the choice in the settings counts.
@@ -196,6 +198,7 @@ impl Default for Extras {
             board_bar: true,
             board_keys: false,
             back_key: true,
+            level_card: true,
             tray_inside: true,
             wheel_set: false,
             notes_online: true,

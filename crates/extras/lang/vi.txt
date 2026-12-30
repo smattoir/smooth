@@ -253,3 +253,4 @@ Downloading and installing… = Đang tải và cài đặt…
 Could not download Windhawk. Nothing was changed = Không tải được Windhawk. Không có gì thay đổi
 Brings the settings back where you left them, up to two minutes after they closed = Mở lại cài đặt ở đúng chỗ bạn đã rời, trong vòng hai phút sau khi đóng
 Tray icons next to the weather and the clock = Biểu tượng khay bên cạnh thời tiết và đồng hồ
+Show the volume on a card above the bar = Hiển thị âm lượng trên thẻ phía trên thanh

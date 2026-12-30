@@ -862,6 +862,7 @@ impl App {
         let st = &self.st;
         let ends = [
             st.volume_until,
+            st.extras.level.map(|l| l.1),
             st.keyboard_until,
             st.song_until,
             st.told_until,
@@ -1633,8 +1634,7 @@ impl App {
                     }
                 }
                 if louder.is_some() {
-                    self.volume_shown();
-                    self.st.louder = louder;
+                    self.level_shown(louder);
                 }
             }
             // One connection is reported many times.
@@ -2584,7 +2584,7 @@ impl App {
                 away,
                 revealed: self.revealed == Some(id),
                 used: called || panel == Some(false) && !shot || panel.is_none() && menu,
-                middle: panel == Some(true) || cargo || s.card(&self.st).is_some() || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
+                middle: panel == Some(true) || cargo || s.card(&self.st).is_some() || crate::extras::level::card(&self.st, id).is_some() || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(id, full),
             });
             if s.side != side {

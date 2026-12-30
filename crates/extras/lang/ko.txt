@@ -253,3 +253,4 @@ Downloading and installing… = 다운로드 및 설치 중…
 Could not download Windhawk. Nothing was changed = Windhawk를 다운로드할 수 없습니다. 변경된 것은 없습니다
 Brings the settings back where you left them, up to two minutes after they closed = 닫은 뒤 2분 안에 설정을 보던 위치에서 다시 엽니다
 Tray icons next to the weather and the clock = 날씨와 시계 옆에 트레이 아이콘 표시
+Show the volume on a card above the bar = 막대 위 카드에 볼륨 표시

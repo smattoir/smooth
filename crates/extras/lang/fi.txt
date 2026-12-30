@@ -253,3 +253,4 @@ Downloading and installing… = Ladataan ja asennetaan…
 Could not download Windhawk. Nothing was changed = Windhawkia ei voitu ladata. Mitään ei muutettu
 Brings the settings back where you left them, up to two minutes after they closed = Palauttaa asetukset siihen, mihin jäit, enintään kaksi minuuttia sulkemisen jälkeen
 Tray icons next to the weather and the clock = Ilmaisinalueen kuvakkeet sään ja kellon vieressä
+Show the volume on a card above the bar = Näytä äänenvoimakkuus kortissa palkin yläpuolella

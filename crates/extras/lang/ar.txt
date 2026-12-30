@@ -253,3 +253,4 @@ Downloading and installing… = جارٍ التنزيل والتثبيت…
 Could not download Windhawk. Nothing was changed = تعذّر تنزيل Windhawk. لم يتغير شيء
 Brings the settings back where you left them, up to two minutes after they closed = يعيد الإعدادات كما تركتها، حتى دقيقتين بعد إغلاقها
 Tray icons next to the weather and the clock = أيقونات النظام بجانب الطقس والساعة
+Show the volume on a card above the bar = إظهار مستوى الصوت على بطاقة فوق الشريط

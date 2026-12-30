@@ -253,3 +253,4 @@ Downloading and installing… = S'està baixant i instal·lant…
 Could not download Windhawk. Nothing was changed = No s'ha pogut baixar Windhawk. No s'ha canviat res
 Brings the settings back where you left them, up to two minutes after they closed = Torna a obrir la configuració on l'heu deixada, fins a dos minuts després de tancar-la
 Tray icons next to the weather and the clock = Icones de la safata al costat del temps i el rellotge
+Show the volume on a card above the bar = Mostra el volum en una targeta sobre la barra

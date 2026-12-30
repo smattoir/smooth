@@ -253,3 +253,4 @@ Downloading and installing… = กำลังดาวน์โหลดแล
 Could not download Windhawk. Nothing was changed = ดาวน์โหลด Windhawk ไม่ได้ ไม่มีอะไรเปลี่ยนแปลง
 Brings the settings back where you left them, up to two minutes after they closed = เปิดการตั้งค่ากลับมาตรงที่ค้างไว้ ภายในสองนาทีหลังปิด
 Tray icons next to the weather and the clock = ไอคอนถาดระบบข้างสภาพอากาศและนาฬิกา
+Show the volume on a card above the bar = แสดงระดับเสียงบนการ์ดเหนือแถบ

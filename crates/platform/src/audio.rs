@@ -1,6 +1,6 @@
 //! Volume, outputs, per-app volume, and the live levels behind the music animation.
 #![allow(non_snake_case)] // for `IPolicyConfig`, whose names are not ours
-use crate::outputs::everywhere;
+use crate::outputs::{everywhere, hosts};
 use crate::util::{process_path, take};
 use crate::Post;
 use smooth_core::hush::{out, Hush};
@@ -38,6 +38,8 @@ pub struct Sound {
     pub device: String,
     pub devices: Vec<Device>,
     pub sessions: Vec<Session>,
+    /// Programs that are heard through another one, and which.
+    pub heard_by: Vec<(String, String)>,
     /// The program that `SessionStep` was just for, and how loud it is now.
     pub stepped: Option<(String, f32)>,
 }
@@ -403,7 +405,9 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
                 if watch {
-                    now.sessions = sessions_of(everywhere(&e, d));
+                    let all = everywhere(&e, d);
+                    now.heard_by = all.iter().flat_map(|c| hosts(c).into_iter().map(|h| (h, c.2.clone()))).collect();
+                    now.sessions = sessions_of(all);
                 }
             }
             if now != last {

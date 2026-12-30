@@ -89,6 +89,10 @@ See 'Alt+Z brings them back' (!(Panel))
 [U]::Click(30, 300); Start-Sleep 2
 $p = Panel; if ($p) { [void][U]::PostMessageW($p, 0x10, 0, 0); Start-Sleep 1 }
 See 'it can be closed like a window' (!(Panel))
+# The key for a louder volume, with another window in front. A second one follows at once, as from a wheel.
+[U]::Click(30, 300); Start-Sleep 1
+[U]::Keys(0xAF); [U]::Keys(0xAF); Start-Sleep -Milliseconds 500; Shot '11-volume'
+Start-Sleep 3; Shot '12-volume-gone'
 See 'Smooth still runs' ([bool](Get-Process smooth -ErrorAction SilentlyContinue))
 Get-Content "$env:SMOOTH_HOME\crash.txt" -ErrorAction SilentlyContinue
 & $exe --quit

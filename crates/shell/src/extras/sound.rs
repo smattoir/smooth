@@ -674,7 +674,11 @@ pub fn quick_session_extra(ui: &mut Ui, top: &mut Rect, track: Rect, exe: &str, 
 /// Find the active audio session belonging to an app's windows on this monitor.
 pub fn preview_session<'a>(st: &'a State, id: &str) -> Option<&'a Session> {
     let exes: Vec<&str> = st.wins.iter().filter(|w| st.owner.get(&w.hwnd).map(String::as_str) == Some(id)).map(|w| w.exe.as_str()).collect();
-    st.sound.sessions.iter().find(|s| !s.exe.is_empty() && exes.iter().any(|e| e.eq_ignore_ascii_case(&s.exe)))
+    let find = |is: &dyn Fn(&str, &str) -> bool| st.sound.sessions.iter().find(|s| !s.exe.is_empty() && exes.iter().any(|e| is(e, &s.exe)));
+    // Some have their sound in a program that has no window.
+    find(&|e, s| e.eq_ignore_ascii_case(s))
+        .or_else(|| find(&smooth_platform::outputs::same_app))
+        .or_else(|| find(&|e, s| st.sound.heard_by.iter().any(|(app, by)| app.eq_ignore_ascii_case(e) && by == s)))
 }
 
 /// Extra height reserved at the bottom of a window preview popup when the app has audio.
@@ -725,7 +729,11 @@ impl App {
         }
         let all = self.windows_of(id, monitor);
         let exe_of = |h: &isize| self.st.wins.iter().find(|w| w.hwnd == *h).map(|w| w.exe.clone());
-        let exe = on.as_ref().and_then(exe_of).or_else(|| preview_session(&self.st, id).map(|s| s.exe.clone())).or_else(|| all.first().and_then(exe_of));
+        let exe = on.as_ref().and_then(exe_of).or_else(|| {
+            // The one of its programs that is heard, by the name of one with a window.
+            let heard = preview_session(&self.st, id).map(|s| s.exe.clone());
+            all.iter().filter_map(exe_of).find(|e| heard.as_ref() == Some(e)).or_else(|| all.first().and_then(exe_of))
+        });
         if let Some(exe) = exe {
             let pid = on.map(smooth_platform::tray::window_pid).filter(|p| *p != 0);
             let _ = self.to.audio.send(audio::Cmd::SessionStep(exe, pid, steps * 2));

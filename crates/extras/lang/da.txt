@@ -253,3 +253,4 @@ Downloading and installing… = Henter og installerer…
 Could not download Windhawk. Nothing was changed = Windhawk kunne ikke hentes. Intet blev ændret
 Brings the settings back where you left them, up to two minutes after they closed = Henter indstillingerne frem, hvor du slap, op til to minutter efter de blev lukket
 Tray icons next to the weather and the clock = Bakkeikoner ved siden af vejret og uret
+Show the volume on a card above the bar = Vis lydstyrken på et kort over linjen

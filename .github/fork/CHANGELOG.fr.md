@@ -2,6 +2,17 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.118
+
+### Modifié
+
+- Le volume s'affiche dans une petite carte centrée au-dessus de la barre, devant toutes les fenêtres. Il n'est plus montré deux fois quand les aperçus de l'application, qui ont déjà leur curseur, sont ouverts. On peut le remettre dans la pilule depuis Extras.
+
+### Corrigé
+
+- Apple Music et les autres applications dont le son vient d'un programme annexe suivent aussi la molette et ont leur barre de volume.
+- Les aperçus de plusieurs fenêtres réduites ne montrent plus tous la même image de ce qui joue.
+
 ## 0.7.117
 
 ### Ajouté

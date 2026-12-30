@@ -4,6 +4,18 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.118
+
+### Changed
+
+- The volume is shown on a small card in the middle above the bar, in front of all windows. It is not shown a second time while the
+  previews of the app, which have a slider, are open. Under Extras it can go back into the pill.
+
+### Fixed
+
+- Apple Music and other apps whose sound comes from a helper follow the wheel and have a volume bar too.
+- The previews of several minimised windows no longer all show the same cover of what is playing.
+
 ## 0.7.117
 
 ### Added

@@ -253,3 +253,4 @@ Downloading and installing… = Преузимање и инсталирање�
 Could not download Windhawk. Nothing was changed = Windhawk није могао да се преузме. Ништа није промењено
 Brings the settings back where you left them, up to two minutes after they closed = Враћа подешавања тамо где сте стали, до два минута после затварања
 Tray icons next to the weather and the clock = Ikone sistemske palete pored vremena i sata
+Show the volume on a card above the bar = Prikaži jačinu zvuka na kartici iznad trake

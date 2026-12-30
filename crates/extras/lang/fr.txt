@@ -253,3 +253,4 @@ Downloading and installing… = Téléchargement et installation…
 Could not download Windhawk. Nothing was changed = Impossible de télécharger Windhawk. Rien n'a été modifié
 Brings the settings back where you left them, up to two minutes after they closed = Rouvre les paramètres là où vous étiez, jusqu'à deux minutes après leur fermeture
 Tray icons next to the weather and the clock = Icônes de notification à côté de la météo et de l'heure
+Show the volume on a card above the bar = Afficher le volume dans une petite carte au-dessus de la barre

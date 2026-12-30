@@ -253,3 +253,4 @@ Downloading and installing… = Lejupielādē un instalē…
 Could not download Windhawk. Nothing was changed = Windhawk nevarēja lejupielādēt. Nekas netika mainīts
 Brings the settings back where you left them, up to two minutes after they closed = Atver iestatījumus tur, kur beidzāt, līdz divām minūtēm pēc aizvēršanas
 Tray icons next to the weather and the clock = Paziņojumu ikonas blakus laikapstākļiem un pulkstenim
+Show the volume on a card above the bar = Rādīt skaļumu kartītē virs joslas

@@ -253,3 +253,4 @@ Downloading and installing… = 正在下载并安装…
 Could not download Windhawk. Nothing was changed = 无法下载 Windhawk。未作任何更改
 Brings the settings back where you left them, up to two minutes after they closed = 关闭后两分钟内，可在原来的位置重新打开设置
 Tray icons next to the weather and the clock = 托盘图标显示在天气和时钟旁边
+Show the volume on a card above the bar = 在栏上方的卡片中显示音量

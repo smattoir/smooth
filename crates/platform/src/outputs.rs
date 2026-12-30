@@ -1,7 +1,9 @@
 //! The sound of programs on every output, not only on the one Windows uses by default: many people send their browser or
 //! their music somewhere else.
 use crate::audio::{controls, devices_of, Control};
-use crate::util::{ancestry, take};
+use crate::util::{ancestry, process_path, take};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use windows::Win32::Media::Audio::*;
 
 /// Everything that plays or could play. What is on the default output `first` comes first.
@@ -14,6 +16,39 @@ pub fn everywhere(e: &IMMDeviceEnumerator, first: &IMMDevice) -> Vec<Control> {
         all.extend(controls(d).unwrap_or_default().into_iter().filter(|c| !c.2.is_empty()));
     }
     all
+}
+
+/// The folder of an app from the store. All its programs are in it.
+fn package(exe: &str) -> Option<String> {
+    let exe = exe.to_ascii_lowercase();
+    let rest = &exe[exe.find("\\windowsapps\\")? + 13..];
+    rest.split_once('\\').map(|p| p.0.to_string())
+}
+/// Whether two programs are parts of one app from the store, as with Apple Music, whose sound comes from another than its window.
+pub fn same_app(a: &str, b: &str) -> bool {
+    package(a).is_some_and(|p| package(b) == Some(p))
+}
+/// Web pages in the windows of other programs are shown, and heard, by this one.
+fn is_web(exe: &str) -> bool {
+    exe.rsplit('\\').next().is_some_and(|n| n.eq_ignore_ascii_case("msedgewebview2.exe"))
+}
+/// The programs a session of that plays for.
+pub fn hosts(c: &Control) -> Vec<String> {
+    thread_local!(static KNOWN: RefCell<HashMap<u32, Vec<String>>> = Default::default());
+    let pid = unsafe { c.0.GetProcessId() }.unwrap_or(0);
+    if !is_web(&c.2) || pid == 0 {
+        return vec![];
+    }
+    KNOWN.with_borrow_mut(|k| {
+        // Numbers of processes are used again some day.
+        if k.len() > 64 {
+            k.clear();
+        }
+        k.entry(pid).or_insert_with(|| ancestry(pid).into_iter().filter_map(process_path).filter(|p| !is_web(p)).collect()).clone()
+    })
+}
+fn plays_for(c: &Control, exe: &str) -> bool {
+    same_app(&c.2, exe) || hosts(c).iter().any(|h| h.eq_ignore_ascii_case(exe))
 }
 
 /// Which sessions belong to a window of the process `pid`. Browsers have all their windows and all their sound in processes of
@@ -30,7 +65,10 @@ fn meant(sessions: &[Vec<u32>], pid: Option<u32>) -> Vec<usize> {
 /// Change the volume of a program by hundredths, or only that of the window of `pid` where it has a sound of its own. Returns
 /// how loud it is now, `None` if it makes no sound.
 pub fn step(e: &IMMDeviceEnumerator, first: &IMMDevice, exe: &str, pid: Option<u32>, n: i32) -> Option<f32> {
-    let all: Vec<Control> = everywhere(e, first).into_iter().filter(|c| c.2.eq_ignore_ascii_case(exe)).collect();
+    let (mut all, others): (Vec<Control>, Vec<Control>) = everywhere(e, first).into_iter().partition(|c| c.2.eq_ignore_ascii_case(exe));
+    if all.is_empty() {
+        all = others.into_iter().filter(|c| plays_for(c, exe)).collect();
+    }
     let lines: Vec<Vec<u32>> = match pid {
         Some(_) if all.len() > 1 => all.iter().map(|c| unsafe { c.0.GetProcessId() }.map(ancestry).unwrap_or_default()).collect(),
         _ => vec![vec![]; all.len()],
@@ -52,7 +90,16 @@ pub fn step(e: &IMMDeviceEnumerator, first: &IMMDevice, exe: &str, pid: Option<u
 
 #[cfg(test)]
 mod tests {
-    use super::meant;
+    use super::{meant, same_app};
+
+    #[test]
+    fn the_helpers_of_an_app_from_the_store_are_known() {
+        let apps = r"C:\Program Files\WindowsApps\";
+        let music = format!(r"{apps}AppleInc.AppleMusicWin_1.1_x64__nzyj\AppleMusic.exe");
+        assert!(same_app(&music, &format!(r"{apps}AppleInc.AppleMusicWin_1.1_x64__nzyj\AMPLibraryAgent.exe").to_uppercase()));
+        assert!(!same_app(&music, &format!(r"{apps}Other_1.0_x64__abc\Other.exe")));
+        assert!(!same_app(r"C:\a\one.exe", r"C:\a\two.exe"));
+    }
 
     #[test]
     fn a_window_only_changes_its_own_sound_where_it_has_one() {

@@ -253,3 +253,4 @@ Downloading and installing… = در حال دانلود و نصب…
 Could not download Windhawk. Nothing was changed = دانلود Windhawk ممکن نشد. چیزی تغییر نکرد
 Brings the settings back where you left them, up to two minutes after they closed = تنظیمات را تا دو دقیقه پس از بسته شدن، همان‌جا که بودید برمی‌گرداند
 Tray icons next to the weather and the clock = آیکون‌های سینی کنار آب‌وهوا و ساعت
+Show the volume on a card above the bar = نمایش میزان صدا روی کارتی بالای نوار
