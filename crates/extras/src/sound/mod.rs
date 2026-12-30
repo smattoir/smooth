@@ -1,6 +1,7 @@
 //! Per-app Windows audio routing, live WASAPI VU-meters, and a dual-output Soundboard for the microphone.
 pub mod board;
 pub mod meters;
+pub mod online;
 pub mod policy;
 
 use crate::lang::xt;
@@ -17,11 +18,15 @@ use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_ALLOWMULTIS
 pub struct Pad {
     pub name: String,
     pub path: String,
+    #[serde(default)]
+    pub cover: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
 }
 impl Pad {
     pub fn from_path(path: String) -> Self {
         let name = std::path::Path::new(&path).file_stem().and_then(|s| s.to_str()).filter(|s| !s.is_empty()).unwrap_or("Sound").to_string();
-        Self { name, path }
+        Self { name, path, cover: None, color: None }
     }
 }
 

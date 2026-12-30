@@ -3,6 +3,21 @@
 Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
 Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.7.107
+
+### Nouveau
+
+- **Bibliothèques Soundboard en ligne** (inspirées de Monolithe, dans clic droit → *Soundboard* → onglet *En ligne*) : recherche et
+  catégories rapides (*FR, Monde, Gaming, Mèmes, SFX, Anime*) sur **Voicemod Tuna** (avec vignettes) et **MyInstants**, pré-écoute
+  locale isolée au casque (sans jamais fuiter dans le micro), et ajout en 1 clic dans votre Soundboard.
+- **Moteur optique Liquid Glass sur GPU** (barre, îlots, panneaux et menus Smooth) : réfraction lumineuse sur la bordure courbée,
+  biseau Fresnel avec diffraction chromatique prismatique sur les bords arrondis, et reflet spéculaire + liseré lumineux qui
+  suivent la souris en temps réel au survol.
+- **Teinte Liquid Glass** : choisissez un verre cristal pur, automatique (fond d'écran) ou teinté (*Bleu glacier, Cyan,
+  Améthyste, Rose, Émeraude, Ambre, Fumé*) avec curseur d'intensité et curseur *Réfraction et diffraction* (0–100 %).
+- **Raccourci Windhawk `OS26 Liquid Glass` directement dans Thèmes** : activez ou coupez le verre profond de l'Explorateur en un
+  clic là où vous choisissez le thème Liquid Glass, sans aller chercher dans Extras.
+
 ## 0.7.106
 
 ### Nouveau

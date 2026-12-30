@@ -42,6 +42,18 @@ pub struct Want {
     /// Top and bottom of the veil over what is blurred behind a glass window.
     pub tint: (Color, Color),
 }
+/// Resolve the optional Liquid Glass tint colour (`""` = crystal clear, `"auto"` = accent, `#rrggbb` = custom).
+pub fn liquid_color(x: &Extras, p: &Palette) -> Option<Color> {
+    let raw = x.liquid_tint.trim();
+    if raw.is_empty() {
+        None
+    } else if raw.eq_ignore_ascii_case("auto") {
+        Some(p.accent)
+    } else {
+        Color::parse(raw)
+    }
+}
+
 impl Want {
     pub fn new(x: &Extras, p: &Palette) -> Want {
         let second = Color::parse(&x.second).unwrap_or_else(|| beside(p.accent));
@@ -49,13 +61,23 @@ impl Want {
         let vivid = x.glass_vivid.clamp(100, 200) as f32 / 100.0;
         let line_width = x.line_width.clamp(1, 6) as f32;
         let (line, quiet, tint) = if x.outline == Outline::Glass {
+            let custom = liquid_color(x, p);
+            let ts = x.liquid_tint_strength.min(100) as f32 / 100.0;
+            let rim_tint = custom.unwrap_or(p.accent);
             let line = if p.dark {
-                (Color::WHITE.alpha(0.28 + 0.56 * shine), p.accent.mix(Color::WHITE, 0.55).alpha(0.16 + 0.28 * shine))
+                (Color::WHITE.mix(rim_tint, if custom.is_some() { 0.28 * ts } else { 0.0 }).alpha(0.28 + 0.56 * shine), rim_tint.mix(Color::WHITE, 0.55).alpha(0.16 + 0.28 * shine))
             } else {
-                (Color::WHITE.alpha(0.55 + 0.42 * shine), Color::BLACK.alpha(0.10 + 0.14 * shine))
+                (
+                    Color::WHITE.mix(rim_tint, if custom.is_some() { 0.22 * ts } else { 0.0 }).alpha(0.55 + 0.42 * shine),
+                    custom.map_or(Color::BLACK, |c| c.mix(Color::BLACK, 0.5)).alpha(0.10 + 0.14 * shine),
+                )
             };
-            let quiet = if p.dark { p.solid.mix(Color::WHITE, 0.14 + 0.16 * shine) } else { p.solid.mix(Color::BLACK, 0.10 + 0.08 * shine) };
-            let tint = if p.dark { (Color::WHITE.alpha(0.04 + 0.16 * shine), p.solid.alpha(0.24)) } else { (Color::WHITE.alpha(0.18 + 0.30 * shine), p.solid.alpha(0.24)) };
+            let quiet = if p.dark { p.solid.mix(custom.unwrap_or(Color::WHITE), 0.14 + 0.16 * shine) } else { p.solid.mix(custom.unwrap_or(Color::BLACK), 0.10 + 0.08 * shine) };
+            let (base_top, base_bot) = if p.dark { (Color::WHITE.alpha(0.04 + 0.16 * shine), p.solid.alpha(0.24)) } else { (Color::WHITE.alpha(0.18 + 0.30 * shine), p.solid.alpha(0.24)) };
+            let tint = match custom {
+                Some(tc) if ts > 0.01 => (base_top.mix(tc, 0.55 * ts).alpha((base_top.a + 0.18 * ts).min(0.68)), base_bot.mix(tc, 0.60 * ts).alpha((base_bot.a + 0.22 * ts).min(0.72))),
+                _ => (base_top, base_bot),
+            };
             (line, quiet, tint)
         } else {
             let top = if p.dark { Color::WHITE.alpha(0.03 + 0.10 * shine) } else { Color::WHITE.alpha(0.10 + 0.20 * shine) };

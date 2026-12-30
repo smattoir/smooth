@@ -1,44 +1,67 @@
 //! Audio extras: Soundboard for the microphone (dual output to virtual cable + local monitor),
+//! online Soundboard libraries (Voicemod Tuna with thumbnails + MyInstants FR/Classics),
 //! per-application output routing, live VU-meters, window-preview audio controls, and headphone private listening.
-use super::{Bar as ExtraBar, Beat, Do, Extra, News};
+use super::{Bar as ExtraBar, Beat, Do, Extra, News, Text};
 use crate::app::{App, Tick};
 use crate::jobs::Msg;
-use crate::state::{Act, IconRef, Slide, State, What};
+use crate::state::{Act, Field, IconRef, Slide, State, What};
 use crate::ui::{g, Ctx, Kind, Role, Ui};
 use crate::views::topic;
+use smooth_core::color::{rgb, Color};
 use smooth_core::i18n::{percent, tr};
 use smooth_core::{rect, Rect};
 use smooth_extras::lang::xt;
+use smooth_extras::sound::online::{self, Category, OnlineSound, Source};
 use smooth_extras::sound::{self, board::Player, is_virtual_cable, meters, policy, Pad};
 use smooth_platform::audio::{self, Device, Session};
+use smooth_platform::image::Pixels;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 const PAD: f32 = 18.0;
 const GAP: f32 = 12.0;
 const LINE: f32 = 34.0;
 const ACROSS: usize = 3;
-const TILE_H: f32 = 62.0;
+const TILE_H: f32 = 64.0;
 const BETWEEN: f32 = 8.0;
 const ROUTE_ROW: f32 = 94.0;
 /// Height added at the bottom of a window-preview popup when the app has audio.
 pub const PREVIEW_H: f32 = 38.0;
 const PANEL: What = What::Extra(Extra::Sound);
+const SEARCH_FIELD: Field = Field::Extra(Text::SoundSearch);
+/// Icon cache prefix for Soundboard cover thumbnails (local files or allowlisted HTTPS URLs).
+pub const PICTURES: &str = "sndcover:";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Board,
+    Online,
+    Routing,
+}
 
 #[derive(Clone, Debug)]
 pub enum Step {
-    /// Switch tab: `false` = Soundboard, `true` = Routing & Mixer.
-    Side(bool),
+    Tab(Tab),
     /// Open panel directly on the Routing tab.
     OpenRouting,
     AddClips,
     Play(usize),
     Remove(usize),
     StopAll,
-    /// Cycle or pick the Soundboard microphone output device.
+    /// Cycle the Soundboard microphone output device.
     CycleDevice,
     /// Route `exe` to `device_id` (`""` = Windows default).
     Route(String, String),
+    /// Online library controls.
+    Source(Source),
+    Category(Category),
+    Search,
+    /// Preview an online sound in headphones only (never routed to the virtual mic).
+    PreviewOnline(usize),
+    /// Download an online sound into the local Soundboard pads.
+    DownloadOnline(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -47,16 +70,24 @@ pub enum Event {
     PlayDone(Option<String>),
     Meters(HashMap<String, f32>, HashMap<String, String>),
     Routed(HashMap<String, String>),
+    Searched(Result<Vec<OnlineSound>, String>),
+    PreviewReady(Result<PathBuf, String>),
+    Downloaded(Result<Pad, String>),
 }
 
 #[derive(Default)]
 pub struct Sound {
-    /// `false` = Soundboard, `true` = Per-app Routing & Mixer.
-    pub routing: bool,
+    pub tab: Tab,
     pub peaks: HashMap<String, f32>,
     pub routes: HashMap<String, String>,
     pub playing: bool,
     pub error: Option<String>,
+    pub source: Source,
+    pub category: Category,
+    pub results: Vec<OnlineSound>,
+    pub loading: bool,
+    pub fetched_once: bool,
+    pub busy_url: Option<String>,
 }
 
 #[derive(Default)]
@@ -77,14 +108,46 @@ pub fn title() -> String {
     xt("Audio & Soundboard").into()
 }
 pub fn key(st: &State) -> (String, String) {
-    ("sound".into(), st.extras.sound.routing.to_string())
+    let s = &st.extras.sound;
+    ("sound".into(), format!("{:?}:{:?}:{:?}", s.tab, s.source, s.category))
 }
 pub fn size(ctx: Ctx) -> (f32, f32) {
-    (620.0f32.min(ctx.w - 40.0), 540.0f32.min(ctx.h - 90.0))
+    (680.0f32.min(ctx.w - 40.0), 560.0f32.min(ctx.h - 90.0))
 }
-/// For `render`: `sound` (Soundboard) or `routing` (Per-app routing).
-pub fn show(st: &mut State, routing: bool) {
-    st.extras.sound.routing = routing;
+/// Load a Soundboard cover thumbnail on the icon worker thread.
+pub fn picture(src: &str) -> Option<Pixels> {
+    online::cover_pixels(src)
+}
+/// For `render`: `sound`, `sound-online`, or `routing`.
+pub fn show(st: &mut State, view: &str) {
+    let s = &mut st.extras.sound;
+    s.tab = match view {
+        "routing" => Tab::Routing,
+        "sound-online" => Tab::Online,
+        _ => Tab::Board,
+    };
+    if s.tab == Tab::Online && s.results.is_empty() {
+        s.fetched_once = true;
+        s.results = vec![
+            OnlineSound { title: "Bruh Sound Effect".into(), mp3_url: "https://cdn.voicemod.net/1.mp3".into(), color: "#e5533d".into(), image_url: None, source: Source::Tuna },
+            OnlineSound { title: "Vine Boom".into(), mp3_url: "https://cdn.voicemod.net/2.mp3".into(), color: "#3b82f6".into(), image_url: None, source: Source::Tuna },
+            OnlineSound { title: "Ah ! (Brogniart)".into(), mp3_url: "https://cdn.voicemod.net/3.mp3".into(), color: "#10b981".into(), image_url: None, source: Source::Tuna },
+            OnlineSound { title: "MLG Airhorn".into(), mp3_url: "https://cdn.voicemod.net/4.mp3".into(), color: "#f59e0b".into(), image_url: None, source: Source::Tuna },
+            OnlineSound { title: "Sad Violin".into(), mp3_url: "https://cdn.voicemod.net/5.mp3".into(), color: "#a855f7".into(), image_url: None, source: Source::Tuna },
+            OnlineSound { title: "Nani?!".into(), mp3_url: "https://cdn.voicemod.net/6.mp3".into(), color: "#ec4899".into(), image_url: None, source: Source::Tuna },
+        ];
+    }
+}
+
+fn category_name(cat: Category) -> &'static str {
+    match cat {
+        Category::Fr => xt("FR"),
+        Category::World => xt("World"),
+        Category::Games => xt("Gaming"),
+        Category::Memes => xt("Memes"),
+        Category::Sfx => xt("SFX"),
+        Category::Anime => xt("Anime"),
+    }
 }
 
 /// Ordered output devices with virtual cables first so microphone cables stand out immediately.
@@ -121,148 +184,277 @@ pub fn draw(ui: &mut Ui) {
     let mut top = a.cut_top(LINE);
     ui.icon_button(top.cut_right(32.0).center(32.0, 32.0), g::CLOSE, xt("Close"), Act::Close);
     top.cut_right(10.0);
-    ui.segments(top.cut_right(260.0), &[(xt("Soundboard").into(), !s.routing, act(Step::Side(false))), (xt("App routing").into(), s.routing, act(Step::Side(true)))]);
-    ui.text(if s.routing { xt("App routing") } else { xt("Soundboard") }, top, 18.0, 600, c.text);
+    let tabs: [(String, bool, Act); 3] = [
+        (xt("Soundboard").into(), s.tab == Tab::Board, act(Step::Tab(Tab::Board))),
+        (xt("Online").into(), s.tab == Tab::Online, act(Step::Tab(Tab::Online))),
+        (xt("App routing").into(), s.tab == Tab::Routing, act(Step::Tab(Tab::Routing))),
+    ];
+    let tabs_w = (tabs.iter().map(|t| ui.p.measure(&t.0, 12.5, 600) + 28.0).sum::<f32>()).clamp(290.0, top.w * 0.65);
+    ui.segments(top.cut_right(tabs_w), &tabs);
+    let heading = match s.tab {
+        Tab::Board => xt("Soundboard"),
+        Tab::Online => xt("Online library"),
+        Tab::Routing => xt("App routing"),
+    };
+    ui.text(heading, top, 18.0, 600, c.text);
     a.cut_top(GAP);
 
-    if !s.routing {
-        // Soundboard microphone output + monitor + volume bar.
-        let ctl = a.cut_top(86.0);
-        ui.plate(ctl, 12.0, c.card);
-        let mut inner = ctl.inset(12.0, 8.0);
-        let mut r1 = inner.cut_top(32.0);
-        let dev = selected_device(st);
-        let has_cable = st.sound.devices.iter().any(|d| is_virtual_cable(&d.name));
-        let dev_label = dev.map_or_else(|| xt("No output").to_string(), |d| short_device(&d.name));
-        let btn_w = (ui.p.measure(&dev_label, 12.5, 600) + 48.0).clamp(110.0, 240.0);
-        ui.button(r1.cut_right(btn_w), Some(g::MIC), &dev_label, Kind::Normal, act(Step::CycleDevice));
-        if !has_cable {
-            r1.cut_right(6.0);
-            let vw = ui.p.measure("VB-Cable", 12.0, 600) + 22.0;
-            ui.button(r1.cut_right(vw), None, "VB-Cable", Kind::Normal, Act::Url("https://vb-audio.com/Cable/".into()));
-        }
-        r1.cut_right(8.0);
-        ui.text(xt("Microphone output"), r1, 13.0, 600, c.text);
+    match s.tab {
+        Tab::Board => draw_board(ui, a),
+        Tab::Online => draw_online(ui, a),
+        Tab::Routing => draw_routing(ui, a),
+    }
+}
 
-        inner.cut_top(6.0);
-        let mut r2 = inner.cut_top(30.0);
-        let mon = st.cfg.extras.board_monitor;
-        let mon_label = xt("Hear locally");
-        let mon_w = ui.p.measure(mon_label, 12.5, 600) + 56.0;
-        let mon_r = r2.cut_left(mon_w);
-        ui.button(mon_r, Some(if mon { g::CHECK } else { g::SPEAKER }), mon_label, if mon { Kind::Primary } else { Kind::Normal }, Act::Set(Rc::new(|c| c.extras.board_monitor ^= true)));
-        r2.cut_left(14.0);
-        let vol = st.cfg.extras.board_volume.min(100);
-        ui.right(&percent(vol as f32), r2.cut_right(44.0), 12.5, 600, c.dim);
-        r2.cut_right(6.0);
-        ui.slider(r2, vol as f32 / 100.0, None, xt("Soundboard volume"), Slide::Extra(ExtraBar::BoardVolume));
-        a.cut_top(GAP);
+fn draw_board(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let s = &st.extras.sound;
+    let ctl = a.cut_top(86.0);
+    ui.plate(ctl, 12.0, c.card);
+    let mut inner = ctl.inset(12.0, 8.0);
+    let mut r1 = inner.cut_top(32.0);
+    let dev = selected_device(st);
+    let has_cable = st.sound.devices.iter().any(|d| is_virtual_cable(&d.name));
+    let dev_label = dev.map_or_else(|| xt("No output").to_string(), |d| short_device(&d.name));
+    let btn_w = (ui.p.measure(&dev_label, 12.5, 600) + 48.0).clamp(110.0, 240.0);
+    ui.button(r1.cut_right(btn_w), Some(g::MIC), &dev_label, Kind::Normal, act(Step::CycleDevice));
+    if !has_cable {
+        r1.cut_right(6.0);
+        let vw = ui.p.measure("VB-Cable", 12.0, 600) + 22.0;
+        ui.button(r1.cut_right(vw), None, "VB-Cable", Kind::Normal, Act::Url("https://vb-audio.com/Cable/".into()));
+    }
+    r1.cut_right(8.0);
+    ui.text(xt("Microphone output"), r1, 13.0, 600, c.text);
 
-        let mut foot = a.cut_bottom(LINE);
-        a.cut_bottom(GAP);
-        let add_lbl = xt("Add sounds");
-        let add_w = ui.p.measure(add_lbl, 13.0, 600) + 52.0;
-        ui.button(foot.cut_right(add_w), Some(g::ADD), add_lbl, Kind::Primary, act(Step::AddClips));
-        if s.playing {
-            foot.cut_right(8.0);
-            let stp = xt("Stop all");
-            let sw = ui.p.measure(stp, 13.0, 600) + 32.0;
-            ui.button(foot.cut_right(sw), Some(g::STOP), stp, Kind::Normal, act(Step::StopAll));
-        }
+    inner.cut_top(6.0);
+    let mut r2 = inner.cut_top(30.0);
+    let mon = st.cfg.extras.board_monitor;
+    let mon_label = xt("Hear locally");
+    let mon_w = ui.p.measure(mon_label, 12.5, 600) + 56.0;
+    let mon_r = r2.cut_left(mon_w);
+    ui.button(mon_r, Some(if mon { g::CHECK } else { g::SPEAKER }), mon_label, if mon { Kind::Primary } else { Kind::Normal }, Act::Set(Rc::new(|c| c.extras.board_monitor ^= true)));
+    r2.cut_left(14.0);
+    let vol = st.cfg.extras.board_volume.min(100);
+    ui.right(&percent(vol as f32), r2.cut_right(44.0), 12.5, 600, c.dim);
+    r2.cut_right(6.0);
+    ui.slider(r2, vol as f32 / 100.0, None, xt("Soundboard volume"), Slide::Extra(ExtraBar::BoardVolume));
+    a.cut_top(GAP);
+
+    let mut foot = a.cut_bottom(LINE);
+    a.cut_bottom(GAP);
+    let add_lbl = xt("Add sounds");
+    let add_w = ui.p.measure(add_lbl, 13.0, 600) + 52.0;
+    ui.button(foot.cut_right(add_w), Some(g::ADD), add_lbl, Kind::Primary, act(Step::AddClips));
+    foot.cut_right(8.0);
+    let browse_lbl = xt("Online");
+    let bw = ui.p.measure(browse_lbl, 13.0, 600) + 46.0;
+    ui.button(foot.cut_right(bw), Some(g::GLOBE), browse_lbl, Kind::Normal, act(Step::Tab(Tab::Online)));
+    if s.playing {
         foot.cut_right(8.0);
-        let note = s.error.as_deref().unwrap_or_else(|| if has_cable { xt("Select CABLE Output as your mic in Discord or games") } else { xt("Install free VB-Cable to route clips into your mic") });
-        ui.text(note, foot, 12.0, 400, if s.error.is_some() { c.warn } else { c.dim });
+        let stp = xt("Stop all");
+        let sw = ui.p.measure(stp, 13.0, 600) + 32.0;
+        ui.button(foot.cut_right(sw), Some(g::STOP), stp, Kind::Normal, act(Step::StopAll));
+    }
+    foot.cut_right(8.0);
+    let note = s.error.as_deref().unwrap_or_else(|| if has_cable { xt("Select CABLE Output as your mic in Discord or games") } else { xt("Install free VB-Cable to route clips into your mic") });
+    ui.text(note, foot, 12.0, 400, if s.error.is_some() { c.warn } else { c.dim });
 
-        let n = st.extras.kept.pads.len();
-        if n == 0 {
-            ui.empty(a, g::MIC, xt("No sounds yet"), xt("Add MP3, WAV, FLAC, OGG or M4A clips"));
-        } else {
-            let rows = n.div_ceil(ACROSS);
-            ui.out.body = Some((a, rows as f32 * (TILE_H + BETWEEN) - BETWEEN));
-        }
+    let n = st.extras.kept.pads.len();
+    if n == 0 {
+        ui.empty(a, g::MIC, xt("No sounds yet"), xt("Add local clips or browse Online libraries"));
     } else {
-        let mut foot = a.cut_bottom(LINE);
-        a.cut_bottom(GAP);
-        let win_lbl = tr("Windows settings");
-        let w = ui.p.measure(win_lbl, 12.5, 600) + 28.0;
-        ui.button(foot.cut_right(w), None, win_lbl, Kind::Normal, Act::Url("ms-settings:apps-volume".into()));
+        let rows = n.div_ceil(ACROSS);
+        ui.out.body = Some((a, rows as f32 * (TILE_H + BETWEEN) - BETWEEN));
+    }
+}
+
+fn draw_online(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let s = &st.extras.sound;
+
+    let mut row1 = a.cut_top(34.0);
+    let sources =
+        [("Voicemod Tuna".to_string(), s.source == Source::Tuna, act(Step::Source(Source::Tuna))), ("MyInstants".to_string(), s.source == Source::MyInstants, act(Step::Source(Source::MyInstants)))];
+    ui.segments(row1.cut_left(230.0), &sources);
+    row1.cut_left(10.0);
+    ui.icon_button(row1.cut_right(34.0).center(32.0, 32.0), g::SEARCH, tr("Search"), act(Step::Search));
+    row1.cut_right(6.0);
+    ui.field(row1, SEARCH_FIELD, xt("Search online sounds…"), Some(g::SEARCH), 13.0);
+    a.cut_top(8.0);
+
+    let cats_r = a.cut_top(30.0);
+    let cats: Vec<(String, bool, Act)> = Category::ALL.iter().map(|&cat| (category_name(cat).into(), s.category == cat, act(Step::Category(cat)))).collect();
+    ui.segments(cats_r, &cats);
+    a.cut_top(10.0);
+
+    let mut foot = a.cut_bottom(LINE);
+    a.cut_bottom(GAP);
+    if s.playing {
+        let stp = xt("Stop all");
+        let sw = ui.p.measure(stp, 13.0, 600) + 32.0;
+        ui.button(foot.cut_right(sw), Some(g::STOP), stp, Kind::Normal, act(Step::StopAll));
         foot.cut_right(8.0);
-        ui.text(xt("Pick an output device per app, or leave on Default"), foot, 12.0, 400, c.dim);
-        let n = st.sound.sessions.len();
-        if n == 0 {
-            ui.empty(a, g::SPEAKER, tr("Nothing is playing"), xt("Start audio in an app to route or mix it here"));
-        } else {
-            ui.out.body = Some((a, n as f32 * (ROUTE_ROW + BETWEEN) - BETWEEN));
-        }
+    }
+    let note = if s.loading {
+        xt("Searching online sounds…")
+    } else if let Some(err) = s.error.as_deref() {
+        err
+    } else {
+        xt("Headphones preview stays local · + saves to your Soundboard")
+    };
+    ui.text(note, foot, 12.0, 400, if s.error.is_some() { c.warn } else { c.dim });
+
+    if s.loading && s.results.is_empty() {
+        ui.empty(a, g::GLOBE, xt("Searching online sounds…"), "Voicemod Tuna · MyInstants");
+    } else if s.results.is_empty() {
+        ui.empty(a, g::SEARCH, xt("No sounds found"), xt("Try another keyword or category"));
+    } else {
+        let rows = s.results.len().div_ceil(ACROSS);
+        ui.out.body = Some((a, rows as f32 * (TILE_H + BETWEEN) - BETWEEN));
+    }
+}
+
+fn draw_routing(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let mut foot = a.cut_bottom(LINE);
+    a.cut_bottom(GAP);
+    let win_lbl = tr("Windows settings");
+    let w = ui.p.measure(win_lbl, 12.5, 600) + 28.0;
+    ui.button(foot.cut_right(w), None, win_lbl, Kind::Normal, Act::Url("ms-settings:apps-volume".into()));
+    foot.cut_right(8.0);
+    ui.text(xt("Pick an output device per app, or leave on Default"), foot, 12.0, 400, c.dim);
+    let n = st.sound.sessions.len();
+    if n == 0 {
+        ui.empty(a, g::SPEAKER, tr("Nothing is playing"), xt("Start audio in an app to route or mix it here"));
+    } else {
+        ui.out.body = Some((a, n as f32 * (ROUTE_ROW + BETWEEN) - BETWEEN));
     }
 }
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let a = ui.p.area();
-    if !st.extras.sound.routing {
-        let one = (a.w - BETWEEN * (ACROSS - 1) as f32) / ACROSS as f32;
-        for (i, pad) in st.extras.kept.pads.iter().enumerate() {
-            let r = rect((i % ACROSS) as f32 * (one + BETWEEN), (i / ACROSS) as f32 * (TILE_H + BETWEEN), one, TILE_H);
-            ui.plate(r, 12.0, c.card);
-            let del = rect(r.right() - 28.0, r.y + 6.0, 22.0, 22.0);
-            ui.icon_button(del, g::CLOSE, tr("Remove"), act(Step::Remove(i)));
-            let play_r = rect(r.x, r.y, r.w - 28.0, r.h);
-            let mut inner = play_r.inset(12.0, 8.0);
-            ui.p.icon(g::PLAY, inner.cut_left(20.0), 14.0, c.accent);
-            inner.cut_left(8.0);
-            ui.text(&pad.name, inner, 13.0, 600, c.text);
-            ui.spot(play_r, &pad.name, 12.0, act(Step::Play(i)));
-        }
-        return;
-    }
-
-    let mut y = 0.0;
-    for s in &st.sound.sessions {
-        let r = rect(0.0, y, a.w, ROUTE_ROW);
-        y += ROUTE_ROW + BETWEEN;
-        ui.plate(r, 12.0, c.card);
-        let mut inner = r.inset(12.0, 8.0);
-        let mut top = inner.cut_top(42.0);
-        let icon_r = top.cut_left(32.0).center(28.0, 28.0);
-        let name = if s.exe.is_empty() { tr("System sounds").to_string() } else { st.app_name(&s.exe) };
-        if s.exe.is_empty() {
-            ui.p.icon(g::SPEAKER, icon_r, 17.0, c.dim);
-        } else {
-            ui.picture(&IconRef::App(s.exe.clone()), icon_r);
-        }
-        ui.spot(icon_r, &format!("{} {name}", if s.muted { tr("Unmute") } else { tr("Mute") }), 8.0, Act::MuteApp(s.exe.clone(), !s.muted)).role = Role::Toggle(s.muted);
-        top.cut_left(10.0);
-
-        let mut hdr = top.cut_top(20.0);
-        ui.right(&if s.muted { tr("Muted").to_string() } else { percent(s.volume * 100.0) }, hdr.cut_right(60.0), 12.0, 600, c.dim);
-        ui.text(&name, hdr, 13.0, 600, c.text);
-
-        let line = rect(top.x, top.y + 2.0, top.w - 3.0, 18.0);
-        let v = if s.muted { 0.0 } else { s.volume };
-        let b = rect(line.x, line.cy() - 3.5, line.w, 7.0);
-        ui.p.fill(b, 3.5, c.track);
-        let peak = vu_level(st, &s.exe);
-        if peak > 0.01 && !s.muted {
-            ui.p.fill(rect(b.x, b.y, (b.w * peak.min(1.0)).max(6.0), b.h), 3.5, c.good.alpha(0.45));
-        }
-        ui.p.fill(rect(b.x, b.y, (b.w * v).max(6.0), b.h), 3.5, c.accent);
-        ui.p.circle(b.x + b.w * v, b.cy(), 6.5, c.accent.mix(c.text, 0.35));
-        let sp = ui.spot(line, &name, 0.0, Act::Slide(Slide::App(s.exe.clone())));
-        sp.role = Role::Slider;
-        sp.glow = None;
-        sp.value = v;
-
-        if !s.exe.is_empty() && !st.sound.devices.is_empty() {
-            inner.cut_top(6.0);
-            let mut row = inner.cut_top(28.0);
-            let key = s.exe.to_ascii_lowercase();
-            let cur = st.extras.sound.routes.get(&key).map(String::as_str).unwrap_or("");
-            let mut choices: Vec<(String, bool, Act)> = vec![(xt("Default").into(), cur.is_empty(), act(Step::Route(s.exe.clone(), String::new())))];
-            for d in st.sound.devices.iter().take(4) {
-                choices.push((short_device(&d.name), cur == d.id, act(Step::Route(s.exe.clone(), d.id.clone()))));
+    match st.extras.sound.tab {
+        Tab::Board => {
+            let one = (a.w - BETWEEN * (ACROSS - 1) as f32) / ACROSS as f32;
+            for (i, pad) in st.extras.kept.pads.iter().enumerate() {
+                let r = rect((i % ACROSS) as f32 * (one + BETWEEN), (i / ACROSS) as f32 * (TILE_H + BETWEEN), one, TILE_H);
+                if !ui.p.sees(r) {
+                    continue;
+                }
+                ui.plate(r, 12.0, c.card);
+                let del = rect(r.right() - 28.0, r.y + 6.0, 22.0, 22.0);
+                ui.icon_button(del, g::CLOSE, tr("Remove"), act(Step::Remove(i)));
+                let play_r = rect(r.x, r.y, r.w - 28.0, r.h);
+                let mut inner = play_r.inset(10.0, 10.0);
+                let art = inner.cut_left(38.0).center(36.0, 36.0);
+                let badge = pad.color.as_deref().and_then(Color::parse).unwrap_or(c.accent);
+                if let Some(cover) = pad.cover.as_deref() {
+                    if let Some(b) = st.icon(&format!("{PICTURES}{cover}")) {
+                        ui.p.image(&b, art, 8.0, 1.0);
+                    } else {
+                        ui.p.fill(art, 8.0, badge.alpha(0.22));
+                        ui.p.icon(g::PLAY, art, 15.0, badge);
+                    }
+                } else {
+                    ui.p.fill(art, 8.0, badge.alpha(0.22));
+                    ui.p.icon(g::PLAY, art, 15.0, badge);
+                }
+                inner.cut_left(8.0);
+                ui.text(&pad.name, inner, 12.5, 600, c.text);
+                ui.spot(play_r, &pad.name, 12.0, act(Step::Play(i)));
             }
-            ui.segments(row.cut_left(row.w), &choices);
+        }
+        Tab::Online => {
+            let s = &st.extras.sound;
+            let one = (a.w - BETWEEN * (ACROSS - 1) as f32) / ACROSS as f32;
+            for (i, item) in s.results.iter().enumerate() {
+                let r = rect((i % ACROSS) as f32 * (one + BETWEEN), (i / ACROSS) as f32 * (TILE_H + BETWEEN), one, TILE_H);
+                if !ui.p.sees(r) {
+                    continue;
+                }
+                ui.plate(r, 12.0, c.card);
+                let saved = st.extras.kept.pads.iter().any(|p| p.name.eq_ignore_ascii_case(&item.title));
+                let busy = s.busy_url.as_deref() == Some(item.mp3_url.as_str());
+                let mut inner = r.inset(10.0, 8.0);
+                let mut actions = inner.cut_right(28.0);
+                let dl_r = actions.cut_bottom(24.0).center(24.0, 24.0);
+                let prev_r = actions.cut_top(24.0).center(24.0, 24.0);
+                ui.icon_button(prev_r, g::HEADPHONES, xt("Preview in headphones"), act(Step::PreviewOnline(i))).tip = Some(xt("Preview in headphones").into());
+                let dl_glyph = if saved { g::CHECK } else { g::ADD };
+                let dl_tip = if saved { xt("Saved in Soundboard") } else { xt("Save to Soundboard") };
+                ui.icon_button(dl_r, dl_glyph, dl_tip, act(Step::DownloadOnline(i))).tip = Some(dl_tip.into());
+                inner.cut_right(6.0);
+
+                let art = inner.cut_left(38.0).center(36.0, 36.0);
+                let badge = Color::parse(&item.color).unwrap_or_else(|| rgb(0xe5533d));
+                if let Some(url) = item.image_url.as_deref() {
+                    if let Some(b) = st.icon(&format!("{PICTURES}{url}")) {
+                        ui.p.image(&b, art, 8.0, 1.0);
+                    } else {
+                        ui.p.fill(art, 8.0, badge.alpha(0.24));
+                        ui.p.icon(g::PLAY, art, 14.0, badge);
+                    }
+                } else {
+                    ui.p.fill(art, 18.0, badge.alpha(0.28));
+                    ui.p.icon(g::PLAY, art, 14.0, badge);
+                }
+                inner.cut_left(8.0);
+                ui.text(&item.title, inner, 12.5, if busy { 400 } else { 600 }, if busy { c.dim } else { c.text });
+                // Clicking the card body previews in headphones immediately!
+                let hit = rect(r.x, r.y, r.w - 38.0, r.h);
+                ui.spot(hit, &item.title, 12.0, act(Step::PreviewOnline(i)));
+            }
+        }
+        Tab::Routing => {
+            let mut y = 0.0;
+            for s in &st.sound.sessions {
+                let r = rect(0.0, y, a.w, ROUTE_ROW);
+                y += ROUTE_ROW + BETWEEN;
+                ui.plate(r, 12.0, c.card);
+                let mut inner = r.inset(12.0, 8.0);
+                let mut top = inner.cut_top(42.0);
+                let icon_r = top.cut_left(32.0).center(28.0, 28.0);
+                let name = if s.exe.is_empty() { tr("System sounds").to_string() } else { st.app_name(&s.exe) };
+                if s.exe.is_empty() {
+                    ui.p.icon(g::SPEAKER, icon_r, 17.0, c.dim);
+                } else {
+                    ui.picture(&IconRef::App(s.exe.clone()), icon_r);
+                }
+                ui.spot(icon_r, &format!("{} {name}", if s.muted { tr("Unmute") } else { tr("Mute") }), 8.0, Act::MuteApp(s.exe.clone(), !s.muted)).role = Role::Toggle(s.muted);
+                top.cut_left(10.0);
+
+                let mut hdr = top.cut_top(20.0);
+                ui.right(&if s.muted { tr("Muted").to_string() } else { percent(s.volume * 100.0) }, hdr.cut_right(60.0), 12.0, 600, c.dim);
+                ui.text(&name, hdr, 13.0, 600, c.text);
+
+                let line = rect(top.x, top.y + 2.0, top.w - 3.0, 18.0);
+                let v = if s.muted { 0.0 } else { s.volume };
+                let b = rect(line.x, line.cy() - 3.5, line.w, 7.0);
+                ui.p.fill(b, 3.5, c.track);
+                let peak = vu_level(st, &s.exe);
+                if peak > 0.01 && !s.muted {
+                    ui.p.fill(rect(b.x, b.y, (b.w * peak.min(1.0)).max(6.0), b.h), 3.5, c.good.alpha(0.45));
+                }
+                ui.p.fill(rect(b.x, b.y, (b.w * v).max(6.0), b.h), 3.5, c.accent);
+                ui.p.circle(b.x + b.w * v, b.cy(), 6.5, c.accent.mix(c.text, 0.35));
+                let sp = ui.spot(line, &name, 0.0, Act::Slide(Slide::App(s.exe.clone())));
+                sp.role = Role::Slider;
+                sp.glow = None;
+                sp.value = v;
+
+                if !s.exe.is_empty() && !st.sound.devices.is_empty() {
+                    inner.cut_top(6.0);
+                    let mut row = inner.cut_top(28.0);
+                    let key = s.exe.to_ascii_lowercase();
+                    let cur = st.extras.sound.routes.get(&key).map(String::as_str).unwrap_or("");
+                    let mut choices: Vec<(String, bool, Act)> = vec![(xt("Default").into(), cur.is_empty(), act(Step::Route(s.exe.clone(), String::new())))];
+                    for d in st.sound.devices.iter().take(4) {
+                        choices.push((short_device(&d.name), cur == d.id, act(Step::Route(s.exe.clone(), d.id.clone()))));
+                    }
+                    ui.segments(row.cut_left(row.w), &choices);
+                }
+            }
         }
     }
 }
@@ -390,7 +582,7 @@ impl App {
         }
         let post = self.link.post(|e| Msg::Extra(News::Sound(e)));
         let exes: Vec<String> = self.st.sound.sessions.iter().map(|s| s.exe.clone()).collect();
-        let need_routes = self.panel() == Some(&PANEL) && self.st.extras.sound.routing;
+        let need_routes = self.panel() == Some(&PANEL) && self.st.extras.sound.tab == Tab::Routing;
         std::thread::spawn(move || {
             let peaks = meters::snapshot();
             let routes = if need_routes { policy::routes_for(&exes) } else { HashMap::new() };
@@ -399,17 +591,36 @@ impl App {
         self.after(Tick::Extra(Beat::Meters), 110);
     }
 
+    pub fn sound_search(&mut self) {
+        let query = self.st.draft(SEARCH_FIELD).to_string();
+        let (cat, src) = (self.st.extras.sound.category, self.st.extras.sound.source);
+        self.st.extras.sound.loading = true;
+        self.st.extras.sound.error = None;
+        self.st.extras.sound.fetched_once = true;
+        let post = self.link.post(|r| Msg::Extra(News::Sound(Event::Searched(r))));
+        std::thread::spawn(move || {
+            post(online::search(&query, cat, src));
+        });
+        self.dirty |= topic::VIEW;
+    }
+
     pub fn sound_step(&mut self, s: Step) {
         match s {
-            Step::Side(routing) => {
-                self.st.extras.sound.routing = routing;
+            Step::Tab(tab) => {
+                self.st.extras.sound.tab = tab;
                 self.st.extras.sound.error = None;
-                if routing {
-                    self.poll_meters();
+                match tab {
+                    Tab::Routing => self.poll_meters(),
+                    Tab::Online => {
+                        if !self.st.extras.sound.fetched_once {
+                            self.sound_search();
+                        }
+                    }
+                    Tab::Board => {}
                 }
             }
             Step::OpenRouting => {
-                self.st.extras.sound.routing = true;
+                self.st.extras.sound.tab = Tab::Routing;
                 self.open(PANEL, Some(self.here()), None);
             }
             Step::AddClips => {
@@ -462,6 +673,34 @@ impl App {
                     post(policy::routes_for(&exes));
                 });
             }
+            Step::Source(src) => {
+                if self.st.extras.sound.source != src {
+                    self.st.extras.sound.source = src;
+                    self.sound_search();
+                }
+            }
+            Step::Category(cat) => {
+                self.st.extras.sound.category = cat;
+                self.st.drafts.remove(&SEARCH_FIELD);
+                self.sound_search();
+            }
+            Step::Search => self.sound_search(),
+            Step::PreviewOnline(i) => {
+                if let Some(item) = self.st.extras.sound.results.get(i).cloned() {
+                    self.st.extras.sound.busy_url = Some(item.mp3_url.clone());
+                    self.st.extras.sound.error = None;
+                    let post = self.link.post(|r| Msg::Extra(News::Sound(Event::PreviewReady(r))));
+                    std::thread::spawn(move || post(online::fetch_preview(&item)));
+                }
+            }
+            Step::DownloadOnline(i) => {
+                if let Some(item) = self.st.extras.sound.results.get(i).cloned() {
+                    self.st.extras.sound.busy_url = Some(item.mp3_url.clone());
+                    self.st.extras.sound.error = None;
+                    let post = self.link.post(|r| Msg::Extra(News::Sound(Event::Downloaded(r))));
+                    std::thread::spawn(move || post(online::download_clip(&item)));
+                }
+            }
         }
         self.dirty |= topic::VIEW;
     }
@@ -495,6 +734,53 @@ impl App {
                 self.st.extras.sound.routes = routes;
                 let _ = self.to.audio.send(audio::Cmd::Refresh);
                 self.dirty |= topic::SOUND | topic::VIEW;
+            }
+            Event::Searched(res) => {
+                self.st.extras.sound.loading = false;
+                match res {
+                    Ok(items) => {
+                        self.st.extras.sound.results = items;
+                        self.st.extras.sound.error = None;
+                    }
+                    Err(_) => {
+                        self.st.extras.sound.error = Some(xt("Could not reach the online library").into());
+                    }
+                }
+                self.dirty |= topic::VIEW;
+            }
+            Event::PreviewReady(res) => {
+                self.st.extras.sound.busy_url = None;
+                match res {
+                    Ok(path) => {
+                        // Isolated local-only playback (user headphones/speakers, never virtual mic).
+                        let dev = self.st.sound.device.clone();
+                        let vol = self.st.cfg.extras.board_volume.min(100) as f32 / 100.0;
+                        let post = self.link.post(|err| Msg::Extra(News::Sound(Event::PlayDone(err))));
+                        self.extras.sound.player.stop();
+                        self.st.extras.sound.playing = true;
+                        self.extras.sound.player.play(path.to_string_lossy().into_owned(), vec![dev], vol, post);
+                    }
+                    Err(_) => {
+                        self.st.extras.sound.error = Some(xt("Could not play that sound").into());
+                    }
+                }
+                self.dirty |= topic::VIEW;
+            }
+            Event::Downloaded(res) => {
+                self.st.extras.sound.busy_url = None;
+                match res {
+                    Ok(pad) => {
+                        if !self.st.extras.kept.pads.iter().any(|p| p.path.eq_ignore_ascii_case(&pad.path)) {
+                            self.st.extras.kept.pads.push(pad);
+                            self.keep_extras();
+                        }
+                        self.st.extras.sound.error = None;
+                    }
+                    Err(_) => {
+                        self.st.extras.sound.error = Some(xt("Could not download that sound").into());
+                    }
+                }
+                self.dirty |= topic::VIEW;
             }
         }
     }

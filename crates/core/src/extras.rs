@@ -96,6 +96,12 @@ pub struct Extras {
     pub glass_vivid: u8,
     /// Width of the active window outline (Thick or Glass), 1..=6 px.
     pub line_width: u8,
+    /// Liquid Glass tint colour (`""` = crystal clear, `"auto"` = wallpaper accent, or `#rrggbb`).
+    pub liquid_tint: String,
+    /// Liquid Glass tint intensity, 0..=100 %.
+    pub liquid_tint_strength: u8,
+    /// Liquid Glass optical refraction, chromatic diffraction and cursor-reactive specular strength, 0..=100 %.
+    pub liquid_refract: u8,
     /// Opt-in bridge to Windhawk's `OS26 Liquid Glass` Explorer styler.
     pub deep_glass: bool,
     /// Mute master sound automatically if headphones disconnect and Windows falls back to speakers.
@@ -133,6 +139,9 @@ impl Default for Extras {
             glass_shine: 65,
             glass_vivid: 155,
             line_width: 2,
+            liquid_tint: String::new(),
+            liquid_tint_strength: 24,
+            liquid_refract: 78,
             deep_glass: false,
             private_audio: false,
             board_volume: 80,

@@ -44,6 +44,7 @@ pub struct GlassStyle {
     shadow_reach: f32,
     /// How far it falls, and which way.
     shadow_drop: (f32, f32),
+    pub(crate) liquid: crate::liquid::LiquidStyle,
 }
 
 impl GlassStyle {
@@ -64,7 +65,7 @@ impl GlassStyle {
         };
         let shadow = if strength > 0.0 { Some(make()?) } else { None };
         let drop = (reach * 0.18).round();
-        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop) })
+        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop), liquid: Default::default() })
     }
 }
 
@@ -96,15 +97,18 @@ pub struct Shape {
 }
 
 pub struct Glass {
-    gfx: Rc<Gfx>,
+    pub(crate) gfx: Rc<Gfx>,
     pub root: ContainerVisual,
     props: CompositionPropertySet,
     backdrop: SpriteVisual,
-    tint: SpriteVisual,
+    pub(crate) tint: SpriteVisual,
     /// Hardly a trace of white, and only while the glass is drawn anew.
     veil: SpriteVisual,
     shadow: SpriteVisual,
-    rim: ShapeVisual,
+    pub(crate) rim: ShapeVisual,
+    pub(crate) line_geo: CompositionRoundedRectangleGeometry,
+    pub(crate) overlay: (f32, f32),
+    pub(crate) liquid: RefCell<Option<crate::liquid::LiquidLayer>>,
     /// Clipped to the shape; its origin is the overlay's origin.
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
@@ -187,6 +191,9 @@ impl Glass {
             veil,
             shadow,
             rim,
+            line_geo: line,
+            overlay,
+            liquid: RefCell::new(None),
             content,
             above,
             anchor: Cell::new((0.0, 0.0)),
@@ -211,7 +218,7 @@ impl Glass {
         Ok(())
     }
     /// A formula in which `g` is the shape.
-    fn expr(&self, e: &HSTRING) -> Result<ExpressionAnimation> {
+    pub(crate) fn expr(&self, e: &HSTRING) -> Result<ExpressionAnimation> {
         let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(e)?;
         x.SetReferenceParameter(h!("g"), &self.props)?;
         Ok(x)
@@ -224,7 +231,7 @@ impl Glass {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
                     // Raw blur washes colours out; put some life back.
                     let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, s.liquid.vivid(p.dark));
                     let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
                     brush.SetSourceParameter(h!("behind"), &behind)?;
                     self.backdrop.SetBrush(&brush)?;
@@ -271,6 +278,7 @@ impl Glass {
         let line = self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
         line.SetStrokeBrush(&rim)?;
         line.SetStrokeThickness(if p.edge.is_some() { 2.0 } else { 1.0 })?;
+        self.style_liquid(s, p)?;
 
         let Some(shadow) = &s.shadow else { return self.shadow.SetBrush(None::<&CompositionBrush>) };
         self.shadow.SetBrush(shadow)?;
@@ -282,6 +290,7 @@ impl Glass {
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
+        self.resize_liquid(w, h)?;
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
 
@@ -383,6 +392,7 @@ impl Glass {
             return Ok(());
         }
         let parts: [Visual; 4] = [self.shadow.cast()?, self.backdrop.cast()?, self.tint.cast()?, self.rim.cast()?];
+        self.bare_liquid(on, time)?;
         parts.iter().try_for_each(|v| fade(v, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO))
     }
     /// It ends where windows begin, so it throws no shadow on them.

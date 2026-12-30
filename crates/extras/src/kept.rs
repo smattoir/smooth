@@ -41,6 +41,9 @@ pub struct Yours {
     glass_shine: u8,
     glass_vivid: u8,
     line_width: u8,
+    liquid_tint: String,
+    liquid_tint_strength: u8,
+    liquid_refract: u8,
     follow: bool,
 }
 impl Yours {
@@ -62,13 +65,30 @@ impl Yours {
             glass_shine: x.glass_shine,
             glass_vivid: x.glass_vivid,
             line_width: x.line_width,
+            liquid_tint: x.liquid_tint.clone(),
+            liquid_tint_strength: x.liquid_tint_strength,
+            liquid_refract: x.liquid_refract,
             follow: x.follow,
         }
     }
     pub fn put(self, c: &mut Config) {
         (c.look.theme, c.look.glass, c.look.border, c.look.accent, c.look.tint) = (self.theme, self.glass, self.border, self.accent, self.tint);
         let x = &mut c.extras;
-        (x.outline, x.blend, x.second, x.bars, x.corners, x.sheer, x.glass_all, x.glass_shine, x.glass_vivid, x.line_width, x.follow) =
-            (self.outline, self.blend, self.second, self.bars, self.corners, self.sheer, self.glass_all, self.glass_shine, self.glass_vivid, self.line_width, self.follow);
+        (x.outline, x.blend, x.second, x.bars, x.corners, x.sheer, x.glass_all, x.glass_shine, x.glass_vivid, x.line_width, x.liquid_tint, x.liquid_tint_strength, x.liquid_refract, x.follow) = (
+            self.outline,
+            self.blend,
+            self.second,
+            self.bars,
+            self.corners,
+            self.sheer,
+            self.glass_all,
+            self.glass_shine,
+            self.glass_vivid,
+            self.line_width,
+            self.liquid_tint,
+            self.liquid_tint_strength,
+            self.liquid_refract,
+            self.follow,
+        );
     }
 }

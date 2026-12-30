@@ -62,6 +62,8 @@ pub enum Text {
     Jot,
     /// The note that is open.
     Note,
+    /// Online Soundboard library search field.
+    SoundSearch,
 }
 /// What is dragged in them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,6 +80,10 @@ pub enum Bar {
     Vivid,
     /// Outline stroke width (1..=6 px).
     LineWidth,
+    /// Liquid Glass optical refraction & chromatic diffraction (0..=100 %).
+    Refract,
+    /// Liquid Glass tint strength (0..=100 %).
+    TintStrength,
     /// Soundboard volume (0..=100 %).
     BoardVolume,
 }
@@ -248,8 +254,8 @@ pub fn pose(st: &mut State, name: &str) -> Option<What> {
             themes::show(st, view == "pointers");
             Some(What::Extra(Extra::Themes))
         }
-        "sound" | "routing" => {
-            sound::show(st, view == "routing");
+        "sound" | "sound-online" | "routing" => {
+            sound::show(st, view);
             Some(What::Extra(Extra::Sound))
         }
         _ => None,
@@ -288,7 +294,11 @@ pub fn bar_menu(st: &State) -> Vec<(char, &'static str, Act)> {
 }
 /// The picture for one of our keys, or `None` if it is none of ours. Slow.
 pub fn picture(key: &str) -> Option<Option<smooth_platform::image::Pixels>> {
-    key.strip_prefix(look::PICTURES).map(look::picture).or_else(|| key.strip_prefix(walls::PICTURES).map(walls::picture)).or_else(|| key.strip_prefix(themes::PICTURES).map(themes::picture))
+    key.strip_prefix(look::PICTURES)
+        .map(look::picture)
+        .or_else(|| key.strip_prefix(walls::PICTURES).map(walls::picture))
+        .or_else(|| key.strip_prefix(themes::PICTURES).map(themes::picture))
+        .or_else(|| key.strip_prefix(sound::PICTURES).map(sound::picture))
 }
 
 impl App {
@@ -404,8 +414,10 @@ impl App {
     }
     /// Enter in one of our fields.
     pub fn extra_submit(&mut self, t: Text, text: &str) {
-        if t == Text::Jot {
-            self.jot(text);
+        match t {
+            Text::Jot => self.jot(text),
+            Text::SoundSearch => self.sound_search(),
+            Text::Note => {}
         }
     }
     pub fn extra_edited(&mut self, t: Text) {
@@ -425,6 +437,8 @@ impl App {
             Bar::Shine => self.set(|c| c.extras.glass_shine = (v * 100.0).round() as u8),
             Bar::Vivid => self.set(|c| c.extras.glass_vivid = (100.0 + v * 100.0).round() as u8),
             Bar::LineWidth => self.set(|c| c.extras.line_width = (1.0 + v * 5.0).round() as u8),
+            Bar::Refract => self.set(|c| c.extras.liquid_refract = (v * 100.0).round() as u8),
+            Bar::TintStrength => self.set(|c| c.extras.liquid_tint_strength = (v * 100.0).round() as u8),
             Bar::BoardVolume => self.set(|c| c.extras.board_volume = (v * 100.0).round() as u8),
         }
     }

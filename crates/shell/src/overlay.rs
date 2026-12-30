@@ -434,7 +434,12 @@ impl Overlay {
             }
             None => Backdrop::Live,
         };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0))?;
+        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0))?.with_liquid(
+            &self.gfx,
+            self.scale,
+            st.pal.dark,
+            crate::extras::themes::optics(&st.cfg, &st.pal),
+        )?;
         self.feel(st)?;
         let mut done = Ok(());
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
@@ -1186,6 +1191,16 @@ impl Overlay {
             self.lens_to(at);
         }
         let _ = self.lens.strength(at.is_some() as u8 as f32, motion.popover());
+    }
+    /// Update cursor-reactive Liquid Glass specular highlight and rim flare on all visible surfaces.
+    pub fn point_liquid(&self, at: Option<(f32, f32)>) {
+        let phys = at.map(|(x, y)| (x * self.scale, y * self.scale));
+        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu, &self.note].into_iter().flatten()) {
+            s.glass.pointer(phys);
+        }
+        if let Some(b) = &self.band {
+            b.pointer(phys);
+        }
     }
     pub fn lens_to(&self, (x, y): (f32, f32)) {
         let r = self.island(Island::Apps).unwrap_or_default();

@@ -44,6 +44,10 @@ pub struct Ready {
     glass_shine: u8,
     glass_vivid: u8,
     line_width: u8,
+    /// Liquid Glass tint (`""` = crystal, `"auto"` = accent, or `#rrggbb`).
+    liquid_tint: &'static str,
+    liquid_tint_strength: u8,
+    liquid_refract: u8,
     tint: f32,
 }
 const fn ready(
@@ -51,37 +55,85 @@ const fn ready(
     (theme, glass, border, tint): (Theme, Glass, Border, f32),
     (accent, second): (&'static str, &'static str),
     (outline, bars, corners): (Outline, Bars, Corners),
-    (sheer, glass_all, glass_shine, glass_vivid, line_width): (u8, bool, u8, u8, u8),
+    (sheer, glass_all, glass_shine, glass_vivid, line_width, liquid_refract): (u8, bool, u8, u8, u8, u8),
 ) -> Ready {
-    Ready { name, theme, glass, border, accent, second, outline, bars, corners, sheer, glass_all, glass_shine, glass_vivid, line_width, tint }
+    Ready {
+        name,
+        theme,
+        glass,
+        border,
+        accent,
+        second,
+        outline,
+        bars,
+        corners,
+        sheer,
+        glass_all,
+        glass_shine,
+        glass_vivid,
+        line_width,
+        liquid_tint: "",
+        liquid_tint_strength: 24,
+        liquid_refract,
+        tint,
+    }
 }
 pub static ALL: [Ready; 11] = [
-    ready("Liquid Glass", (Theme::Auto, Glass::Live, Border::Clear, 0.30), ("", ""), (Outline::Glass, Bars::Glass, Corners::Round), (14, true, 75, 165, 2)),
-    ready("Wallpaper", (Theme::Auto, Glass::Live, Border::Normal, 0.62), ("", ""), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
-    ready("Neon", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#ff4fd8", "#27e0ff"), (Outline::Thick, Bars::Colour, Corners::Windows), (8, false, 65, 155, 3)),
-    ready("Night", (Theme::Dark, Glass::Live, Border::Normal, 0.75), ("#6c8cff", "#a56cff"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
-    ready("Sunset", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#ff9e64", "#f7567c"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
-    ready("Forest", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#8fd18a", "#3fb8a0"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
-    ready("Dracula", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#bd93f9", "#ff79c6"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
-    ready("Nord", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#88c0d0", "#5e81ac"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
-    ready("Catppuccin", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#cba6f7", "#89b4fa"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3)),
-    ready("Daylight", (Theme::Light, Glass::Live, Border::Normal, 0.6), ("#2f6fed", "#7a4ff0"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false, 65, 155, 2)),
-    ready("Rose", (Theme::Light, Glass::Live, Border::Normal, 0.55), ("#d6457f", "#f08a5d"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false, 65, 155, 2)),
+    ready("Liquid Glass", (Theme::Auto, Glass::Live, Border::Clear, 0.30), ("", ""), (Outline::Glass, Bars::Glass, Corners::Round), (14, true, 78, 170, 2, 82)),
+    ready("Wallpaper", (Theme::Auto, Glass::Live, Border::Normal, 0.62), ("", ""), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3, 0)),
+    ready("Neon", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#ff4fd8", "#27e0ff"), (Outline::Thick, Bars::Colour, Corners::Windows), (8, false, 65, 155, 3, 0)),
+    ready("Night", (Theme::Dark, Glass::Live, Border::Normal, 0.75), ("#6c8cff", "#a56cff"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3, 0)),
+    ready("Sunset", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#ff9e64", "#f7567c"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3, 0)),
+    ready("Forest", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#8fd18a", "#3fb8a0"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3, 0)),
+    ready("Dracula", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#bd93f9", "#ff79c6"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3, 0)),
+    ready("Nord", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#88c0d0", "#5e81ac"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3, 0)),
+    ready("Catppuccin", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#cba6f7", "#89b4fa"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3, 0)),
+    ready("Daylight", (Theme::Light, Glass::Live, Border::Normal, 0.6), ("#2f6fed", "#7a4ff0"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false, 65, 155, 2, 0)),
+    ready("Rose", (Theme::Light, Glass::Live, Border::Normal, 0.55), ("#d6457f", "#f08a5d"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false, 65, 155, 2, 0)),
+];
+/// Curated Liquid Glass tints: `(config value, swatch display name)`.
+pub const LIQUID_TINTS: &[(&str, &str)] = &[
+    ("", "Crystal"),
+    ("auto", "Automatic"),
+    ("#60a5fa", "Ice blue"),
+    ("#38bdf8", "Cyan"),
+    ("#a78bfa", "Amethyst"),
+    ("#f472b6", "Rose"),
+    ("#34d399", "Emerald"),
+    ("#fbbf24", "Amber"),
+    ("#1e293b", "Smoked"),
 ];
 impl Ready {
     fn put(&self, c: &mut Config) {
         (c.look.theme, c.look.glass, c.look.border, c.look.accent, c.look.tint) = (self.theme, self.glass, self.border, self.accent.into(), self.tint);
         let x = &mut c.extras;
-        (x.outline, x.blend, x.second, x.bars, x.corners, x.sheer, x.glass_all, x.glass_shine, x.glass_vivid, x.line_width) =
-            (self.outline, true, self.second.into(), self.bars, self.corners, self.sheer, self.glass_all, self.glass_shine, self.glass_vivid, self.line_width);
+        (x.outline, x.blend, x.second, x.bars, x.corners, x.sheer, x.glass_all, x.glass_shine, x.glass_vivid, x.line_width, x.liquid_tint, x.liquid_tint_strength, x.liquid_refract) = (
+            self.outline,
+            true,
+            self.second.into(),
+            self.bars,
+            self.corners,
+            self.sheer,
+            self.glass_all,
+            self.glass_shine,
+            self.glass_vivid,
+            self.line_width,
+            self.liquid_tint.into(),
+            self.liquid_tint_strength,
+            self.liquid_refract,
+        );
         x.follow = true;
     }
     fn on(&self, c: &Config) -> bool {
-        Yours::of(c) == {
-            let mut c = c.clone();
-            self.put(&mut c);
-            Yours::of(&c)
-        }
+        let norm = |mut cfg: Config| {
+            if self.outline == Outline::Glass && cfg.extras.outline == Outline::Glass {
+                (cfg.extras.liquid_tint, cfg.extras.liquid_tint_strength, cfg.extras.liquid_refract) = (String::new(), 0, 0);
+            }
+            Yours::of(&cfg)
+        };
+        let mut target = c.clone();
+        self.put(&mut target);
+        norm(c.clone()) == norm(target)
     }
 }
 fn name(t: &Ready) -> &'static str {
@@ -145,7 +197,7 @@ fn count(st: &State) -> usize {
     }
 }
 pub fn size(ctx: Ctx) -> (f32, f32) {
-    (740.0f32.min(ctx.w - 40.0), (PAD * 2.0 + LINE * 3.0 + GAP * 3.0 + 3.0 * (HIGH + BETWEEN) - BETWEEN).min(ctx.h - 90.0))
+    (740.0f32.min(ctx.w - 40.0), (PAD * 2.0 + LINE * 3.0 + 46.0 + 38.0 + GAP * 5.0 + 3.0 * (HIGH + BETWEEN) - BETWEEN).min(ctx.h - 90.0))
 }
 /// For `render`: `themes`, or `pointers`.
 pub fn show(st: &mut State, pointers: bool) {
@@ -178,8 +230,97 @@ pub fn draw(ui: &mut Ui) {
     ui.button(foot.cut_right(wide), None, label, Kind::Normal, to);
     foot.cut_right(12.0);
     ui.text(says, foot, 12.5, 400, c.dim);
+    if !t.pointers {
+        // Direct shortcut for Windhawk's OS26 Liquid Glass deep Explorer styler right inside Themes.
+        let wh = a.cut_bottom(44.0);
+        a.cut_bottom(8.0);
+        ui.plate(wh, 12.0, c.card);
+        let mut wi = wh.inset(12.0, 6.0);
+        let (btn_lbl, btn_kind, btn_act, sub) = if t.windhawk.ready() {
+            let on = st.cfg.extras.deep_glass && t.windhawk.active();
+            let lbl = if t.wh_busy {
+                xt("Applying…")
+            } else if on {
+                xt("Enabled")
+            } else {
+                xt("Enable")
+            };
+            let sub = if t.wh_err { xt("Cancelled or Windhawk could not be updated") } else { xt("Deep glass inside Explorer via Windhawk (asks admin)") };
+            (lbl, if on { Kind::Primary } else { Kind::Normal }, act(Step::DeepGlass(!on)), sub)
+        } else if t.windhawk.installed {
+            (xt("Get mod"), Kind::Normal, Act::Url("https://windhawk.net/mods/windows-11-file-explorer-styler".into()), xt("Install File Explorer Styler in Windhawk for OS26 Liquid Glass"))
+        } else {
+            (xt("Get Windhawk"), Kind::Normal, Act::Url("https://windhawk.net/".into()), xt("Optional: brings OS26 Liquid Glass inside Explorer"))
+        };
+        let bw = ui.p.measure(btn_lbl, 12.5, 600) + 34.0;
+        ui.button(wi.cut_right(bw).center(bw, 30.0), None, btn_lbl, btn_kind, btn_act);
+        wi.cut_right(10.0);
+        ui.p.icon(g::BRUSH, wi.cut_left(22.0), 15.0, c.accent);
+        wi.cut_left(8.0);
+        ui.text("OS26 Liquid Glass (Windhawk)", wi.cut_top(16.0), 12.5, 600, c.text);
+        ui.text(sub, wi, 11.5, 400, if t.wh_err { c.warn } else { c.dim });
+
+        // Quick Liquid Glass tint swatches when Liquid Glass (or clear glass border) is active.
+        if st.cfg.extras.outline == Outline::Glass || st.cfg.look.border == Border::Clear {
+            let bar = a.cut_bottom(36.0);
+            a.cut_bottom(8.0);
+            ui.plate(bar, 12.0, c.card);
+            let mut bi = bar.inset(12.0, 4.0);
+            draw_tint_swatches(ui, &mut bi);
+            ui.text(xt("Liquid Glass tint"), bi, 12.5, 600, c.text);
+        }
+    }
     let rows = count(st).div_ceil(ACROSS);
     ui.out.body = Some((a, rows as f32 * (HIGH + BETWEEN) - BETWEEN));
+}
+/// Draw clickable circular Liquid Glass tint swatches on the right side of `row`.
+pub fn draw_tint_swatches(ui: &mut Ui, row: &mut Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let cur = st.cfg.extras.liquid_tint.as_str();
+    let total = LIQUID_TINTS.len() as f32 * 27.0;
+    let q = row.cut_right(total);
+    let mut x = q.right();
+    for &(hex, label_en) in LIQUID_TINTS.iter().rev() {
+        let r = rect(x - 26.0, q.cy() - 12.0, 24.0, 24.0);
+        x -= 27.0;
+        let on = cur.eq_ignore_ascii_case(hex);
+        let col = if hex.is_empty() {
+            Color::WHITE.alpha(if st.pal.dark { 0.22 } else { 0.85 })
+        } else if hex == "auto" {
+            st.accent
+        } else {
+            Color::parse(hex).unwrap_or(st.accent)
+        };
+        ui.p.circle(r.cx(), r.cy(), 9.0, col);
+        if hex.is_empty() {
+            ui.p.ring(r.cx(), r.cy(), 8.8, 1.2, 1.0, c.dim, c.dim);
+        } else if hex == "auto" {
+            ui.center("A", r, 10.5, 600, rgb(0x101014));
+        }
+        if on {
+            ui.p.ring(r.cx(), r.cy(), 11.4, 1.8, 1.0, c.text, c.text);
+        }
+        let v = hex.to_string();
+        let name = tint_name(label_en);
+        let spot = ui.spot(r, name, 12.0, Act::Set(std::rc::Rc::new(move |cfg: &mut Config| cfg.extras.liquid_tint = v.clone())));
+        spot.role = Role::Radio(on);
+        spot.tip = Some(name.into());
+    }
+    row.cut_right(8.0);
+}
+fn tint_name(en: &str) -> &'static str {
+    match en {
+        "Crystal" => xt("Crystal"),
+        "Automatic" => xt("Auto"),
+        "Ice blue" => xt("Ice blue"),
+        "Cyan" => xt("Cyan"),
+        "Amethyst" => xt("Amethyst"),
+        "Rose" => xt("Rose"),
+        "Emerald" => xt("Emerald"),
+        "Amber" => xt("Amber"),
+        "Smoked" => xt("Smoked"),
+        _ => xt("Crystal"),
+    }
 }
 pub fn body(ui: &mut Ui) {
     let st = ui.st;
@@ -230,12 +371,18 @@ fn theme(ui: &mut Ui, i: Option<usize>, r: Rect) {
             let want = Want::new(&x, &p);
             let ground = |k: Color| if dark { k.mix(Color::BLACK, 0.58) } else { k.mix(Color::WHITE, 0.52) };
             if t.outline == Outline::Glass {
-                let sky = if dark { first.mix(rgb(0x1f3a5f), 0.45) } else { first.mix(rgb(0xdbeafe), 0.55) };
+                let custom = smooth_extras::panes::dress::liquid_color(&st.cfg.extras, &p);
+                let ts = if custom.is_some() { st.cfg.extras.liquid_tint_strength.min(100) as f32 / 100.0 } else { 0.0 };
+                let sky = custom.unwrap_or_else(|| if dark { first.mix(rgb(0x1f3a5f), 0.45) } else { first.mix(rgb(0xdbeafe), 0.55) });
                 ui.p.fill_gradient(q, ROUND - 1.0, &[(0.0, ground(first)), (1.0, ground(sky))], true);
-                ui.p.fill_gradient(w.inset(-1.5, -1.5), 7.5, &[(0.0, want.line.0), (0.5, want.line.1), (1.0, want.line.0.alpha(want.line.0.a * 0.72))], true);
-                let fill = if dark { sky.mix(Color::WHITE, 0.14).alpha(0.76) } else { Color::WHITE.mix(sky, 0.22).alpha(0.80) };
+                ui.p.fill_gradient(w.inset(-1.8, -1.8), 7.8, &[(0.0, rgb(0x8ae0ff).alpha(0.75)), (0.5, want.line.0), (1.0, rgb(0xf5b2ff).alpha(0.62))], true);
+                let base_fill = if dark { sky.mix(Color::WHITE, 0.14).alpha(0.76) } else { Color::WHITE.mix(sky, 0.22).alpha(0.80) };
+                let fill = match custom {
+                    Some(tc) if ts > 0.01 => base_fill.mix(tc, 0.45 * ts),
+                    _ => base_fill,
+                };
                 ui.p.fill(w, 6.0, fill);
-                ui.p.fill(rect(w.x, w.y, w.w, 13.0), 6.0, Color::WHITE.alpha(if dark { 0.18 } else { 0.42 }));
+                ui.p.fill(rect(w.x, w.y, w.w, 13.0), 6.0, Color::WHITE.alpha(if dark { 0.22 } else { 0.46 }));
             } else {
                 ui.p.fill_gradient(q, ROUND - 1.0, &[(0.0, ground(want.line.0)), (1.0, ground(want.line.1))], true);
                 let line = if t.outline == Outline::Thick { 2.5 } else { 1.0 };
@@ -293,36 +440,61 @@ pub fn picture(file: &str) -> Option<Pixels> {
 pub fn magnifier() -> &'static str {
     xt("Magnifier")
 }
+/// Optical parameters passed to `smooth_compose::GlassStyle::with_liquid`.
+pub fn optics(cfg: &Config, pal: &Palette) -> smooth_compose::LiquidOptics {
+    let x = &cfg.extras;
+    let liquid_mode = x.outline == Outline::Glass || cfg.look.border == Border::Clear;
+    let tint = smooth_extras::panes::dress::liquid_color(x, pal);
+    smooth_compose::LiquidOptics {
+        vivid: x.glass_vivid.clamp(100, 200) as f32 / 100.0,
+        refract: if liquid_mode && pal.edge.is_none() { x.liquid_refract.min(100) as f32 / 100.0 } else { 0.0 },
+        shine: x.glass_shine.min(100) as f32 / 100.0,
+        tint,
+        tint_strength: if tint.is_some() { x.liquid_tint_strength.min(100) as f32 / 100.0 } else { 0.0 },
+    }
+}
+
 /// Adapt Smooth's own bar, panels and menus to the active fork theme (Liquid Glass or coloured outline).
 pub fn shine(cfg: &Config, pal: &mut Palette) {
     let x = &cfg.extras;
     let s = x.glass_shine.min(100) as f32 / 100.0;
     if x.outline == Outline::Glass || (cfg.look.glass == Glass::Live && cfg.look.border == Border::Clear && s > 0.0) {
+        let custom = smooth_extras::panes::dress::liquid_color(x, pal);
+        let ts = if custom.is_some() { x.liquid_tint_strength.min(100) as f32 / 100.0 } else { 0.0 };
         if cfg.look.glass == Glass::Live {
-            // Keep Liquid Glass genuinely clear while adding a soft glossy top catchlight.
+            // Keep Liquid Glass genuinely clear while adding a soft glossy top catchlight and optional tint.
             let clear = if x.outline == Outline::Glass {
                 if pal.dark {
-                    0.80
+                    0.78
                 } else {
-                    0.84
+                    0.82
                 }
             } else {
                 1.0
             };
-            let (a0, a1) = ((pal.tint.0.a * clear).max(0.16), (pal.tint.1.a * clear).max(0.22));
+            let (mut a0, mut a1) = ((pal.tint.0.a * clear).max(0.15), (pal.tint.1.a * clear).max(0.20));
             let lift = if pal.dark { 0.16 * s } else { 0.28 * s };
-            pal.tint.0 = pal.tint.0.mix(Color::WHITE, lift).alpha(a0);
-            pal.tint.1 = pal.tint.1.alpha(a1);
+            let mut top = pal.tint.0.mix(Color::WHITE, lift);
+            let mut bot = pal.tint.1;
+            if let Some(tc) = custom.filter(|_| ts > 0.01) {
+                top = top.mix(tc, (if pal.dark { 0.48 } else { 0.36 }) * ts);
+                bot = bot.mix(tc, (if pal.dark { 0.56 } else { 0.40 }) * ts);
+                a0 = (a0 + 0.16 * ts).min(0.72);
+                a1 = (a1 + 0.20 * ts).min(0.76);
+            }
+            pal.tint = (top.alpha(a0), bot.alpha(a1));
             if x.outline == Outline::Glass {
-                pal.card = if pal.dark { Color::WHITE.alpha(0.08 + 0.04 * s) } else { Color::WHITE.alpha(0.50 + 0.14 * s) };
-                pal.line = if pal.dark { Color::WHITE.alpha(0.12 + 0.06 * s) } else { Color::WHITE.alpha(0.35 + 0.20 * s) };
+                let card_base = custom.map_or(Color::WHITE, |tc| Color::WHITE.mix(tc, 0.28 * ts));
+                pal.card = if pal.dark { card_base.alpha(0.08 + 0.05 * s) } else { card_base.alpha(0.50 + 0.14 * s) };
+                pal.line = if pal.dark { card_base.alpha(0.13 + 0.06 * s) } else { card_base.alpha(0.35 + 0.20 * s) };
             }
         }
         if cfg.look.border != Border::Off {
+            let rim_col = custom.unwrap_or(pal.accent);
             pal.rim = if pal.dark {
-                (Color::WHITE.alpha(0.32 + 0.52 * s), pal.accent.mix(Color::WHITE, 0.55).alpha(0.18 + 0.24 * s))
+                (Color::WHITE.mix(rim_col, if custom.is_some() { 0.24 * ts } else { 0.0 }).alpha(0.34 + 0.52 * s), rim_col.mix(Color::WHITE, 0.55).alpha(0.20 + 0.26 * s))
             } else {
-                (Color::WHITE.alpha(0.68 + 0.30 * s), Color::BLACK.alpha(0.12 + 0.16 * s))
+                (Color::WHITE.mix(rim_col, if custom.is_some() { 0.18 * ts } else { 0.0 }).alpha(0.68 + 0.30 * s), custom.map_or(Color::BLACK, |tc| tc.mix(Color::BLACK, 0.45)).alpha(0.12 + 0.16 * s))
             };
         }
         return;

@@ -24,6 +24,9 @@ pub const KEYS: &[&str] = &[
     "extras.glass_shine",
     "extras.glass_vivid",
     "extras.line_width",
+    "extras.liquid_tint",
+    "extras.liquid_tint_strength",
+    "extras.liquid_refract",
     "extras.deep_glass",
     "extras.private_audio",
     "extras.board_volume",
@@ -81,12 +84,25 @@ pub fn rows(l: &mut List) {
     l.amount(xt("Window transparency"), &percent(sheer as f32), sheer as f32 / 40.0, Slide::Extra(ExtraBar::Sheer));
     if sheer > 0 {
         l.pick(xt("Apply glass to"), xt("Games and full-screen stay solid"), picks!(x.glass_all, extras.glass_all; xt("Explorer only") => false, xt("All windows") => true));
+    }
+    let liquid_on = x.outline == Outline::Glass || cfg.look.border == Border::Clear;
+    if sheer > 0 || liquid_on {
         let vivid = x.glass_vivid.clamp(100, 200);
         l.amount(xt("Glass saturation"), &percent(vivid as f32), (vivid - 100) as f32 / 100.0, Slide::Extra(ExtraBar::Vivid));
-    }
-    if sheer > 0 || x.outline == Outline::Glass || cfg.look.border == Border::Clear {
         let shine = x.glass_shine.min(100);
         l.amount(xt("Glass shine"), &percent(shine as f32), shine as f32 / 100.0, Slide::Extra(ExtraBar::Shine));
+    }
+    if liquid_on {
+        let refract = x.liquid_refract.min(100);
+        l.amount(xt("Refraction & diffraction"), &percent(refract as f32), refract as f32 / 100.0, Slide::Extra(ExtraBar::Refract));
+        let sw_w = themes::LIQUID_TINTS.len() as f32 * 27.0 + 8.0;
+        if let Some(mut q) = l.row(xt("Liquid Glass tint"), xt("Crystal clear or tinted glass"), sw_w) {
+            themes::draw_tint_swatches(l.ui, &mut q);
+        }
+        if !x.liquid_tint.is_empty() {
+            let ts = x.liquid_tint_strength.min(100);
+            l.amount(xt("Tint strength"), &percent(ts as f32), ts as f32 / 100.0, Slide::Extra(ExtraBar::TintStrength));
+        }
     }
     let th = &l.ui.st.extras.themes;
     if th.windhawk.ready() {
