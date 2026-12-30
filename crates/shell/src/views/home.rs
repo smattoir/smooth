@@ -362,7 +362,8 @@ fn loudness(ui: &mut Ui, mut r: Rect, source: &str) {
         Act::MuteApp(s.exe.clone(), !s.muted),
     );
     icon.role = Role::Toggle(s.muted);
-    let line = rect(r.x + 4.0, r.y, r.w - 10.0, r.h);
+    // No higher than this, or `input` takes it for a thick slider and the handle runs ahead of the pointer.
+    let line = rect(r.x + 4.0, r.cy() - 13.0, r.w - 10.0, 26.0);
     let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
     ui.p.fill(bar, 2.0, c.track);
     ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, c.dim);
@@ -727,6 +728,37 @@ mod tests {
         (1..=n)
             .map(|id| Note { id, app: "Mail".into(), aumid: String::new(), title: "Hi".into(), body: String::new(), at: 0, face: None, click: None, source: None, tray: None, asks: false })
             .collect()
+    }
+
+    #[test]
+    fn a_thin_slider_of_the_player_is_not_taken_for_a_thick_one() {
+        let easel = Easel::new();
+        let mut st = state();
+        let now = std::time::Instant::now();
+        st.track = Some(smooth_platform::media::Track {
+            app: "player.exe".into(),
+            title: "Song".into(),
+            artist: String::new(),
+            cover: None,
+            playing: false,
+            position: 30.0,
+            duration: 200.0,
+            at: now,
+            can_next: true,
+            can_prev: true,
+            can_seek: true,
+            source: None,
+            sources: 1,
+        });
+        st.sound.sessions = vec![smooth_platform::audio::Session { exe: "player.exe".into(), volume: 0.5, muted: false, playing: true }];
+        let ctx = screen(1080.0);
+        let out = easel.draw(&st, ctx, size(&st, ctx), draw);
+        let sliders: Vec<_> = out.spots.iter().filter(|s| matches!(s.act, Act::Slide(Slide::Seek | Slide::App(_)))).collect();
+        assert_eq!(sliders.len(), 2);
+        // Above this height the pointer is read as on a slider with round ends, which these do not have.
+        for s in sliders {
+            assert!(s.r.h <= 26.0, "{}: {} high, {} wide", s.label, s.r.h, s.r.w);
+        }
     }
 
     #[test]
