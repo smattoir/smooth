@@ -2848,6 +2848,8 @@ impl App {
             }
             What::Widget(i) if i.meter() => {
                 self.st.top.clear();
+                // How hard each program works needs two looks, as the processor's load does.
+                self.looks = 0;
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {
