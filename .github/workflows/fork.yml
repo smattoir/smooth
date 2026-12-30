@@ -28,12 +28,11 @@ jobs:
   # Merges into a copy and hands it on as a file. Nothing is pushed before the tests have passed.
   merge:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
     outputs:
       changed: ${{ steps.merge.outputs.changed }}
       sha: ${{ steps.merge.outputs.sha }}
+      name: ${{ steps.merge.outputs.name }}
+      problem: ${{ steps.merge.outputs.problem }}
       version: ${{ steps.version.outputs.version }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -76,31 +75,21 @@ jobs:
             name="$UPSTREAM $(git rev-parse --short "$from")"
           fi
           before=$(git rev-parse HEAD)
-          if ! git merge --no-edit -m "Merge $name" "$from"; then
-            {
-              echo "\`$name\` ne se fusionne pas tout seul. \`main\` n'a pas bougé. Fichiers en conflit :"
-              echo
-              git diff --name-only --diff-filter=U | sed 's/^/- /'
-              echo
-              echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            } > conflict.md
-            cat conflict.md >> "$GITHUB_STEP_SUMMARY"
-            title="Synchronisation bloquée par un conflit"
-            open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
-            if [ -n "$open" ]; then
-              gh issue edit "$open" -R "$GITHUB_REPOSITORY" --body-file conflict.md
-            else
-              gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body-file conflict.md
-            fi
-            exit 1
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          code=0
+          said=$(python3 .github/fork/merge.py "$from" "$name") || code=$?
+          printf '%s\n\n%s\n' "$name" "$said" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -eq 3 ]; then
+            end=$(openssl rand -hex 16)
+            printf 'problem<<%s\n%s\n%s\n' "$end" "$said" "$end" >> "$GITHUB_OUTPUT"
           fi
+          [ "$code" -eq 0 ]
           sha=$(git rev-parse HEAD)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           if [ "$sha" != "$before" ]; then
             git bundle create merge.bundle HEAD "^$before"
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "$name" >> "$GITHUB_STEP_SUMMARY"
       - if: steps.merge.outputs.changed == 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -159,7 +148,10 @@ jobs:
         run: |
           own=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
           mkdir out
-          awk -v v="$own" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > out/notes.md
+          section() { awk -v v="$1" '/^## /{on = ($2 == v)} on && !/^## /' "$2"; }
+          section "$VERSION" .github/fork/CHANGELOG.md > out/notes.md
+          if [ -s out/notes.md ]; then printf '\n### Smooth %s\n' "$own" >> out/notes.md; fi
+          section "$own" CHANGELOG.md >> out/notes.md
           sed -i "0,/^version = \"$own\"\$/s//version = \"$VERSION\"/" Cargo.toml
           cargo update --workspace
       - run: cargo build --release --locked -p smooth-shell
@@ -180,9 +172,6 @@ jobs:
       !cancelled() && needs.merge.outputs.changed == 'true' && needs.test.result == 'success'
       && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -199,13 +188,6 @@ jobs:
           git fetch --no-tags "$RUNNER_TEMP/merge/merge.bundle" HEAD
           test "$(git rev-parse FETCH_HEAD)" = "$SHA"
           git push origin "$SHA:refs/heads/main"
-      - name: A conflict that was reported is over
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue list -R "$GITHUB_REPOSITORY" --state open --json number,title \
-            --jq '.[] | select(.title == "Synchronisation bloquée par un conflit").number' \
-            | xargs -r -n1 gh issue close -R "$GITHUB_REPOSITORY" --comment "La synchronisation est repassée."
 
   publish:
     needs: [merge, test, build, push]
@@ -215,6 +197,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.merge.outputs.version }}
@@ -226,6 +211,46 @@ jobs:
           path: out
       - run: sha256sum --check --strict SHA256SUMS.txt
         working-directory: out
+      # So that everybody can check where the file comes from: `gh attestation verify smooth.exe -R smattoir/smooth`.
+      - uses: actions/attest@v4
+        with:
+          subject-path: out/smooth.exe
       - run: |
           gh release create "v$VERSION" out/smooth.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "$SHA" \
             --title "Smooth $VERSION (fork)" --notes-file out/notes.md --latest
+
+  # Opens an issue when somebody has to look at it, and closes it when that is over.
+  report:
+    needs: [merge, test, build]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Synchronisation bloquée
+      NAME: ${{ needs.merge.outputs.name }}
+      PROBLEM: ${{ needs.merge.outputs.problem }}
+      MERGED: ${{ needs.merge.result }}
+      BROKEN: ${{ needs.test.result == 'failure' || needs.build.result == 'failure' }}
+    steps:
+      - run: |
+          open=$(gh issue list --state open --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
+          if [ -n "$PROBLEM" ]; then
+            printf '`%s` ne se fusionne pas tout seul.\n\n%s\n' "$NAME" "$PROBLEM" > body.md
+          elif [ "$BROKEN" = true ]; then
+            printf 'Avec `%s`, le programme ne se compile pas ou ne passe pas ses tests.\n' "$NAME" > body.md
+          else
+            # A merge that failed for another reason, such as GitHub not answering, is tried again the next time.
+            if [ -n "$open" ] && [ "$MERGED" = success ]; then
+              gh issue close "$open" --comment "La synchronisation est repassée."
+            fi
+            exit 0
+          fi
+          printf '\nRien n'"'"'a été publié et `main` n'"'"'a pas bougé.\n\n%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> body.md
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --body-file body.md
+          fi
