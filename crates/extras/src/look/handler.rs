@@ -5,6 +5,7 @@
 //! of its own, so one that hangs holds up nothing else.
 //!
 //! From PixelPerch, Copyright (c) 2026 Rover1218, see `LICENSE-PIXELPERCH`.
+use super::guests;
 use smooth_platform::Post;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Once};
@@ -99,8 +100,8 @@ impl Shown {
             return s;
         };
         let (stop, thread, up) = (s.stop.clone(), s.thread.clone(), s.host.clone());
+        let look = guests::look();
         let work = move || unsafe {
-            let _place = place;
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             let mut m = MSG::default();
             // From here on it can be told to end.
@@ -121,6 +122,8 @@ impl Shown {
                 let _ = DestroyWindow(host);
             }
             CoUninitialize();
+            drop(place);
+            look.over();
         };
         let _ = std::thread::Builder::new().name("look handler".into()).spawn(work);
         s
@@ -157,7 +160,7 @@ unsafe fn show(id: &GUID, path: &str, r: RECT, stop: &AtomicBool) -> Result<(HWN
         let ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
         let host = CreateWindowExW(ex, CLASS, None, WS_POPUP | WS_CLIPCHILDREN, r.left, r.top, w, h, None, None, Some(GetModuleHandleW(None)?.into()), None)?;
         let made = (|| -> Result<IPreviewHandler> {
-            let p: IPreviewHandler = CoCreateInstance(id, None, CLSCTX_LOCAL_SERVER)?;
+            let p: IPreviewHandler = guests::invite(id, || CoCreateInstance(id, None, CLSCTX_LOCAL_SERVER))?;
             hand_over(&p, path)?;
             p.SetWindow(host, &RECT { left: 0, top: 0, right: w, bottom: h })?;
             p.DoPreview()?;

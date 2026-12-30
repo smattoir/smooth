@@ -149,7 +149,7 @@ impl<'a> Obj<'a> {
 }
 
 /// The programs that run: the number of each, that of the one that started it, and its name.
-fn processes() -> Vec<(u32, u32, String)> {
+pub(crate) fn processes() -> Vec<(u32, u32, String)> {
     let mut out = vec![];
     unsafe {
         let Ok(all) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return out };
@@ -164,11 +164,11 @@ fn processes() -> Vec<(u32, u32, String)> {
     }
     out
 }
-/// The one that Windows started for us: it was not there before, and a service of Windows started it, which it does for no program that
-/// somebody opens.
-fn ours(exe: &str, before: &[u32], now: &[(u32, u32, String)]) -> Option<u32> {
+/// Those that Windows started for us: they were not there before, and a service of Windows started them, which it does for no program
+/// that somebody opens.
+pub(crate) fn ours(exe: &str, before: &[u32], now: &[(u32, u32, String)]) -> Vec<u32> {
     let by_service = |parent: u32| now.iter().any(|(id, _, name)| *id == parent && name.eq_ignore_ascii_case("svchost.exe"));
-    now.iter().find(|(id, parent, name)| name.eq_ignore_ascii_case(exe) && !before.contains(id) && by_service(*parent)).map(|p| p.0)
+    now.iter().filter(|(id, parent, name)| name.eq_ignore_ascii_case(exe) && !before.contains(id) && by_service(*parent)).map(|p| p.0).collect()
 }
 /// Whether a window of that office can be seen. A mere question does not count.
 fn shows_a_window(pid: u32) -> bool {
@@ -204,7 +204,7 @@ impl At {
         *self.before.lock().unwrap_or_else(|e| e.into_inner()) = processes().into_iter().filter(|p| same(&p.2)).map(|p| p.0).collect();
     }
     fn find(&self, exe: &str) -> Option<u32> {
-        ours(exe, &self.before.lock().unwrap_or_else(|e| e.into_inner()), &processes())
+        ours(exe, &self.before.lock().unwrap_or_else(|e| e.into_inner()), &processes()).first().copied()
     }
     /// Without what reads the PDF for it, Word gives up by itself.
     pub fn end_reader(&self) {
@@ -412,9 +412,9 @@ mod tests {
         let p = |id, parent, name: &str| (id, parent, name.to_string());
         let now = [p(1, 0, "svchost.exe"), p(2, 0, "explorer.exe"), p(10, 1, "WINWORD.EXE"), p(11, 2, "winword.exe"), p(12, 1, "WinWord.exe")];
         // The first was there before, and the second was opened by somebody.
-        assert_eq!(ours("winword.exe", &[10], &now), Some(12));
-        assert_eq!(ours("winword.exe", &[10, 12], &now), None);
-        assert_eq!(ours("excel.exe", &[], &now), None);
+        assert_eq!(ours("winword.exe", &[10], &now), [12]);
+        assert_eq!(ours("winword.exe", &[], &now), [10, 12]);
+        assert!(ours("winword.exe", &[10, 12], &now).is_empty() && ours("excel.exe", &[], &now).is_empty());
     }
     #[test]
     fn this_test_is_among_the_programs_that_run() {

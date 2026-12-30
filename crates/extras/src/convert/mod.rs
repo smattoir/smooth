@@ -5,7 +5,7 @@ mod choose;
 mod documents;
 mod libre;
 mod media;
-mod office;
+pub(crate) mod office;
 mod pages;
 mod pdf;
 mod place;

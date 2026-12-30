@@ -4,6 +4,7 @@
 //! The way it is done comes from PixelPerch, Copyright (c) 2026 Rover1218, see `LICENSE-PIXELPERCH`.
 mod chosen;
 pub mod film;
+mod guests;
 pub mod handler;
 mod keys;
 mod pack;
@@ -98,6 +99,7 @@ impl Look {
 impl Drop for Look {
     fn drop(&mut self) {
         close();
+        guests::leave();
     }
 }
 /// The interface shows it no longer.
