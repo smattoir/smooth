@@ -2,6 +2,12 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.121
+
+### Corrigé
+
+- Avec des fenêtres transparentes, une vidéo en plein écran laissait voir le fond d'écran à travers. Elle est maintenant opaque, et le verre revient quand on quitte le plein écran.
+
 ## 0.7.120
 
 ### Ajouté

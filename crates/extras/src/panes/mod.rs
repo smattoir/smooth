@@ -179,6 +179,8 @@ struct Pane {
     bar: Option<bool>,
     explorer: bool,
     full: bool,
+    /// It has no frame for now, like a film in full screen.
+    bare: bool,
     under: Option<Under>,
 }
 struct Room {
@@ -199,13 +201,18 @@ impl Room {
     fn see(&mut self, h: HWND) {
         let key = id(h);
         if !self.takes(h) {
-            // Hidden ones come back.
+            // Hidden ones come back. One that is seen has put its frame away: without the glass below nothing may shine through.
             if let Some(p) = self.panes.get_mut(&key) {
                 p.under = None;
+                if unsafe { IsWindowVisible(h).as_bool() } {
+                    (p.bare, p.full) = (true, wins::fullscreen(key).is_some());
+                    change(h, std::mem::take(&mut p.now), Dress::default());
+                }
             }
             return;
         }
-        let pane = self.panes.entry(key).or_insert_with(|| Pane { now: Dress::default(), bar: None, explorer: wins::class(h) == "CabinetWClass", full: false, under: None });
+        let pane = self.panes.entry(key).or_insert_with(|| Pane { now: Dress::default(), bar: None, explorer: wins::class(h) == "CabinetWClass", full: false, bare: false, under: None });
+        pane.bare = false;
         pane.bar = pane.bar.or_else(|| has_bar(h));
         pane.full = wins::fullscreen(key).is_some();
         let to = dress(&self.want, About { bar: pane.bar == Some(true), explorer: pane.explorer, front: key == self.front, full: pane.full });
@@ -242,6 +249,12 @@ impl Room {
     /// Whether something else came between a window and what lies below it. A busy program comes forward only after Windows said
     /// so, and one can also be raised without any word of it. What is behind would then be seen through it, and sharp.
     fn mend(&mut self) {
+        // Nobody says either when a film leaves the full screen.
+        let other = |(h, p): &(&isize, &Pane)| p.full != wins::fullscreen(**h).is_some() || p.bare && eligible(hwnd(**h));
+        let other: Vec<isize> = self.panes.iter().filter(other).map(|(h, _)| *h).collect();
+        for h in other {
+            self.see(hwnd(h));
+        }
         let torn = |(h, p): &(&isize, &Pane)| (p.now.alpha.is_some() || p.under.is_some()) && !p.full && seen(hwnd(**h)) && !p.under.as_ref().is_some_and(|u| u.is_below(hwnd(**h)));
         let torn: Vec<isize> = self.panes.iter().filter(torn).map(|(h, _)| *h).collect();
         for h in torn {

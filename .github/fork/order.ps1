@@ -1,5 +1,5 @@
 # See .github/workflows/panels.yml. Two windows with something shining through: whatever comes to the front, the glass has to be
-# right below it, or the other one can be read through it. `-Exe`: the program to look at.
+# right below it, or the other one can be read through it. And one in full screen without a frame, like a film, lets nothing through. `-Exe`: the program to look at.
 param([string]$Exe = 'target/debug/smooth.exe')
 $ErrorActionPreference = 'Stop'
 Add-Type @'
@@ -11,6 +11,9 @@ public static class O {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint k, out byte a, out uint f);
+  [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr h, int i);
+  [DllImport("user32.dll")] public static extern int SetWindowLongW(IntPtr h, int i, int v);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
   public static string Name(IntPtr h) { var c = new StringBuilder(200); GetClassNameW(h, c, 200); if (c.ToString() == "SmoothUnder") return "glass"; var b = new StringBuilder(200); GetWindowTextW(h, b, 200); return b.ToString(); }
   public static int Alpha(IntPtr h) { uint k, f; byte a; return GetLayeredWindowAttributes(h, out k, out a, out f) ? a : 255; }
@@ -42,6 +45,19 @@ foreach ($n in 1..4) {
   Start-Sleep -Milliseconds 1500; $late = Order
   $ok = $late -match '^(One|Two) glass (One|Two) glass' -and $late.Substring(0, 3) -ne $before.Substring(0, 3)
   "{0}  {1} to the front: before [$before], after 0.3 s [{2}], after 1.8 s [{3}]" -f $(if ($ok) { 'ok ' } else { 'BAD' }), [O]::Name($h), $soon, $late
+  if (!$ok) { $bad++ }
+}
+# What a browser does with a film: the frame goes, then the window covers the screen; later both come back.
+$style = [O]::GetWindowLongW($two, -16)
+foreach ($n in 1..2) {
+  [void][O]::SetWindowLongW($two, -16, $style -band -bnot 0x00CF0000)
+  [void][O]::SetWindowPos($two, [IntPtr]::Zero, 0, 0, [O]::GetSystemMetrics(0), [O]::GetSystemMetrics(1), 0x30)
+  Start-Sleep -Milliseconds 1500; $film = [O]::Alpha($two)
+  [void][O]::SetWindowLongW($two, -16, $style)
+  [void][O]::SetWindowPos($two, [IntPtr]::Zero, 40, 40, 600, 400, 0x30)
+  Start-Sleep -Milliseconds 2500; $after = [O]::Alpha($two); $late = Order
+  $ok = $film -eq 255 -and $after -lt 255 -and $late -match 'Two glass'
+  "{0}  a film in full screen: alpha $film, afterwards $after [$late]" -f $(if ($ok) { 'ok ' } else { 'BAD' })
   if (!$ok) { $bad++ }
 }
 & (Resolve-Path $Exe).Path --quit
