@@ -42,6 +42,9 @@ fusionne mot par mot les lignes que les deux ont changées. Il vérifie ensuite 
 
 Pour la lancer tout de suite : `gh workflow run fork.yml -R smattoir/smooth`.
 
+GitHub arrête une tâche planifiée quand un dépôt public n'a eu aucune activité depuis 60 jours. Pour la relancer :
+`gh workflow enable fork.yml -R smattoir/smooth`, ou le bouton de l'onglet Actions.
+
 ## Versions
 
 À chaque version de l'original, le fork publie la sienne : 0.7.1 donne 0.7.100, puis 0.7.101, 0.7.102… pour les changements propres au fork.
