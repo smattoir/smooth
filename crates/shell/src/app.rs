@@ -1213,6 +1213,7 @@ impl App {
                     if here(&self.shown.menu) {
                         self.close_menu();
                     }
+                    self.may_park();
                     if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
                         // What is typed now goes elsewhere.
                         self.set_field(None);
@@ -2868,7 +2869,7 @@ impl App {
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
     pub fn close(&mut self, back: bool) {
-        self.settings_left();
+        self.leaving(back);
         self.end_peek();
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);

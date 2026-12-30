@@ -123,11 +123,13 @@ pub enum Beat {
     Keep,
     /// Alt + Z is anybody's again.
     Back,
+    /// Another window is in use, so the panel goes behind it.
+    Park,
 }
 /// What arrives from other threads.
 pub enum News {
-    /// The settings are wanted again.
-    Back,
+    /// A panel that was left is wanted again.
+    Back(Option<crate::overlay::parked::Told>),
     Look(look::Told),
     /// Signs that this Windows has no picture for.
     Missing(HashSet<usize>),
@@ -156,7 +158,7 @@ pub struct Shows {
     pub sound: sound::Sound,
     pub notes_cache: std::collections::BTreeMap<(smooth_core::release::Version, String), Vec<smooth_core::release::Note>>,
     pub kept: Kept,
-    pub left: Option<back::Left>,
+    pub left: back::Lefts,
 }
 /// What is behind it. A part of the program.
 #[derive(Default)]
@@ -382,6 +384,7 @@ impl App {
         self.mind_themes();
         self.mind_sound();
         self.mind_still(lit);
+        self.mind_back();
         self.mind_updates();
     }
     fn mind_updates(&mut self) {
@@ -472,7 +475,7 @@ impl App {
     }
     pub fn extra_news(&mut self, n: News) {
         match n {
-            News::Back => self.settings_back(),
+            News::Back(t) => self.come_back(t),
             News::Look(n) => self.look_told(n),
             News::Missing(m) => self.signs_missing(m),
             News::Painted(d) => self.signs_painted(d),
@@ -510,6 +513,7 @@ impl App {
             Beat::Meters => self.poll_meters(),
             Beat::Keep => self.save_extras(false),
             Beat::Back => self.back_key_over(),
+            Beat::Park => self.park_now(),
         }
     }
     /// Enter in one of our fields.

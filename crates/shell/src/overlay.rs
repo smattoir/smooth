@@ -27,6 +27,8 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
+#[path = "extras/parked.rs"]
+pub mod parked;
 #[path = "extras/still.rs"]
 pub mod still;
 
