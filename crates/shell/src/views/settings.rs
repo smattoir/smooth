@@ -1468,6 +1468,7 @@ mod tests {
             "feeds.calendars",
             "ai.sources",
             "ai.accounts",
+            "extras.wheel_set",
         ];
         let on_pages = reset(Page::About).1;
         let mut all: Vec<&str> = on_pages.iter().chain(&stays).copied().collect();
