@@ -158,6 +158,7 @@ impl Page {
 pub enum Tab {
     #[default]
     Stash,
+    Pad,
     Todo,
     Notes,
     /// The words of the song.
@@ -167,6 +168,7 @@ pub enum Tab {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
     Search,
+    Extra(crate::extras::Text),
     FolderName,
     Todo,
     Agenda,

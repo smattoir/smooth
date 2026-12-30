@@ -16,6 +16,7 @@ use windows_numerics::{Matrix3x2, Vector2};
 
 #[path = "more.rs"]
 mod more;
+pub use more::Long;
 
 const ICONS: &str = "Segoe Fluent Icons";
 /// What Windows 10 has instead. Its glyphs do not sit in the middle of their box, and two are missing.

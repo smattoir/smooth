@@ -21,7 +21,7 @@ const EVENTS: usize = 4;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
-    [(h.stash, Tab::Stash), (h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
+    [(h.stash, Tab::Stash), (st.cfg.extras.notes, Tab::Pad), (h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
 }
 fn has_lyrics(st: &State) -> bool {
     st.cfg.pill.lyrics && st.music().is_some()
@@ -97,7 +97,7 @@ fn parts(st: &State, ctx: Ctx) -> Parts {
 /// How tall the list has to be for all that waits there. The same for every tab, so that they stay where they are when
 /// another one is chosen. What was copied is always a lot, and has a window of its own.
 fn needs(st: &State) -> f32 {
-    tabs(st).into_iter().map(|t| if t == Tab::Stash { 0.0 } else { rows(st, t) as f32 * row_height(t) + if t == Tab::Todo { 42.0 } else { 34.0 } }).fold(0.0, f32::max)
+    tabs(st).into_iter().map(|t| if t == Tab::Stash { 0.0 } else { rows(st, t) as f32 * row_height(t) + if t == Tab::Todo { 42.0 } else { 34.0 } }).fold(crate::extras::pad::needs(st), f32::max)
 }
 /// Whether the whole month leaves no room for the lists.
 pub fn crowded_out(st: &State, ctx: Ctx) -> bool {
@@ -169,6 +169,7 @@ pub fn draw(ui: &mut Ui) {
                 .into_iter()
                 .map(|t| {
                     let (name, n) = match t {
+                        Tab::Pad => (smooth_extras::lang::xt("Notes"), 0),
                         Tab::Stash => (tr("Stash"), 0),
                         Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
                         Tab::Notes => (tr("Notifications"), st.unread()),
@@ -193,6 +194,7 @@ pub fn draw(ui: &mut Ui) {
         }
         if rows == 0 {
             match on {
+                Tab::Pad => crate::extras::pad::draw(ui, list),
                 Tab::Stash => ui.empty(list, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
                 Tab::Todo => ui.empty(list, g::TODO, tr("All done"), tr("Write down what you must not forget")),
                 Tab::Notes if st.notes_denied => {
@@ -445,6 +447,7 @@ fn timer(ui: &mut Ui, r: Rect) {
 
 fn rows(st: &State, t: Tab) -> usize {
     match t {
+        Tab::Pad => 0,
         Tab::Stash => st.stash.items.len(),
         Tab::Todo => st.todos.len(),
         Tab::Lyrics => st.lyrics.as_ref().map_or(0, |l| l.len()),
@@ -453,6 +456,7 @@ fn rows(st: &State, t: Tab) -> usize {
 }
 fn row_height(t: Tab) -> f32 {
     match t {
+        Tab::Pad => 0.0,
         Tab::Stash => 46.0,
         Tab::Todo => 36.0,
         Tab::Notes => 62.0,
@@ -475,6 +479,7 @@ pub fn body(ui: &mut Ui) {
     let mut a = ui.p.area();
     let h = row_height(t);
     match t {
+        Tab::Pad => crate::extras::pad::body(ui),
         Tab::Stash => {
             for i in &st.stash.items {
                 let mut r = a.cut_top(h);

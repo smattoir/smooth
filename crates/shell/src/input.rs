@@ -1262,6 +1262,7 @@ impl App {
     /// The field that has the caret when nothing else does.
     fn home_field(&self) -> Option<Field> {
         match self.panel()? {
+            What::Home => crate::extras::pad::field(&self.st),
             What::Start if self.st.start_folder.is_some() => None,
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
@@ -1302,6 +1303,9 @@ impl App {
     fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, select: bool) {
         if self.composing() {
             self.cancel_ime();
+        }
+        if self.place_in_note(n, slot, f, select) {
+            return;
         }
         let Some((r, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.offset(s.rect.x, 0.0), q))) else { return };
         let sh = self.gfx.shared.clone();
@@ -1411,6 +1415,7 @@ impl App {
     /// The text of a field is different now.
     pub fn edited(&mut self, f: Field) {
         match f {
+            Field::Extra(t) => self.extra_edited(t),
             Field::Search => {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
                 self.later(Tick::Files, 120);

@@ -1003,6 +1003,7 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
+            Field::Extra(t) => self.extra_submit(t, &text),
             Field::Search | Field::Filter | Field::Clips | Field::Find => {}
             Field::FolderName => self.set_field(None),
             Field::Todo | Field::Agenda => {

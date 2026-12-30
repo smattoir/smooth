@@ -20,6 +20,13 @@ pub enum Daily {
     Ghibli,
 }
 
+/// Text of several lines as it is kept: they end in one way, and there is nothing in it that nobody sees. For `edit::TextBox`.
+pub fn lines(s: &str) -> String {
+    // A whole log pasted by mistake is longer than this, a note is not.
+    const MOST: usize = 200_000;
+    s.replace("\r\n", "\n").replace('\r', "\n").chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).take(MOST).collect()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Extras {
@@ -44,5 +51,29 @@ pub struct Extras {
 impl Default for Extras {
     fn default() -> Self {
         Self { look: true, look_plays: true, emoji: true, emoji_key: false, emoji_tone: 0, notes: true, daily: Daily::Off, drift: false, fade: 0 }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::edit::{Move, TextBox};
+
+    #[test]
+    fn a_page_keeps_its_lines() {
+        let mut t = TextBox { lines: true, ..TextBox::new("a") };
+        t.insert("\r\nb\rc\u{7}\td\n");
+        assert_eq!((t.text.as_str(), t.caret), ("a\nb\nc\td\n", 8));
+        t.delete(Move::Left);
+        assert_eq!(t.text, "a\nb\nc\td");
+        t.select_all();
+        t.insert(&"long ".repeat(1000));
+        assert_eq!(t.len(), 5000);
+        // It is one after every change.
+        t.commit_preedit("\n");
+        assert!(t.lines && t.text.ends_with('\n'));
+        // A line stays one.
+        let mut t = TextBox::new("a");
+        t.insert("\nb");
+        assert_eq!(t.text, "a b");
     }
 }

@@ -27,6 +27,9 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
+#[path = "extras/still.rs"]
+pub mod still;
+
 /// The three buttons of a window together, in pixels at 100 % scaling.
 const BUTTONS: f32 = 138.0;
 /// How high they are at most.

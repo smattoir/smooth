@@ -16,6 +16,8 @@ pub struct TextBox {
     pub anchor: usize,
     /// Active input-method composition, not yet committed to `text`.
     pub preedit: Option<Preedit>,
+    /// A page and not a line: line breaks stay, and it may be as long as one wants.
+    pub lines: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,7 +56,7 @@ fn joined(c: &[char], i: usize) -> bool {
 impl TextBox {
     pub fn new(text: &str) -> Self {
         let n = text.chars().count();
-        Self { text: text.into(), caret: n, anchor: n, preedit: None }
+        Self { text: text.into(), caret: n, anchor: n, ..Self::default() }
     }
     pub fn len(&self) -> usize {
         self.text.chars().count()
@@ -133,6 +135,10 @@ impl TextBox {
         self.preedit = None;
     }
     pub fn insert(&mut self, s: &str) {
+        if self.lines {
+            let (a, b) = self.selection();
+            return self.replace(a, b, &crate::extras::lines(s));
+        }
         // One line only: pasted line breaks become spaces.
         let clean = Self::clean_line(s);
         let (a, b) = self.selection();

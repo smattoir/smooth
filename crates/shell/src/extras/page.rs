@@ -29,4 +29,10 @@ pub fn rows(l: &mut List) {
             .collect();
         l.choose(xt("Skin colour"), "", &tones);
     }
+    l.section(xt("Notes"));
+    l.toggle(xt("Notes in the home panel"), xt("They stay on this computer"), x.notes, |c| c.extras.notes ^= true);
+    l.section(xt("OLED screens"));
+    l.toggle(xt("Move the bar a little"), xt("By a pixel every two minutes, so that nothing burns in"), x.drift, |c| c.extras.drift ^= true);
+    let min = |n: u32| format!("{n} {}", xt("min"));
+    l.pick(xt("Fade the bar"), xt("While nobody touches the mouse or the keyboard"), picks!(x.fade, extras.fade; xt("Never") => 0, &min(1) => 1, &min(5) => 5, &min(15) => 15));
 }

@@ -247,7 +247,7 @@ impl App {
     }
     /// The keyboard in the list; `false` when the key means nothing there.
     pub fn clips_key(&mut self, k: VIRTUAL_KEY, ctrl: bool) -> bool {
-        if let Some(used) = self.signs_key(k, ctrl) {
+        if let Some(used) = self.extra_key(k, ctrl) {
             return used;
         }
         if self.panel() != Some(&What::Clips) || self.focus.is_some() || self.shown.menu.is_some() {
