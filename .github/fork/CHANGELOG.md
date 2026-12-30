@@ -3,6 +3,19 @@
 Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
 Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.7.105
+
+### Nouveau
+
+- Raccourci **Rechercher une mise à jour** directement dans le clic droit sur la barre (lance la vérification tout de suite et
+  ouvre la fenêtre de mise à jour).
+
+### Amélioré
+
+- Toutes les fenêtres et menus de Smooth (barre, Démarrer, Accueil, Paramètres, Thèmes, menus clic droit, notifications) suivent
+  désormais fidèlement chaque thème : verre encore plus clair avec reflet lumineux et cartes givrées en **Liquid Glass**, et
+  liseré dégradé assorti pour **Néon**, **Dracula**, **Coucher de soleil**, **Nuit**, etc.
+
 ## 0.7.104
 
 ### Nouveau

@@ -170,3 +170,4 @@ Optional: brings OS26 Liquid Glass inside Explorer = Optionnel : active OS26 Liq
 Get Windhawk = Obtenir Windhawk
 Windows takes over the colours = Windows reprend les couleurs
 Light or dark, and the accent colour = Clair ou sombre, et la couleur d'accentuation
+Check for updates = Rechercher une mise à jour

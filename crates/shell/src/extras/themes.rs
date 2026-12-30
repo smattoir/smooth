@@ -293,25 +293,43 @@ pub fn picture(file: &str) -> Option<Pixels> {
 pub fn magnifier() -> &'static str {
     xt("Magnifier")
 }
-/// Add Liquid Glass specular top-sheen and luminous catchlight rim to Smooth's own bar and panels.
+/// Adapt Smooth's own bar, panels and menus to the active fork theme (Liquid Glass or coloured outline).
 pub fn shine(cfg: &Config, pal: &mut Palette) {
-    if cfg.look.glass != Glass::Live || cfg.extras.glass_shine == 0 {
+    let x = &cfg.extras;
+    let s = x.glass_shine.min(100) as f32 / 100.0;
+    if x.outline == Outline::Glass || (cfg.look.glass == Glass::Live && cfg.look.border == Border::Clear && s > 0.0) {
+        if cfg.look.glass == Glass::Live {
+            // Keep Liquid Glass genuinely clear while adding a soft glossy top catchlight.
+            let clear = if x.outline == Outline::Glass {
+                if pal.dark {
+                    0.80
+                } else {
+                    0.84
+                }
+            } else {
+                1.0
+            };
+            let (a0, a1) = ((pal.tint.0.a * clear).max(0.16), (pal.tint.1.a * clear).max(0.22));
+            let lift = if pal.dark { 0.16 * s } else { 0.28 * s };
+            pal.tint.0 = pal.tint.0.mix(Color::WHITE, lift).alpha(a0);
+            pal.tint.1 = pal.tint.1.alpha(a1);
+            if x.outline == Outline::Glass {
+                pal.card = if pal.dark { Color::WHITE.alpha(0.08 + 0.04 * s) } else { Color::WHITE.alpha(0.50 + 0.14 * s) };
+                pal.line = if pal.dark { Color::WHITE.alpha(0.12 + 0.06 * s) } else { Color::WHITE.alpha(0.35 + 0.20 * s) };
+            }
+        }
+        if cfg.look.border != Border::Off {
+            pal.rim = if pal.dark {
+                (Color::WHITE.alpha(0.32 + 0.52 * s), pal.accent.mix(Color::WHITE, 0.55).alpha(0.18 + 0.24 * s))
+            } else {
+                (Color::WHITE.alpha(0.68 + 0.30 * s), Color::BLACK.alpha(0.12 + 0.16 * s))
+            };
+        }
         return;
     }
-    if cfg.extras.outline != Outline::Glass && cfg.look.border != Border::Clear {
-        return;
-    }
-    let s = cfg.extras.glass_shine.min(100) as f32 / 100.0;
-    if pal.dark {
-        pal.tint.0 = pal.tint.0.mix(Color::WHITE, 0.16 * s);
-        if cfg.look.border == Border::Clear {
-            pal.rim = (Color::WHITE.alpha(0.32 + 0.50 * s), pal.accent.mix(Color::WHITE, 0.6).alpha(0.18 + 0.24 * s));
-        }
-    } else {
-        pal.tint.0 = pal.tint.0.mix(Color::WHITE, 0.38 * s);
-        if cfg.look.border == Border::Clear {
-            pal.rim = (Color::WHITE.alpha(0.65 + 0.32 * s), Color::BLACK.alpha(0.14 + 0.16 * s));
-        }
+    if x.outline == Outline::Thick && cfg.look.border != Border::Off {
+        let want = Want::new(x, pal);
+        pal.rim = (want.line.0.alpha(0.62), want.line.1.alpha(0.45));
     }
 }
 

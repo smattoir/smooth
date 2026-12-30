@@ -42,6 +42,8 @@ pub enum Do {
     /// To the emojis, and to the notes, from wherever one is.
     Signs,
     Notes,
+    /// Check GitHub now and open the update popup.
+    CheckUpdate,
     Look(look::Step),
     Pad(pad::Step),
     Sign(signs::Pick),
@@ -249,12 +251,16 @@ pub fn found(st: &State, score: impl Fn(&str) -> Option<i32>) -> Vec<Hit> {
     all.into_iter().filter_map(hit).collect()
 }
 /// Quick-access items for the right-click menu on the bar.
-pub fn bar_menu() -> [(char, &'static str, Act); 3] {
-    [
+pub fn bar_menu(st: &State) -> Vec<(char, &'static str, Act)> {
+    let mut v = vec![
         (g::BRUSH, xt("Themes"), Act::Open(What::Extra(Extra::Themes))),
         (g::PICTURE, xt("Wallpapers"), Act::Open(What::Extra(Extra::Walls))),
         ('\u{EA86}', xt("Extras"), Act::Open(What::Settings(Page::Extras))),
-    ]
+    ];
+    if st.update.newer().is_none() {
+        v.push((g::DOWNLOAD, xt("Check for updates"), Act::Extra(Do::CheckUpdate)));
+    }
+    v
 }
 /// The picture for one of our keys, or `None` if it is none of ours. Slow.
 pub fn picture(key: &str) -> Option<Option<smooth_platform::image::Pixels>> {
@@ -309,6 +315,10 @@ impl App {
             Do::Notes => {
                 self.st.tab = Tab::Pad;
                 self.open(What::Home, Some(self.here()), None);
+            }
+            Do::CheckUpdate => {
+                self.look_for_update();
+                self.open(What::Update, Some(self.here()), None);
             }
             Do::Look(s) => self.look_step(s),
             Do::Pad(s) => self.pad_step(s),

@@ -1007,12 +1007,14 @@ impl State {
         let look = &self.cfg.look;
         self.pal = Palette::new(dark, accent, look.tint);
         let line = match look.border {
-            Border::Normal => return,
-            Border::Clear if dark => Color::WHITE.alpha(0.45),
-            Border::Clear => Color::BLACK.alpha(0.30),
-            Border::Off => Color::WHITE.alpha(0.0),
+            Border::Normal => None,
+            Border::Clear if dark => Some(Color::WHITE.alpha(0.45)),
+            Border::Clear => Some(Color::BLACK.alpha(0.30)),
+            Border::Off => Some(Color::WHITE.alpha(0.0)),
         };
-        self.pal.rim = (line, line.alpha(line.a * 0.6));
+        if let Some(line) = line {
+            self.pal.rim = (line, line.alpha(line.a * 0.6));
+        }
         crate::extras::themes::shine(&self.cfg, &mut self.pal);
     }
     pub fn today(&self) -> Date {
