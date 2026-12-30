@@ -51,6 +51,7 @@ Windows vierge. Une fois installé, Windhawk se met à jour lui-même.
 |---|---|
 | `.github/README.md`, `.github/fork/`, `.github/workflows/fork.yml` | ce texte, les changements et la synchronisation |
 | `crates/extras/` | les fonctions, sans leur affichage |
+| `crates/extras/browser/` | l'extension pour Brave, Chrome et Edge ; l'essayer avec `node .github/fork/browser.mjs <navigateur.exe> <smooth.exe>`, et changer sa version dans `manifest.json` à chaque modification |
 | `crates/shell/src/extras/` | leur affichage |
 | `crates/core/src/extras.rs`, `crates/compose/src/more.rs` | leurs réglages, et ce qu'il leur faut pour dessiner |
 | `crates/core/src/release.rs` | une ligne : `REPO` désigne ce fork |
