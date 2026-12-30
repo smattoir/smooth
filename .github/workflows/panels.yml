@@ -1,5 +1,5 @@
 # Only this fork has this file. Runs the program on a real desktop and looks at what happens to the settings when another window
-# is used. Start it by hand after changing `extras/back.rs` or `extras/parked.rs`; the pictures are kept with the run.
+# is used. Start it by hand after changing `extras/back.rs`, `extras/parked.rs` or `panes`; the pictures are kept with the run.
 name: panels
 on: workflow_dispatch
 permissions:
@@ -15,6 +15,14 @@ jobs:
       - run: cargo build -p smooth-shell
       - shell: pwsh
         run: .github/fork/panels.ps1
+      - shell: pwsh
+        run: .github/fork/order.ps1
+      # How it was before 0.7.117, to see that this finds something. It should say BAD.
+      - shell: pwsh
+        continue-on-error: true
+        run: |
+          Invoke-WebRequest https://github.com/smattoir/smooth/releases/download/v0.7.116/smooth.exe -OutFile old.exe
+          .github/fork/order.ps1 -Exe old.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:

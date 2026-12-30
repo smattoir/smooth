@@ -239,6 +239,15 @@ impl Room {
         }
         self.listen();
     }
+    /// Whether something else came between a window and what lies below it. A busy program comes forward only after Windows said
+    /// so, and one can also be raised without any word of it. What is behind would then be seen through it, and sharp.
+    fn mend(&mut self) {
+        let torn = |(h, p): &(&isize, &Pane)| (p.now.alpha.is_some() || p.under.is_some()) && !p.full && seen(hwnd(**h)) && !p.under.as_ref().is_some_and(|u| u.is_below(hwnd(**h)));
+        let torn: Vec<isize> = self.panes.iter().filter(torn).map(|(h, _)| *h).collect();
+        for h in torn {
+            self.lay(hwnd(h));
+        }
+    }
     fn listen(&mut self) {
         let wanted: Vec<u32> = self.panes.iter().filter(|(_, p)| p.under.is_some()).map(|(h, _)| unsafe { GetWindowThreadProcessId(hwnd(*h), None) }).collect();
         self.moves.retain(|t, hook| wanted.contains(t) || unsafe { !UnhookWinEvent(*hook).as_bool() });
@@ -292,6 +301,15 @@ fn with(f: impl FnOnce(&mut Room)) {
         Err(_) => _ = unsafe { PostThreadMessageW(GetCurrentThreadId(), LOOK, WPARAM(0), LPARAM(0)) },
     });
 }
+unsafe extern "system" fn look_again(_: HWND, _: u32, _: usize, _: u32) {
+    with(Room::mend);
+}
+/// The order of the windows on the desktop changed.
+unsafe extern "system" fn reordered(_: HWINEVENTHOOK, _: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
+    if h == unsafe { GetDesktopWindow() } {
+        with(Room::mend);
+    }
+}
 unsafe extern "system" fn told(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
     if obj != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
         return;
@@ -338,6 +356,9 @@ impl Panes {
             ]
             .map(|(a, b)| SetWinEventHook(a, b, None, Some(told), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS))
             .into();
+            let order = SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, None, Some(reordered), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            // For what no event tells.
+            let timer = SetTimer(None, 0, 1000, Some(look_again));
             let mut m = MSG::default();
             let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
             let _ = ready.send(GetCurrentThreadId());
@@ -353,7 +374,8 @@ impl Panes {
                     DispatchMessageW(&m);
                 }
             }
-            hooks.into_iter().for_each(|h| _ = UnhookWinEvent(h));
+            let _ = KillTimer(None, timer);
+            hooks.into_iter().chain([order]).for_each(|h| _ = UnhookWinEvent(h));
             if let Some(mut r) = ROOM.take() {
                 r.end();
             }

@@ -2,6 +2,19 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.117
+
+### Ajouté
+
+- Tournez la molette sur l'icône d'une application dans la barre pour monter ou baisser son volume. Sur l'aperçu d'une fenêtre, seule cette fenêtre change, si le programme a un son séparé pour chacune ; les navigateurs n'en ont qu'un pour toutes leurs fenêtres. C'est activé dès maintenant, et cela se coupe dans Barre des tâches, « Molette sur une application ».
+
+### Corrigé
+
+- Les applications qui jouent sur une autre sortie que celle par défaut, comme un navigateur envoyé vers un casque, ont aussi leur barre de volume et suivent la molette.
+- Avec des fenêtres transparentes, on pouvait soudain lire la fenêtre de derrière à travers celle de devant. Le verre entre les deux se remet maintenant en place tout de suite quand une autre fenêtre s'y glisse.
+- Les volumes sont des nombres entiers.
+- Les bulles des boutons de lecture sous les aperçus étaient coupées par les images. Elles ont disparu ; les symboles suffisent.
+
 ## 0.7.116
 
 ### Modifié

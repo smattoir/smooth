@@ -115,6 +115,19 @@ pub struct Under {
     h: Own,
 }
 impl Under {
+    /// Whether nothing that can be seen is between that window and this one.
+    pub fn is_below(&self, over: HWND) -> bool {
+        let mut at = over;
+        // The order can change meanwhile, so not forever.
+        for _ in 0..200 {
+            match unsafe { GetWindow(at, GW_HWNDNEXT) } {
+                Ok(h) if h == self.h.0 => return true,
+                Ok(h) if !super::seen(h) => at = h,
+                _ => return false,
+            }
+        }
+        false
+    }
     /// Below that window, which is at `r`.
     pub fn put(&mut self, over: HWND, r: RECT, w: &Want, line: bool, glass: bool, max: bool) -> Result<()> {
         unsafe {

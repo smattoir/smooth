@@ -4,6 +4,23 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.117
+
+### Added
+
+- Turn the mouse wheel over the icon of an app on the bar to make that app louder or quieter. Over the preview of one window it is
+  only that window, if the program has a separate sound for each; browsers have a single one for all their windows. It is on from
+  now on, and can be switched off under Taskbar, "Scrolling over an app".
+
+### Fixed
+
+- Apps that play on another output than the default one, such as a browser sent to a headset, have their volume bar and follow the
+  wheel too.
+- With transparent windows, the window behind could suddenly be read through the one in front. The glass between the two is put back
+  at once now when another window gets in there.
+- Volumes are whole numbers.
+- The tips of the player buttons under the previews were cut off by the pictures. They are gone; the symbols say enough.
+
 ## 0.7.116
 
 ### Changed

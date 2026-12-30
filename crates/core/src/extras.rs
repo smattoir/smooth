@@ -149,6 +149,8 @@ pub struct Extras {
     pub board_keys: bool,
     /// Alt + Z brings back settings that were just closed.
     pub back_key: bool,
+    /// The wheel over an app was set to its volume once. From then on the choice under Taskbar counts.
+    pub wheel_set: bool,
     /// Install new Smooth fork releases automatically in the background.
     pub auto_update: bool,
     /// What is new in another language is translated on the internet.
@@ -192,6 +194,7 @@ impl Default for Extras {
             board_bar: true,
             board_keys: false,
             back_key: true,
+            wheel_set: false,
             notes_online: true,
             auto_update: false,
             follow: false,

@@ -709,6 +709,8 @@ fn app_windows(ui: &mut Ui, id: &str) {
         let bar = area.cut_bottom(crate::extras::sound::PREVIEW_H).offset(0.0, -6.0);
         crate::extras::sound::draw_preview_audio(ui, id, bar);
     }
+    // The live pictures lie above everything else, tips too.
+    ui.out.spots.iter_mut().for_each(|s| s.tip = None);
     let most = abreast(st, ui.ctx);
     let rows = list.len().div_ceil(most).max(1);
     let step = ((area.h - 20.0) / rows as f32).min(176.0);

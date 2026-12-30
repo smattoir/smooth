@@ -1155,7 +1155,7 @@ impl Default for Bar {
             recycle_bin: false,
             middle_click_closes: false,
             several: Several::Next,
-            wheel: Wheel::Nothing,
+            wheel: Wheel::Volume,
             marks: Marks::Dots,
             recent: 0,
             titles: false,

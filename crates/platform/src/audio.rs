@@ -1,5 +1,6 @@
 //! Volume, outputs, per-app volume, and the live levels behind the music animation.
 #![allow(non_snake_case)] // for `IPolicyConfig`, whose names are not ours
+use crate::outputs::everywhere;
 use crate::util::{process_path, take};
 use crate::Post;
 use smooth_core::hush::{out, Hush};
@@ -51,8 +52,8 @@ pub enum Cmd {
     ToggleMute,
     Device(String),
     Session(String, f32),
-    /// Change the volume of one app by hundredths.
-    SessionStep(String, i32),
+    /// Change the volume of one app by hundredths, or only that of the window of a process if it has its own.
+    SessionStep(String, Option<u32>, i32),
     SessionMute(String, bool),
     /// Keep the per-app list fresh; only while someone is looking at it.
     Watch(bool),
@@ -164,8 +165,14 @@ fn microphones(e: &IMMDeviceEnumerator) -> Result<Vec<(String, IMMDevice)>> {
     }
 }
 
-type Control = (IAudioSessionControl2, ISimpleAudioVolume, String);
-fn controls(d: &IMMDevice) -> Result<Vec<Control>> {
+pub(crate) type Control = (IAudioSessionControl2, ISimpleAudioVolume, String);
+pub(crate) fn devices_of(e: &IMMDeviceEnumerator) -> Result<Vec<IMMDevice>> {
+    unsafe {
+        let c = e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+        (0..c.GetCount()?).map(|i| c.Item(i)).collect()
+    }
+}
+pub(crate) fn controls(d: &IMMDevice) -> Result<Vec<Control>> {
     controls_of(&unsafe { d.Activate(CLSCTX_ALL, None)? })
 }
 fn controls_of(m: &IAudioSessionManager2) -> Result<Vec<Control>> {
@@ -188,12 +195,17 @@ fn controls_of(m: &IAudioSessionManager2) -> Result<Vec<Control>> {
     }
 }
 fn sessions(d: &IMMDevice) -> Vec<Session> {
+    sessions_of(controls(d).unwrap_or_default())
+}
+fn sessions_of(all: Vec<Control>) -> Vec<Session> {
     let mut out: Vec<Session> = vec![];
-    for (c, v, exe) in controls(d).unwrap_or_default() {
+    for (c, v, exe) in all {
         unsafe {
             let s = Session { exe, volume: v.GetMasterVolume().unwrap_or(1.0), muted: v.GetMute().is_ok_and(|m| m.as_bool()), playing: c.GetState().is_ok_and(|s| s == AudioSessionStateActive) };
             match out.iter_mut().find(|o| o.exe == s.exe) {
-                Some(o) => o.playing |= s.playing,
+                // Of one that is on several outputs, what can be heard counts.
+                Some(o) if s.playing && !o.playing => *o = s,
+                Some(_) => {}
                 None => out.push(s),
             }
         }
@@ -337,22 +349,16 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                         let _ = v.SetMute(!m, std::ptr::null());
                     }
                     Cmd::Session(exe, x) => {
-                        for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2 == *exe) {
+                        for (_, s, _) in everywhere(&e, d).iter().filter(|c| c.2 == *exe) {
                             let _ = s.SetMasterVolume(x.clamp(0.0, 1.0), std::ptr::null());
                             let _ = s.SetMute(false, std::ptr::null());
                         }
                     }
-                    Cmd::SessionStep(exe, n) => {
-                        for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2 == *exe) {
-                            let x = ((s.GetMasterVolume().unwrap_or(1.0) * 100.0).round() + *n as f32) / 100.0;
-                            let x = x.clamp(0.0, 1.0);
-                            let _ = s.SetMasterVolume(x, std::ptr::null());
-                            let _ = s.SetMute(x <= 0.001, std::ptr::null());
-                            stepped = Some((exe.clone(), x));
-                        }
+                    Cmd::SessionStep(exe, pid, n) => {
+                        stepped = crate::outputs::step(&e, d, exe, *pid, *n).map(|x| (exe.clone(), x));
                     }
                     Cmd::SessionMute(exe, m) => {
-                        for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2 == *exe) {
+                        for (_, s, _) in everywhere(&e, d).iter().filter(|c| c.2 == *exe) {
                             let _ = s.SetMute(*m, std::ptr::null());
                         }
                     }
@@ -397,7 +403,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
                 if watch {
-                    now.sessions = sessions(d);
+                    now.sessions = sessions_of(everywhere(&e, d));
                 }
             }
             if now != last {
@@ -419,7 +425,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     (Cmd::Refresh, _) | (Cmd::Volume(_), Cmd::Volume(_)) => next = c,
                     (Cmd::Session(a, _), Cmd::Session(b, _)) if a == b => next = c,
                     (Cmd::Step(a), Cmd::Step(b)) => next = Cmd::Step(a + b),
-                    (Cmd::SessionStep(a, m), Cmd::SessionStep(b, n)) if a == b => next = Cmd::SessionStep(b.clone(), m + n),
+                    (Cmd::SessionStep(a, p, m), Cmd::SessionStep(b, q, n)) if (a, p) == (b, q) => next = Cmd::SessionStep(b.clone(), *q, m + n),
                     _ => {
                         kept = Some(c);
                         break;

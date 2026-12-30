@@ -1128,7 +1128,11 @@ impl App {
         }
         if slot == Slot::Pop {
             if let Some(What::Windows(id)) = self.panel().cloned() {
-                return self.preview_wheel(&id, self.screens[n].m.id, turn.delta);
+                let on = place.and_then(|p| match self.screens[n].spot(slot, p)?.0.act {
+                    Act::Window(w) | Act::CloseWindow(w) => Some(w),
+                    _ => None,
+                });
+                return self.app_wheel(&id, on, self.screens[n].m.id, turn.delta);
             }
         }
         let act = place.filter(|_| matches!(slot, Slot::Bar(_))).and_then(|p| self.screens[n].spot(slot, p)).map(|(s, _)| &s.act);
@@ -1137,6 +1141,10 @@ impl App {
             Some(Act::Tray(_)) => return,
             Some(act) if act.app().is_some() && self.st.cfg.bar.wheel != Wheel::Nothing => {
                 let (id, monitor) = (act.app().cloned().unwrap_or_default(), self.screens[n].m.id);
+                if self.st.cfg.bar.wheel == Wheel::Volume {
+                    let one = if let Act::One(_, w) = act { Some(*w) } else { None };
+                    return self.app_wheel(&id, one, monitor, turn.delta);
+                }
                 return self.wheel_over(id, monitor, turn.delta);
             }
             _ => {}
@@ -1192,18 +1200,11 @@ impl App {
     }
     /// The wheel over an app of the bar.
     fn wheel_over(&mut self, id: String, monitor: isize, delta: i32) {
-        let notch = if self.st.cfg.bar.wheel == Wheel::Windows { 120 } else { 60 };
         self.turned += delta;
-        let steps = self.turned / notch;
-        self.turned -= steps * notch;
+        let steps = self.turned / 120;
+        self.turned -= steps * 120;
         let all = self.windows_of(&id, monitor);
         if steps == 0 || all.is_empty() {
-            return;
-        }
-        if self.st.cfg.bar.wheel == Wheel::Volume {
-            if let Some(w) = self.st.wins.iter().find(|w| w.hwnd == all[0]) {
-                let _ = self.to.audio.send(audio::Cmd::SessionStep(w.exe.clone(), steps));
-            }
             return;
         }
         // A window takes a moment to come forward, and a touchpad does not wait for it.

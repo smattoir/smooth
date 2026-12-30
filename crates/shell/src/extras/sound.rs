@@ -9,6 +9,7 @@ use crate::state::{Act, Field, IconRef, Slide, State, What};
 use crate::ui::{g, Ctx, Kind, Role, Ui};
 use crate::views::topic;
 use smooth_core::color::{rgb, Color};
+use smooth_core::config::Wheel;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::{percent, tr};
 use smooth_core::{rect, Rect};
@@ -619,7 +620,7 @@ pub fn body(ui: &mut Ui) {
                 top.cut_left(10.0);
 
                 let mut hdr = top.cut_top(20.0);
-                ui.right(&if s.muted { tr("Muted").to_string() } else { percent(s.volume * 100.0) }, hdr.cut_right(60.0), 12.0, 600, c.dim);
+                ui.right(&if s.muted { tr("Muted").to_string() } else { percent((s.volume * 100.0).round() as u32) }, hdr.cut_right(60.0), 12.0, 600, c.dim);
                 ui.text(&name, hdr, 13.0, 600, c.text);
 
                 let line = rect(top.x, top.y + 2.0, top.w - 3.0, 18.0);
@@ -694,7 +695,7 @@ pub fn draw_preview_audio(ui: &mut Ui, id: &str, r: Rect) {
     let glyph = if s.muted || s.volume <= 0.001 { g::MUTE } else { g::SPEAKER };
     ui.icon_button(mute_r, glyph, if s.muted { tr("Unmute") } else { tr("Mute") }, Act::MuteApp(s.exe.clone(), !s.muted));
     a.cut_left(6.0);
-    let label = if s.muted { tr("Muted").to_string() } else { percent(s.volume * 100.0) };
+    let label = if s.muted { tr("Muted").to_string() } else { percent((s.volume * 100.0).round() as u32) };
     ui.right(&label, a.cut_right(48.0), 11.5, 600, c.dim);
     a.cut_right(6.0);
     let v = if s.muted { 0.0 } else { s.volume };
@@ -713,8 +714,9 @@ pub fn draw_preview_audio(ui: &mut Ui, id: &str, r: Rect) {
 }
 
 impl App {
-    /// Scroll wheel over a window preview popup adjusts that app's volume directly.
-    pub fn preview_wheel(&mut self, id: &str, monitor: isize, delta: i32) {
+    /// The wheel over an app of the bar or over its previews: louder or quieter. `on`: only this window of it, where Windows
+    /// can tell their sounds apart.
+    pub fn app_wheel(&mut self, id: &str, on: Option<isize>, monitor: isize, delta: i32) {
         self.turned += delta;
         let steps = self.turned / 60;
         self.turned -= steps * 60;
@@ -722,13 +724,24 @@ impl App {
             return;
         }
         let all = self.windows_of(id, monitor);
-        let exe = all.first().and_then(|h| self.st.wins.iter().find(|w| w.hwnd == *h)).map(|w| w.exe.clone()).or_else(|| preview_session(&self.st, id).map(|s| s.exe.clone()));
+        let exe_of = |h: &isize| self.st.wins.iter().find(|w| w.hwnd == *h).map(|w| w.exe.clone());
+        let exe = on.as_ref().and_then(exe_of).or_else(|| preview_session(&self.st, id).map(|s| s.exe.clone())).or_else(|| all.first().and_then(exe_of));
         if let Some(exe) = exe {
-            let _ = self.to.audio.send(audio::Cmd::SessionStep(exe, steps * 2));
+            let pid = on.map(smooth_platform::tray::window_pid).filter(|p| *p != 0);
+            let _ = self.to.audio.send(audio::Cmd::SessionStep(exe, pid, steps * 2));
         }
     }
 
     pub fn mind_sound(&mut self) {
+        // It was off before, and nobody found it.
+        if !self.st.cfg.extras.wheel_set {
+            self.set(|c| {
+                c.extras.wheel_set = true;
+                if c.bar.wheel == Wheel::Nothing {
+                    c.bar.wheel = Wheel::Volume;
+                }
+            });
+        }
         // 1. Private listening: mute automatically if headphones disconnect and Windows falls back to speakers.
         let cur_id = self.st.sound.device.clone();
         let cur_hp = self.st.sound.devices.iter().find(|d| d.id == cur_id).is_some_and(|d| d.headphones);
