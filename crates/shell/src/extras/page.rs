@@ -25,6 +25,11 @@ pub const KEYS: &[&str] = &[
     "extras.glass_vivid",
     "extras.line_width",
     "extras.deep_glass",
+    "extras.private_audio",
+    "extras.board_volume",
+    "extras.board_monitor",
+    "extras.board_device",
+    "extras.auto_update",
     "extras.follow",
     "extras.look",
     "extras.look_plays",
@@ -48,6 +53,7 @@ pub fn rows(l: &mut List) {
         glass,
         Act::Set(Rc::new(move |c| c.bar.start_button = if glass { StartButton::Smooth } else { StartButton::Search })),
     );
+    l.toggle(xt("Automatic updates"), xt("Installs new fork versions in the background"), x.auto_update, |c| c.extras.auto_update ^= true);
     l.section(xt("Windows of all programs"));
     l.button(xt("Themes"), xt("One click changes everything, another one undoes it"), xt("Choose"), Act::Open(What::Extra(Extra::Themes)));
     l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Like Windows") => Theme::Auto, tr("Dark") => Theme::Dark, tr("Light") => Theme::Light));
@@ -104,6 +110,9 @@ pub fn rows(l: &mut List) {
         l.button(xt("Deep Explorer glass (Windhawk)"), xt("Optional: brings OS26 Liquid Glass inside Explorer"), xt("Get Windhawk"), Act::Url("https://windhawk.net/".into()));
     }
     l.toggle(xt("Windows takes over the colours"), xt("Light or dark, and the accent colour"), x.follow, |c| c.extras.follow ^= true);
+    l.section(xt("Audio"));
+    l.button(xt("Audio & Soundboard"), xt("Mic soundboard, per-app output routing and VU-meters"), xt("Choose"), Act::Open(What::Extra(Extra::Sound)));
+    l.toggle(xt("Private listening"), xt("Mutes automatically if your headphones disconnect"), x.private_audio, |c| c.extras.private_audio ^= true);
     l.section(xt("Files"));
     l.toggle(xt("Space shows the chosen file"), xt("In Explorer and on the desktop, without opening a program"), x.look, |c| c.extras.look ^= true);
     if x.look {

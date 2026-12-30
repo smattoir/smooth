@@ -35,7 +35,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             let n = st.windows_on(id, ctx.monitor).len().max(1);
             let most = abreast(st, ctx);
             let keys = if preview_player(st, id).is_some() { TRANSPORT } else { 0.0 };
-            (n.min(most) as f32 * 236.0 + 20.0, (n.div_ceil(most) as f32 * 176.0 + 20.0 + keys).min(max))
+            let audio = crate::extras::sound::preview_height(st, id);
+            (n.min(most) as f32 * 236.0 + 20.0, (n.div_ceil(most) as f32 * 176.0 + 20.0 + keys + audio).min(max))
         }
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
@@ -703,6 +704,10 @@ fn app_windows(ui: &mut Ui, id: &str) {
         let cmd = |b| Cmd::Preview(p.key, b);
         let toggle = if p.playing { Button::Pause } else { Button::Play };
         super::home::transport_keys(ui, keys, p.playing, p.can_prev.then(|| cmd(Button::Previous)), p.can_play_pause.then(|| cmd(toggle)), p.can_next.then(|| cmd(Button::Next)));
+    }
+    if crate::extras::sound::preview_height(st, id) > 0.0 {
+        let bar = area.cut_bottom(crate::extras::sound::PREVIEW_H).offset(0.0, -6.0);
+        crate::extras::sound::draw_preview_audio(ui, id, bar);
     }
     let most = abreast(st, ui.ctx);
     let rows = list.len().div_ceil(most).max(1);

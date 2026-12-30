@@ -20,6 +20,7 @@ Tout se règle dans **Paramètres → Extras**.
 | Convertisseur | images, sons, vidéos, PDF et documents Office, sur l'ordinateur ; les documents demandent Microsoft Office ou LibreOffice |
 | Fonds d'écran | de Bing, Unsplash et Wallhaven, avec un nouveau chaque jour si on veut ; le vôtre est gardé |
 | Notes | dans le panneau d'accueil, elles restent sur l'ordinateur |
+| Audio & Soundboard | molette et barre de volume sur les aperçus de fenêtres, routage par appli, VU-mètres en direct, écoute privée casque et Soundboard micro (double sortie câble virtuel + retour casque) |
 | Émojis | à côté du presse-papiers, avec Win + V |
 | Écrans OLED | la barre bouge d'un pixel et s'estompe quand il n'y a personne ; à activer |
 

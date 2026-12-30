@@ -4,6 +4,7 @@ pub mod convert;
 pub mod look;
 pub mod pad;
 pub mod signs;
+pub mod sound;
 pub mod themes;
 pub mod walls;
 
@@ -35,6 +36,8 @@ pub enum Extra {
     Convert,
     /// How everything looks.
     Themes,
+    /// Soundboard for the mic & per-app audio routing.
+    Sound,
 }
 /// What can be clicked in them.
 #[derive(Clone, Debug)]
@@ -50,6 +53,7 @@ pub enum Do {
     Walls(walls::Step),
     Convert(convert::Step),
     Themes(themes::Step),
+    Sound(sound::Step),
 }
 /// What is written in them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -74,6 +78,8 @@ pub enum Bar {
     Vivid,
     /// Outline stroke width (1..=6 px).
     LineWidth,
+    /// Soundboard volume (0..=100 %).
+    BoardVolume,
 }
 /// What happens at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +104,8 @@ pub enum Beat {
     Daily,
     /// Windows is to take over other colours.
     Colours,
+    /// Poll live WASAPI VU-meters while a sound panel is visible.
+    Meters,
     /// To the disk.
     Keep,
 }
@@ -112,6 +120,7 @@ pub enum News {
     Convert(smooth_extras::convert::News),
     Pointers(smooth_extras::panes::cursors::News),
     Windhawk(smooth_extras::panes::windhawk::Done),
+    Sound(sound::Event),
     /// The disk may be full.
     NotSaved,
 }
@@ -125,6 +134,7 @@ pub struct Shows {
     pub walls: walls::Walls,
     pub convert: convert::Convert,
     pub themes: themes::Themes,
+    pub sound: sound::Sound,
     pub kept: Kept,
 }
 /// What is behind it. A part of the program.
@@ -136,10 +146,13 @@ pub struct Own {
     walls: walls::Own,
     _convert: convert::Own,
     themes: themes::Own,
+    sound: sound::Own,
     pub still: crate::overlay::still::Own,
     /// Whether what was kept has been read, and whether it has changed since.
     read: bool,
     changed: bool,
+    /// User clicked "Check for updates" in the bar menu; only open the popup if a newer release is found.
+    asked_update: bool,
     writer: Option<Writer>,
 }
 
@@ -162,10 +175,11 @@ pub fn title(st: &State, e: Extra) -> String {
         Extra::Walls => walls::title(),
         Extra::Convert => convert::title(),
         Extra::Themes => themes::title(),
+        Extra::Sound => sound::title(),
     }
 }
 /// The parts of the state they are about.
-pub const TOPICS: u32 = topic::VIEW | topic::ICONS | topic::EDIT;
+pub const TOPICS: u32 = topic::VIEW | topic::ICONS | topic::EDIT | topic::SOUND;
 /// As in `views::key`: the panel, and the list in it.
 pub fn key(st: &State, e: Extra) -> (String, String) {
     match e {
@@ -173,6 +187,7 @@ pub fn key(st: &State, e: Extra) -> (String, String) {
         Extra::Walls => walls::key(st),
         Extra::Convert => convert::key(st),
         Extra::Themes => themes::key(st),
+        Extra::Sound => sound::key(st),
     }
 }
 pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
@@ -181,6 +196,7 @@ pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
         Extra::Walls => walls::size(ctx),
         Extra::Convert => convert::size(st, ctx),
         Extra::Themes => themes::size(ctx),
+        Extra::Sound => sound::size(ctx),
     }
 }
 pub fn draw(ui: &mut Ui, e: Extra) {
@@ -189,6 +205,7 @@ pub fn draw(ui: &mut Ui, e: Extra) {
         Extra::Walls => walls::draw(ui),
         Extra::Convert => convert::draw(ui),
         Extra::Themes => themes::draw(ui),
+        Extra::Sound => sound::draw(ui),
     }
 }
 pub fn body(ui: &mut Ui, e: Extra) {
@@ -196,6 +213,7 @@ pub fn body(ui: &mut Ui, e: Extra) {
         Extra::Look => look::body(ui),
         Extra::Walls => walls::body(ui),
         Extra::Themes => themes::body(ui),
+        Extra::Sound => sound::body(ui),
         // It has no list.
         Extra::Convert => {}
     }
@@ -230,6 +248,10 @@ pub fn pose(st: &mut State, name: &str) -> Option<What> {
             themes::show(st, view == "pointers");
             Some(What::Extra(Extra::Themes))
         }
+        "sound" | "routing" => {
+            sound::show(st, view == "routing");
+            Some(What::Extra(Extra::Sound))
+        }
         _ => None,
     }
 }
@@ -239,6 +261,7 @@ pub fn found(st: &State, score: impl Fn(&str) -> Option<i32>) -> Vec<Hit> {
     let all = [
         (true, "Wallpapers", xt("Wallpapers"), g::PICTURE, Act::Open(What::Extra(Extra::Walls))),
         (true, "Themes", xt("Themes"), g::BRUSH, Act::Open(What::Extra(Extra::Themes))),
+        (true, "Soundboard", xt("Audio & Soundboard"), g::MIC, Act::Open(What::Extra(Extra::Sound))),
         (true, "Convert files", xt("Convert files"), convert::SIGN, Act::Extra(Do::Convert(convert::Step::Open))),
         (x.emoji, "Emojis", xt("Emojis"), signs::SIGN, Act::Extra(Do::Signs)),
         (x.notes, "Notes", xt("Notes"), g::EDIT, Act::Extra(Do::Notes)),
@@ -254,6 +277,7 @@ pub fn found(st: &State, score: impl Fn(&str) -> Option<i32>) -> Vec<Hit> {
 pub fn bar_menu(st: &State) -> Vec<(char, &'static str, Act)> {
     let mut v = vec![
         (g::BRUSH, xt("Themes"), Act::Open(What::Extra(Extra::Themes))),
+        (g::MIC, xt("Soundboard"), Act::Open(What::Extra(Extra::Sound))),
         (g::PICTURE, xt("Wallpapers"), Act::Open(What::Extra(Extra::Walls))),
         ('\u{EA86}', xt("Extras"), Act::Open(What::Settings(Page::Extras))),
     ];
@@ -281,7 +305,24 @@ impl App {
         self.mind_pad();
         self.mind_walls();
         self.mind_themes();
+        self.mind_sound();
         self.mind_still(lit);
+        self.mind_updates();
+    }
+    fn mind_updates(&mut self) {
+        if self.st.update.stage != crate::state::Stage::Rest {
+            return;
+        }
+        let newer = self.st.update.newer().cloned();
+        let asked = std::mem::take(&mut self.extras.asked_update);
+        let Some(r) = newer else { return };
+        if self.st.cfg.general.updates && self.st.cfg.extras.auto_update && !self.run.trial && !self.run.hands_off {
+            self.st.update.stage = crate::state::Stage::Fetching(0.0);
+            self.dirty |= topic::UPDATE;
+            crate::update::fetch(&self.link, r, self.run.trial);
+        } else if asked {
+            self.open(What::Update, Some(self.here()), None);
+        }
     }
     /// Something is different that is to be remembered.
     pub fn keep_extras(&mut self) {
@@ -317,8 +358,8 @@ impl App {
                 self.open(What::Home, Some(self.here()), None);
             }
             Do::CheckUpdate => {
+                self.extras.asked_update = true;
                 self.look_for_update();
-                self.open(What::Update, Some(self.here()), None);
             }
             Do::Look(s) => self.look_step(s),
             Do::Pad(s) => self.pad_step(s),
@@ -326,6 +367,7 @@ impl App {
             Do::Walls(s) => self.walls_step(s),
             Do::Convert(s) => self.convert_step(s),
             Do::Themes(s) => self.themes_step(s),
+            Do::Sound(s) => self.sound_step(s),
         }
     }
     pub fn extra_news(&mut self, n: News) {
@@ -337,6 +379,7 @@ impl App {
             News::Convert(n) => self.convert_told(n),
             News::Pointers(n) => self.pointers_told(n),
             News::Windhawk(d) => self.windhawk_told(d),
+            News::Sound(e) => self.sound_told(e),
             News::NotSaved => {
                 (self.extras.changed, self.extras.pad.changed) = (true, true);
                 self.later(Tick::Extra(Beat::Keep), 30_000);
@@ -355,6 +398,7 @@ impl App {
             Beat::Walls => self.walls_gone(),
             Beat::Daily => self.daily_wall(),
             Beat::Colours => self.tell_windows(),
+            Beat::Meters => self.poll_meters(),
             Beat::Keep => self.save_extras(false),
         }
     }
@@ -381,6 +425,7 @@ impl App {
             Bar::Shine => self.set(|c| c.extras.glass_shine = (v * 100.0).round() as u8),
             Bar::Vivid => self.set(|c| c.extras.glass_vivid = (100.0 + v * 100.0).round() as u8),
             Bar::LineWidth => self.set(|c| c.extras.line_width = (1.0 + v * 5.0).round() as u8),
+            Bar::BoardVolume => self.set(|c| c.extras.board_volume = (v * 100.0).round() as u8),
         }
     }
     /// Our own windows have come to the front.

@@ -3,6 +3,25 @@
 Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
 Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.7.106
+
+### Nouveau
+
+- **Contrôle audio sur les aperçus de fenêtres** : tourner la molette sur un aperçu règle directement le volume de cette
+  application, et une barre audio compacte (bouton Muet, curseur, VU-mètre et %) apparaît en bas de l'aperçu dès que l'appli
+  joue du son.
+- **Soundboard pour le micro** (clic droit sur la barre → *Soundboard*, ou recherche `Soundboard`) : ajoutez vos clips
+  MP3/WAV/FLAC/OGG/M4A, envoyez-les en simultané vers votre câble virtuel micro (VB-Cable, VoiceMeeter…) et en retour casque,
+  avec volume dédié et bouton *Tout arrêter*.
+- **Routage de sortie par application** (onglet *Routage par appli* et bouton dans *Son* `Win + Ctrl + V`) : envoyez chaque
+  application sur le casque ou les enceintes de votre choix en un clic (API native Windows 11, inspirée de Monolithe).
+- **VU-mètres en direct** sur chaque application dans le mixeur *Son* et dans *Routage par appli*.
+- **Écoute privée casque** (optionnelle, dans Paramètres → Extras → Audio) : coupe automatiquement le son si votre casque se
+  débranche pour éviter une bascule surprise sur les enceintes, puis le remet au rebranchement.
+- **Mises à jour automatiques** (activées par défaut, réglables dans Paramètres → Extras) : télécharge et applique les nouvelles
+  versions automatiquement en arrière-plan. Le raccourci *Rechercher une mise à jour* dans le clic droit vérifie désormais
+  silencieusement et n'ouvre la fenêtre que si une nouvelle version est disponible.
+
 ## 0.7.105
 
 ### Nouveau

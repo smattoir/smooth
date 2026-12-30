@@ -1125,6 +1125,11 @@ impl App {
                 return;
             }
         }
+        if slot == Slot::Pop {
+            if let Some(What::Windows(id)) = self.panel().cloned() {
+                return self.preview_wheel(&id, self.screens[n].m.id, turn.delta);
+            }
+        }
         let act = place.filter(|_| matches!(slot, Slot::Bar(_))).and_then(|p| self.screens[n].spot(slot, p)).map(|(s, _)| &s.act);
         match act {
             // The program may turn something itself while the pointer is on its icon.

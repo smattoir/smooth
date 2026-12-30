@@ -98,6 +98,16 @@ pub struct Extras {
     pub line_width: u8,
     /// Opt-in bridge to Windhawk's `OS26 Liquid Glass` Explorer styler.
     pub deep_glass: bool,
+    /// Mute master sound automatically if headphones disconnect and Windows falls back to speakers.
+    pub private_audio: bool,
+    /// Soundboard volume, 0..=100 %.
+    pub board_volume: u8,
+    /// Also play Soundboard clips on the local default output (headphones).
+    pub board_monitor: bool,
+    /// Target device ID for Soundboard microphone output (empty = auto virtual cable or default).
+    pub board_device: String,
+    /// Install new Smooth fork releases automatically in the background.
+    pub auto_update: bool,
     /// Windows takes over light or dark and the accent colour.
     pub follow: bool,
 }
@@ -124,6 +134,11 @@ impl Default for Extras {
             glass_vivid: 155,
             line_width: 2,
             deep_glass: false,
+            private_audio: false,
+            board_volume: 80,
+            board_monitor: true,
+            board_device: String::new(),
+            auto_update: true,
             follow: false,
         }
     }

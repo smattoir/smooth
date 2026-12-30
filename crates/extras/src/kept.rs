@@ -1,5 +1,6 @@
 //! What is remembered from one run to the next, besides the settings.
 use crate::panes::{cursors, system, windhawk};
+use crate::sound::Pad;
 use serde::{Deserialize, Serialize};
 use smooth_core::config::{Border, Config, Glass, Theme};
 use smooth_core::extras::{Bars, Corners, Outline};
@@ -17,6 +18,8 @@ pub struct Kept {
     pub pointers: Option<cursors::Before>,
     /// Windhawk's Explorer styler state from before Smooth turned on `OS26 Liquid Glass`.
     pub windhawk: Option<windhawk::Before>,
+    /// Soundboard audio clips saved by the user.
+    pub pads: Vec<Pad>,
 }
 
 /// All that a theme changes, as it was before the first one.
