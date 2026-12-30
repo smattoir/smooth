@@ -1,9 +1,10 @@
 //! How loud it is, on a small card in the middle above the bar. It lies above all windows, and is only there for a moment.
 use crate::app::App;
 use crate::overlay::Panel;
-use crate::state::{IconRef, Quick, State, What};
+use crate::state::{IconRef, State, What};
 use crate::ui::{Ctx, Ui};
 use crate::views::{bar, topic};
+use smooth_core::config::Edge;
 use smooth_core::layout::Seat;
 use smooth_core::{rect, Rect};
 use std::time::{Duration, Instant};
@@ -12,24 +13,6 @@ pub const SIZE: (f32, f32) = (268.0, 44.0);
 /// Clear of magnified icons.
 const GAP: f32 = 24.0;
 const LASTS: Duration = Duration::from_millis(1500);
-
-/// Where it says so.
-#[derive(Debug, PartialEq)]
-enum At {
-    Card,
-    Pill,
-    /// Whoever turns it is looking at a slider for it already.
-    Nowhere,
-}
-/// `app`: only this one gets louder. `open`: the panel on that screen.
-fn at(card: bool, app: Option<&str>, open: Option<&What>) -> At {
-    match open {
-        Some(What::Windows(id)) if app == Some(id) => At::Nowhere,
-        Some(What::Quick(Quick::Main | Quick::Sound)) if card && app.is_none() => At::Nowhere,
-        None if card => At::Card,
-        _ => At::Pill,
-    }
-}
 
 /// The card for a screen, if it has one now.
 pub fn card(st: &State, monitor: isize) -> Option<Panel> {
@@ -40,6 +23,14 @@ pub fn place(st: &State, ctx: Ctx, size: (f32, f32)) -> Rect {
     let (edge, screen) = (st.cfg.bar.edge, (ctx.w, ctx.h));
     let middle = Seat { at: edge.turn(screen).0 / 2.0, ..Default::default() };
     crate::layout::above(st, ctx, edge.place(screen, middle), size, GAP)
+}
+/// Out of the way of a panel that is open: on the pictures of windows nothing can be seen of it.
+pub fn beside(edge: Edge, r: Rect, open: Option<Rect>) -> Rect {
+    match open.filter(|o| o.x < r.right() && r.x < o.right() && o.y < r.bottom() && r.y < o.bottom()) {
+        Some(o) if edge == Edge::Top => rect(r.x, o.bottom() + 10.0, r.w, r.h),
+        Some(o) => rect(r.x, (o.y - r.h - 10.0).max(8.0), r.w, r.h),
+        None => r,
+    }
 }
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
@@ -74,11 +65,10 @@ impl App {
     pub fn level_shown(&mut self, louder: Option<(String, f32)>) {
         self.st.hush();
         let (on, until) = (self.here(), Instant::now() + LASTS);
-        let open = self.shown.panel.as_ref().filter(|p| p.monitor == on).map(|p| &p.what);
-        match at(self.st.cfg.extras.level_card, louder.as_ref().map(|l| l.0.as_str()), open) {
-            At::Card => self.st.extras.level = Some((on, until)),
-            At::Pill => self.st.volume_until = Some(until),
-            At::Nowhere => {}
+        if self.st.cfg.extras.level_card {
+            self.st.extras.level = Some((on, until));
+        } else {
+            self.st.volume_until = Some(until);
         }
         self.st.louder = louder;
         self.dirty |= topic::SOUND | topic::PILL;
@@ -90,13 +80,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_is_said_once() {
-        let own = What::Windows("music".into());
-        assert_eq!(at(true, Some("music"), None), At::Card);
-        assert_eq!(at(true, Some("music"), Some(&own)), At::Nowhere, "its preview has a slider");
-        assert_eq!(at(true, None, Some(&own)), At::Pill, "that is not about all of it");
-        assert_eq!(at(true, None, Some(&What::Quick(Quick::Main))), At::Nowhere);
-        assert_eq!(at(true, None, Some(&What::Start)), At::Pill);
-        assert_eq!(at(false, None, None), At::Pill);
+    fn an_open_preview_does_not_cover_it() {
+        let r = rect(800.0, 960.0, 268.0, 44.0);
+        assert_eq!(beside(Edge::Bottom, r, None), r);
+        assert_eq!(beside(Edge::Bottom, r, Some(rect(100.0, 800.0, 260.0, 220.0))), r, "that one is elsewhere");
+        let up = beside(Edge::Bottom, r, Some(rect(900.0, 800.0, 260.0, 220.0)));
+        assert_eq!((up.x, up.bottom()), (r.x, 790.0));
+        let top = rect(800.0, 70.0, 268.0, 44.0);
+        assert_eq!(beside(Edge::Top, top, Some(rect(900.0, 60.0, 260.0, 220.0))).y, 290.0);
     }
 }

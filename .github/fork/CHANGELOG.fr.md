@@ -2,6 +2,12 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.119
+
+### Modifié
+
+- Le volume s'affiche seulement dans la petite carte centrée au-dessus de la barre, même quand les aperçus d'une application sont ouverts. Les aperçus n'ont plus leur propre barre de volume ; elle revient si on désactive la carte dans Extras.
+
 ## 0.7.118
 
 ### Modifié

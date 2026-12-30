@@ -761,7 +761,12 @@ impl Overlay {
         }
         let popover = floating(&panel, false);
         let grows = if popover.as_ref().is_some_and(|p| centred(st, &p.what)) { (0.5, 0.5) } else { grow };
-        let level = crate::extras::level::card(st, self.m.id).filter(|_| panel.is_none());
+        let level = crate::extras::level::card(st, self.m.id);
+        let open = popover.as_ref().map(rect_of).or_else(|| grown.and_then(|(i, _)| places.iter().find(|p| p.0 == i)).map(|p| p.1));
+        let rect_of = |p: &Panel| match p.what {
+            What::Extra(crate::extras::Extra::Level) => crate::extras::level::beside(edge, rect_of(p), open),
+            _ => rect_of(p),
+        };
         let slots = [
             (&mut self.pop, popover, grows),
             (&mut self.sheet, sheet, if at_bar { grow } else { (0.5, 0.5) }),

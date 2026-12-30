@@ -93,6 +93,12 @@ See 'it can be closed like a window' (!(Panel))
 [U]::Click(30, 300); Start-Sleep 1
 [U]::Keys(0xAF); [U]::Keys(0xAF); Start-Sleep -Milliseconds 500; Shot '11-volume'
 Start-Sleep 3; Shot '12-volume-gone'
+# The same while wide previews are open: three windows of one program, and the pointer on its icon.
+$more = 1..2 | ForEach-Object { Start-Process powershell -PassThru -ArgumentList '-NoProfile -WindowStyle Hidden -Command "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = ''More''; [Windows.Forms.Application]::Run($f)"' }
+Start-Sleep 6
+[U]::SetCursorPos(856, 700); Start-Sleep -Milliseconds 300; [U]::SetCursorPos(856, 738); Start-Sleep 2
+[U]::Keys(0xAF); Start-Sleep -Milliseconds 600; Shot '13-volume-and-previews'
+$more | Where-Object { !$_.HasExited } | ForEach-Object { $_.Kill() }
 See 'Smooth still runs' ([bool](Get-Process smooth -ErrorAction SilentlyContinue))
 Get-Content "$env:SMOOTH_HOME\crash.txt" -ErrorAction SilentlyContinue
 & $exe --quit

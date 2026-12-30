@@ -683,7 +683,8 @@ pub fn preview_session<'a>(st: &'a State, id: &str) -> Option<&'a Session> {
 
 /// Extra height reserved at the bottom of a window preview popup when the app has audio.
 pub fn preview_height(st: &State, id: &str) -> f32 {
-    if preview_session(st, id).is_some() {
+    // The card above the bar says it once for all.
+    if !st.cfg.extras.level_card && preview_session(st, id).is_some() {
         PREVIEW_H
     } else {
         0.0

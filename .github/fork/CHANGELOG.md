@@ -4,6 +4,13 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.119
+
+### Changed
+
+- The volume is only shown on the card in the middle above the bar, also while the previews of an app are open. The previews have no
+  volume bar of their own any more; it comes back when the card is switched off under Extras.
+
 ## 0.7.118
 
 ### Changed
