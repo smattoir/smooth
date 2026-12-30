@@ -74,7 +74,9 @@ const MOST: usize = 4;
 struct Place;
 impl Place {
     fn take() -> Option<Place> {
-        RUNNING.fetch_update(SeqCst, SeqCst, |n| (n < MOST).then_some(n + 1)).ok().map(|_| Place)
+        let (others, place) = (RUNNING.fetch_add(1, SeqCst), Place);
+        // One too many goes again right here.
+        (others < MOST).then_some(place)
     }
 }
 impl Drop for Place {
