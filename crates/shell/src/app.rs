@@ -962,9 +962,13 @@ impl App {
             }
             Tick::Pill => {
                 let now = Instant::now();
-                // A card stays while it is pointed at.
-                if let (Some(t), Some((_, Slot::Note, _))) = (&mut self.st.toast, self.hover) {
-                    t.until = t.until.max(now + Duration::from_secs(1));
+                // A notification stays while it is pointed at, whether on a card or in the pill.
+                let over_note = matches!(self.hover, Some((_, Slot::Note, _)));
+                let over_pill = matches!(self.hover, Some((h, Slot::Bar(Island::Pill), _)) if self.screens.iter().any(|s| s.input == h && self.st.pill(s.m.id) == Pill::Toast));
+                if let Some(t) = &mut self.st.toast {
+                    if over_note || over_pill {
+                        t.until = t.until.max(now + Duration::from_secs(1));
+                    }
                 }
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
                     self.st.toast = None;
