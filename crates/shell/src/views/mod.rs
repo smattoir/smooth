@@ -59,6 +59,7 @@ pub mod topic {
 pub fn title(st: &State, w: &What) -> String {
     use smooth_core::i18n::tr;
     match w {
+        What::Extra(e) => crate::extras::title(st, *e),
         What::Home => tr("Home").into(),
         What::Player => tr("Music").into(),
         What::StartFolder(_) => st.start_folder().map_or_else(|| tr("Folder").into(), |f| f.name.clone()),
@@ -91,6 +92,7 @@ pub fn topics(w: &What) -> u32 {
     use smooth_core::config::Island as I;
     use topic::*;
     match w {
+        What::Extra(_) => crate::extras::TOPICS,
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | KEYBOARD | WEATHER,
         What::Island(I::Status) => CLOCK | SECOND | NET | SOUND | POWER | WEATHER | PRIVACY | KEYBOARD,
         What::Island(I::Tray) | What::Widget(I::Tray) => TRAY | ICONS,
@@ -162,6 +164,8 @@ pub fn change(old: &Key, new: &Key) -> Change {
 pub fn key(st: &State, w: &What, monitor: isize) -> Key {
     use smooth_core::config::Island as I;
     let (shell, content) = match w {
+        What::Extra(e) => crate::extras::key(st, *e),
+        What::Clips if st.extras.signs.open => crate::extras::signs::key(st),
         What::Island(I::Pill) => (
             match st.pill(monitor) {
                 Pill::Media => format!("m{}", st.track.as_ref().map_or("", |t| t.title.as_str())),
@@ -202,6 +206,7 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
 /// Size in units of the interface, before scaling.
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
+        What::Extra(e) => crate::extras::size(st, ctx, *e),
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Home => home::size(st, ctx),
         What::Player => home::player_size(st),
@@ -248,6 +253,7 @@ pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
 
 pub fn draw(ui: &mut Ui, w: &What) {
     match w {
+        What::Extra(e) => crate::extras::draw(ui, *e),
         What::Island(i) => bar::draw(ui, *i),
         What::Home => home::draw(ui),
         What::Player => home::draw_player(ui),
@@ -281,6 +287,7 @@ pub use home::{crowded_out, day, day_row};
 /// The scrolled part, if `draw` declared one. The area is as wide as the window onto it.
 pub fn body(ui: &mut Ui, w: &What) {
     match w {
+        What::Extra(e) => crate::extras::body(ui, *e),
         What::Home | What::Player => home::body(ui),
         What::Start => start::body(ui),
         What::StartFolder(_) => start::folder_body(ui),

@@ -13,6 +13,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Key {
     /// The Windows key on its own.
     Win,
+    /// Win and the full stop: emojis.
+    Emoji,
     /// Win+1…9, counted from 0; with Shift: a new window.
     App(usize, bool),
     Quick,
@@ -45,6 +47,8 @@ pub enum Key {
     Native(u16, bool),
 }
 
+/// Whether Win and the full stop are ours.
+pub static EMOJI: AtomicBool = AtomicBool::new(false);
 /// Handle standalone Win while leaving Win combinations to Windows.
 pub static WIN_ONLY: AtomicBool = AtomicBool::new(false);
 pub static WIN: AtomicBool = AtomicBool::new(false);
@@ -344,6 +348,7 @@ impl Machine {
             }
             if !self.alt && !ctrl {
                 let k = match vk {
+                    0xBE if EMOJI.load(Relaxed) && !self.shift => Some(Key::Emoji),
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
                     _ if !on.win => None,
                     0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),

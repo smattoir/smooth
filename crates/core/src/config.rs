@@ -319,6 +319,7 @@ fn known<'a, D: Deserializer<'a>, T: DeserializeOwned>(d: D) -> Result<Vec<T>, D
 #[serde(default)]
 pub struct Config {
     pub general: General,
+    pub extras: crate::extras::Extras,
     pub look: Look,
     pub bar: Bar,
     pub switcher: Switcher,
@@ -1369,6 +1370,7 @@ impl Config {
         }
         let mut c = Config {
             general: section(&t, "general"),
+            extras: section(&t, "extras"),
             look: section(&t, "look"),
             bar: section(&t, "bar"),
             switcher: section(&t, "switcher"),

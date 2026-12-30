@@ -14,6 +14,9 @@ use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows_numerics::{Matrix3x2, Vector2};
 
+#[path = "more.rs"]
+mod more;
+
 const ICONS: &str = "Segoe Fluent Icons";
 /// What Windows 10 has instead. Its glyphs do not sit in the middle of their box, and two are missing.
 const OLD_ICONS: &str = "Segoe MDL2 Assets";

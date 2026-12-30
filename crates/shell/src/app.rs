@@ -58,6 +58,7 @@ fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
     Minute,
+    Extra(crate::extras::Beat),
     Second,
     /// The next second on the clock of the bar.
     Clock,
@@ -261,6 +262,7 @@ pub struct Run {
 pub struct App {
     pub gfx: Rc<Gfx>,
     pub st: State,
+    pub extras: crate::extras::Own,
     pub motion: Motion,
     pub run: Run,
     pub link: Link,
@@ -476,6 +478,7 @@ impl App {
         let mut a = App {
             gfx,
             st,
+            extras: Default::default(),
             motion: Motion::default(),
             run,
             link,
@@ -786,6 +789,7 @@ impl App {
     }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
+        self.mind_extras();
         self.media_keys();
         let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
             Some(What::Widget(i)) => Some(*i),
@@ -894,6 +898,7 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::Extra(b) => self.extra_beat(b),
             Tick::StartGroup => self.arm_start_group(),
             Tick::Minute => {
                 let was = std::mem::replace(&mut self.st.now, util::local_now());
@@ -1361,6 +1366,7 @@ impl App {
                     s.raise();
                 }
             }
+            self.extras_raised();
         }
         // Some programs count in their title, many times a second. A window that is not known yet cannot wait: it may have
         // had no title until now.
@@ -1565,6 +1571,7 @@ impl App {
     pub fn message(&mut self, m: Msg) {
         let st = &mut self.st;
         match m {
+            Msg::Extra(n) => self.extra_news(n),
             Msg::Key(k) => self.key(k),
             Msg::Players(players) => {
                 st.players = players;
@@ -3694,6 +3701,7 @@ impl App {
     }
     /// Save, and wait for the disk: the program or the computer may be gone in a moment.
     pub fn save_now(&mut self) {
+        self.save_extras(true);
         self.save();
         self.writer.finish();
     }

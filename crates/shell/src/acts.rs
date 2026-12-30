@@ -108,6 +108,7 @@ impl App {
         let done = chosen && brings_nothing(&a);
         match a {
             Act::None | Act::Slide(_) => {}
+            Act::Extra(d) => self.extra(d, at),
             Act::Open(What::Menu(m)) => {
                 let mut point = (at.x, at.y);
                 // A menu of the bar has nothing to do with the panel that is open next to it.

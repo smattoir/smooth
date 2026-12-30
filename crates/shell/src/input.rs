@@ -919,6 +919,7 @@ impl App {
     }
     pub fn slide_to(&mut self, s: &Slide, v: f32) {
         match s {
+            Slide::Extra(b) => self.extra_slide(*b, v),
             Slide::Volume => {
                 if self.st.sound.muted && v > 0.0 {
                     let _ = self.to.audio.send(audio::Cmd::ToggleMute);
@@ -1806,6 +1807,7 @@ impl App {
                     self.open_menu(What::Menu(Menu::System), here, r.cx(), r.cy());
                 }
             }
+            Key::Emoji => self.signs_by_key(),
             Key::Search => toggle(self, What::Start, false),
             Key::Clips => toggle(self, What::Clips, false),
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),

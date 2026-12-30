@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
     Island(Island),
+    Extra(crate::extras::Extra),
     Home,
     /// The music card of Home on its own.
     Player,
@@ -131,6 +132,7 @@ pub enum Menu {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     General,
+    Extras,
     Look,
     Bar,
     /// What the islands are and show.
@@ -190,6 +192,7 @@ pub enum Field {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Slide {
     Volume,
+    Extra(crate::extras::Bar),
     Brightness(isize),
     App(String),
     Seek,
@@ -238,6 +241,7 @@ impl Act {
 #[derive(Clone)]
 pub enum Act {
     None,
+    Extra(crate::extras::Do),
     Open(What),
     Toggle(What),
     Close,
@@ -599,6 +603,7 @@ impl TrayDrag {
 
 pub struct State {
     pub cfg: Config,
+    pub extras: crate::extras::Shows,
     pub look: os::util::SystemLook,
     /// The language is read from right to left, and so everything is laid out.
     pub rtl: bool,
@@ -844,6 +849,7 @@ impl State {
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
             cfg,
+            extras: Default::default(),
             look,
             rtl: false,
             week: 0,

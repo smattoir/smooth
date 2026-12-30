@@ -20,6 +20,9 @@ pub const BIG: &str = "big:";
 
 /// Slow; runs on a worker thread. `window` is one of the app's, if it has any.
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
+    if let Some(p) = crate::extras::picture(key) {
+        return p;
+    }
     // Windows cannot look into the pictures that were copied.
     let ours = |p, max| vault::ours(p).then(|| image::decode(&vault::read(p).ok()?, max).ok()).flatten();
     if let Some(p) = key.strip_prefix("preview:") {

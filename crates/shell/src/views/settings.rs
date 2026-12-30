@@ -23,6 +23,7 @@ const ROW_RADIUS: f32 = 14.0;
 
 fn page(p: Page) -> (char, &'static str) {
     match p {
+        Page::Extras => extras::name(),
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Bar => (g::BAR, tr("Bar")),
@@ -52,9 +53,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
     nav.cut_top(4.0);
     ui.field(nav.cut_top(34.0), Field::Find, tr("Find a setting"), Some(g::SEARCH), 13.0);
     nav.cut_top(8.0);
-    let step = (nav.h / Page::ALL.len() as f32).min(38.0);
+    let step = (nav.h / Page::EVERY.len() as f32).min(38.0);
     let finding = finding(ui.st);
-    for x in Page::ALL {
+    for x in Page::EVERY {
         let r = nav.cut_top(step).inset(0.0, 1.0);
         let on = x == p && !finding;
         let (gl, name) = page(x);
@@ -100,7 +101,7 @@ fn fill(ui: &mut Ui, a: Rect, dry: bool, p: Page) -> f32 {
         rows(&mut l, p);
         return l.a.h;
     }
-    for p in Page::ALL {
+    for p in Page::EVERY {
         l.find = Some(Find { page: Some(p), section: "" });
         rows(&mut l, p);
     }
@@ -271,6 +272,8 @@ macro_rules! picks {
         &[$(($label, $cur == $val, Rc::new(|c: &mut Config| c.$a.$b = $val) as Change)),+]
     };
 }
+#[path = "../extras/page.rs"]
+mod extras;
 
 pub fn calendar_name(of: Calendar) -> &'static str {
     match of {
@@ -334,6 +337,7 @@ pub fn island_name(i: Island) -> &'static str {
 /// The keys whose settings are on a page.
 fn keys_of(p: Page) -> &'static [&'static str] {
     match p {
+        Page::Extras => extras::KEYS,
         Page::General => &[
             "general.language",
             "general.size",
@@ -489,7 +493,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
 /// What starts over with a page and what that is called. With About it is everything that is on a page.
 pub fn reset(p: Page) -> (&'static str, Vec<&'static str>) {
     match p {
-        Page::About => (tr("Reset all settings"), Page::ALL.into_iter().flat_map(keys_of).copied().collect()),
+        Page::About => (tr("Reset all settings"), Page::EVERY.into_iter().flat_map(keys_of).copied().collect()),
         p => (tr("Reset this page"), keys_of(p).into()),
     }
 }
@@ -506,6 +510,7 @@ fn rows(l: &mut List, p: Page) {
 }
 fn page_rows(l: &mut List, p: Page) {
     match p {
+        Page::Extras => extras::rows(l),
         Page::General => general(l),
         Page::Look => look(l),
         Page::Bar => bar(l),

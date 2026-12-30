@@ -210,6 +210,7 @@ impl App {
         self.set_field(Some(Field::Clips));
     }
     pub fn sort_clips(&mut self, s: Sort) {
+        self.st.extras.signs.open = false;
         self.st.sort = s;
         self.first_clip();
     }
@@ -221,6 +222,9 @@ impl App {
     }
     /// Another list: begin at its top.
     pub fn first_clip(&mut self) {
+        if self.first_sign() {
+            return;
+        }
         self.st.peek = false;
         self.st.clips.clear();
         self.list_clips();
@@ -230,6 +234,7 @@ impl App {
     }
     /// The pointer has moved: what it is on is selected.
     pub fn point_clip(&mut self) {
+        self.point_sign();
         if self.panel() != Some(&What::Clips) || self.shown.menu.is_some() {
             return;
         }
@@ -242,6 +247,9 @@ impl App {
     }
     /// The keyboard in the list; `false` when the key means nothing there.
     pub fn clips_key(&mut self, k: VIRTUAL_KEY, ctrl: bool) -> bool {
+        if let Some(used) = self.signs_key(k, ctrl) {
+            return used;
+        }
         if self.panel() != Some(&What::Clips) || self.focus.is_some() || self.shown.menu.is_some() {
             return false;
         }
