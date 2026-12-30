@@ -19,6 +19,7 @@ jobs:
         run: .github/fork/order.ps1
       # How it was before 0.7.117, to see that this finds something. It should say BAD.
       - shell: pwsh
+        if: always()
         continue-on-error: true
         run: |
           Invoke-WebRequest https://github.com/smattoir/smooth/releases/download/v0.7.116/smooth.exe -OutFile old.exe

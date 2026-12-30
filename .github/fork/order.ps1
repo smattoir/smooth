@@ -32,13 +32,16 @@ $two = [O]::All() | Where-Object { [O]::Name($_) -eq 'Two' } | Select-Object -Fi
 "Alpha: $([O]::Alpha($one)) and $([O]::Alpha($two))"
 $bad = 0
 if ([O]::Alpha($one) -eq 255) { $bad++; 'BAD  nothing shines through at all' }
-foreach ($h in $one, $two, $one, $two) {
-  # To the front without being activated, which Windows does not call a new window in front.
-  [void][O]::SetWindowPos($h, 0, 0, 0, 0, 0, 0x13)
+foreach ($n in 1..4) {
+  # The one in front goes right behind the other, and so between that and its glass. No window is activated by it.
+  $first = [O]::All() | Where-Object { $_ -in $one, $two } | Select-Object -First 1
+  $h = if ($first -eq $one) { $two } else { $one }
+  $before = Order
+  [void][O]::SetWindowPos($first, $h, 0, 0, 0, 0, 0x13)
   Start-Sleep -Milliseconds 300; $soon = Order
   Start-Sleep -Milliseconds 1500; $late = Order
-  $ok = $late -match '^(One|Two) glass (One|Two) glass$'
-  "{0}  {1} raised: after 0.3 s [{2}], after 1.8 s [{3}]" -f $(if ($ok) { 'ok ' } else { 'BAD' }), [O]::Name($h), $soon, $late
+  $ok = $late -match '^(One|Two) glass (One|Two) glass' -and $late.Substring(0, 3) -ne $before.Substring(0, 3)
+  "{0}  {1} to the front: before [$before], after 0.3 s [{2}], after 1.8 s [{3}]" -f $(if ($ok) { 'ok ' } else { 'BAD' }), [O]::Name($h), $soon, $late
   if (!$ok) { $bad++ }
 }
 & (Resolve-Path $Exe).Path --quit
