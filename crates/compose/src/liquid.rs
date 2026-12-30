@@ -61,6 +61,9 @@ impl LiquidStyle {
     }
 }
 
+/// Glass no higher than this has no room for the bevel: its two edges would lie on each other.
+const SMALL: f32 = 31.0;
+
 impl GlassStyle {
     /// Attach Liquid Glass optical textures and dynamic backdrop saturation to this shared `GlassStyle`.
     pub fn with_liquid(mut self, gfx: &Rc<Gfx>, scale: f32, dark: bool, optics: LiquidOptics) -> Result<Self> {
@@ -151,10 +154,10 @@ impl LiquidLayer {
         Ok(Self { lens, bezel, glow, glow_brush, flare, flare_brush, lit: Cell::new(false), scale: Cell::new(1.0), enabled: Cell::new(false) })
     }
 
-    fn apply(&self, gfx: &Rc<Gfx>, s: &GlassStyle, p: &Palette) -> Result<()> {
+    fn apply(&self, gfx: &Rc<Gfx>, s: &GlassStyle, p: &Palette, small: bool) -> Result<()> {
         let c = &gfx.compositor;
         let ls = &s.liquid;
-        let active = ls.active() && p.edge.is_none();
+        let active = ls.active() && p.edge.is_none() && !small;
         self.enabled.set(active);
         if !active {
             self.lens.SetIsVisible(false)?;
@@ -279,12 +282,16 @@ impl LiquidLayer {
 }
 
 impl Glass {
+    /// For tips: glass without the bevel. Say it before `style`.
+    pub fn small(&self) {
+        self.small.set(true);
+    }
     pub(crate) fn style_liquid(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
-        if s.liquid.active() && p.edge.is_none() && self.liquid.borrow().is_none() {
+        if s.liquid.active() && !self.small.get() && p.edge.is_none() && self.liquid.borrow().is_none() {
             self.liquid.replace(Some(LiquidLayer::new(self)?));
         }
         if let Some(l) = &*self.liquid.borrow() {
-            l.apply(&self.gfx, s, p)?;
+            l.apply(&self.gfx, s, p, self.small.get())?;
         }
         Ok(())
     }
@@ -418,7 +425,7 @@ pub(crate) fn bezel_pixels(n: u32, band: f32, corner: f32, scale: f32, dark: boo
 /// Offscreen Direct2D approximation of the Liquid Glass bevel + chromatic diffraction for `--render` previews.
 pub fn paint_preview(p: &Painter, r: Rect, radius: f32, dark: bool, o: LiquidOptics) {
     let refract = o.refract.clamp(0.0, 1.0);
-    if refract <= 0.01 {
+    if refract <= 0.01 || r.h <= SMALL {
         return;
     }
     let shine = o.shine.clamp(0.0, 1.0);

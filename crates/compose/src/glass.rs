@@ -109,6 +109,7 @@ pub struct Glass {
     pub(crate) line_geo: CompositionRoundedRectangleGeometry,
     pub(crate) overlay: (f32, f32),
     pub(crate) liquid: RefCell<Option<crate::liquid::LiquidLayer>>,
+    pub(crate) small: Cell<bool>,
     /// Clipped to the shape; its origin is the overlay's origin.
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
@@ -194,6 +195,7 @@ impl Glass {
             line_geo: line,
             overlay,
             liquid: RefCell::new(None),
+            small: Cell::new(false),
             content,
             above,
             anchor: Cell::new((0.0, 0.0)),

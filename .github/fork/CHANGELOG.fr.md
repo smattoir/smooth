@@ -2,6 +2,18 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.114
+
+### Modifié
+
+- La teinte Liquid Glass suit d'office votre couleur d'accentuation. Vous pouvez en choisir une autre ou la désactiver, et les réglages disent laquelle est choisie.
+- La teinte se voit mieux, même à faible intensité.
+
+### Corrigé
+
+- Choisir une autre teinte change tout de suite la barre et les panneaux. Avant, rien ne bougeait tant qu'un autre réglage ne changeait pas.
+- Les petites bulles au-dessus des boutons n'ont plus un bord de verre trop épais pour elles.
+
 ## 0.7.113
 
 ### Corrigé

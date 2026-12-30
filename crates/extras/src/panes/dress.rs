@@ -54,6 +54,11 @@ pub fn liquid_color(x: &Extras, p: &Palette) -> Option<Color> {
     }
 }
 
+/// How much of the tint is mixed in, 0..=1. A little of it hardly shows on glass, so the low end rises faster.
+pub fn liquid_strength(x: &Extras) -> f32 {
+    (x.liquid_tint_strength.min(100) as f32 / 100.0).powf(0.7)
+}
+
 impl Want {
     pub fn new(x: &Extras, p: &Palette) -> Want {
         let second = Color::parse(&x.second).unwrap_or_else(|| beside(p.accent));
@@ -62,7 +67,7 @@ impl Want {
         let line_width = x.line_width.clamp(1, 6) as f32;
         let (line, quiet, tint) = if x.outline == Outline::Glass {
             let custom = liquid_color(x, p);
-            let ts = x.liquid_tint_strength.min(100) as f32 / 100.0;
+            let ts = liquid_strength(x);
             let rim_tint = custom.unwrap_or(p.accent);
             let line = if p.dark {
                 (Color::WHITE.mix(rim_tint, if custom.is_some() { 0.28 * ts } else { 0.0 }).alpha(0.28 + 0.56 * shine), rim_tint.mix(Color::WHITE, 0.55).alpha(0.16 + 0.28 * shine))

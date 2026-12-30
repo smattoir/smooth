@@ -3520,7 +3520,7 @@ impl App {
         if was.look != now.look
             || was.general.language != now.general.language
             || was.bar.round_icons != now.bar.round_icons
-            || (was.extras.glass_shine, was.extras.outline, was.extras.blend, &was.extras.second) != (now.extras.glass_shine, now.extras.outline, now.extras.blend, &now.extras.second)
+            || crate::extras::themes::drawn(&was) != crate::extras::themes::drawn(&now)
         {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);

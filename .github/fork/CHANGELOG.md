@@ -4,6 +4,19 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.114
+
+### Changed
+
+- The Liquid Glass tint follows your accent colour from the start. You can pick another colour or switch it off, and the settings say
+  which one is chosen.
+- The tint is easier to see, even at a low strength.
+
+### Fixed
+
+- Choosing another tint changes the bar and the panels right away. Before, nothing happened until something else was changed.
+- The small tips over buttons no longer have a glass edge that is too thick for them.
+
 ## 0.7.113
 
 ### Fixed

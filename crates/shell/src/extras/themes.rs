@@ -9,10 +9,11 @@ use crate::views::topic;
 use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::config::{Border, Config, Glass, Theme};
 use smooth_core::extras::{Bars, Corners, Outline};
+use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_extras::kept::Yours;
 use smooth_extras::lang::xt;
-use smooth_extras::panes::{cursors, dress::Want, system, windhawk, Panes};
+use smooth_extras::panes::{cursors, dress::liquid_strength, dress::Want, system, windhawk, Panes};
 use smooth_platform::image::Pixels;
 
 const PAD: f32 = 18.0;
@@ -72,8 +73,8 @@ const fn ready(
         glass_shine,
         glass_vivid,
         line_width,
-        liquid_tint: "",
-        liquid_tint_strength: 24,
+        liquid_tint: "auto",
+        liquid_tint_strength: 50,
         liquid_refract,
         tint,
     }
@@ -92,17 +93,8 @@ pub static ALL: [Ready; 11] = [
     ready("Rose", (Theme::Light, Glass::Live, Border::Normal, 0.55), ("#d6457f", "#f08a5d"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false, 65, 155, 2, 0)),
 ];
 /// Curated Liquid Glass tints: `(config value, swatch display name)`.
-pub const LIQUID_TINTS: &[(&str, &str)] = &[
-    ("", "Crystal"),
-    ("auto", "Automatic"),
-    ("#60a5fa", "Ice blue"),
-    ("#38bdf8", "Cyan"),
-    ("#a78bfa", "Amethyst"),
-    ("#f472b6", "Rose"),
-    ("#34d399", "Emerald"),
-    ("#fbbf24", "Amber"),
-    ("#1e293b", "Smoked"),
-];
+pub const LIQUID_TINTS: &[(&str, &str)] =
+    &[("auto", "Accent"), ("", "Off"), ("#60a5fa", "Ice blue"), ("#38bdf8", "Cyan"), ("#a78bfa", "Amethyst"), ("#f472b6", "Rose"), ("#34d399", "Emerald"), ("#fbbf24", "Amber"), ("#1e293b", "Smoked")];
 impl Ready {
     fn put(&self, c: &mut Config) {
         (c.look.theme, c.look.glass, c.look.border, c.look.accent, c.look.tint) = (self.theme, self.glass, self.border, self.accent.into(), self.tint);
@@ -295,7 +287,7 @@ pub fn draw_tint_swatches(ui: &mut Ui, row: &mut Rect) {
         x -= 27.0;
         let on = cur.eq_ignore_ascii_case(hex);
         let col = if hex.is_empty() {
-            Color::WHITE.alpha(if st.pal.dark { 0.22 } else { 0.85 })
+            Color::WHITE.alpha(if st.pal.dark { 0.08 } else { 0.60 })
         } else if hex == "auto" {
             st.accent
         } else {
@@ -304,6 +296,7 @@ pub fn draw_tint_swatches(ui: &mut Ui, row: &mut Rect) {
         ui.p.circle(r.cx(), r.cy(), 9.0, col);
         if hex.is_empty() {
             ui.p.ring(r.cx(), r.cy(), 8.8, 1.2, 1.0, c.dim, c.dim);
+            ui.p.contours(&[vec![(-6.7, 5.7), (5.7, -6.7), (6.7, -5.7), (-5.7, 6.7)].into_iter().map(|(x, y)| (12.0 + x, 12.0 + y)).collect()], r, c.dim);
         } else if hex == "auto" {
             ui.center("A", r, 10.5, 600, rgb(0x101014));
         }
@@ -320,8 +313,7 @@ pub fn draw_tint_swatches(ui: &mut Ui, row: &mut Rect) {
 }
 fn tint_name(en: &str) -> &'static str {
     match en {
-        "Crystal" => xt("Crystal"),
-        "Automatic" => xt("Auto"),
+        "Accent" => tr("Accent"),
         "Ice blue" => xt("Ice blue"),
         "Cyan" => xt("Cyan"),
         "Amethyst" => xt("Amethyst"),
@@ -329,8 +321,18 @@ fn tint_name(en: &str) -> &'static str {
         "Emerald" => xt("Emerald"),
         "Amber" => xt("Amber"),
         "Smoked" => xt("Smoked"),
-        _ => xt("Crystal"),
+        _ => tr("Off"),
     }
+}
+/// The tint that is chosen, in words.
+pub fn tint_now(cfg: &Config) -> &str {
+    let own = cfg.extras.liquid_tint.as_str();
+    LIQUID_TINTS.iter().find(|t| t.0.eq_ignore_ascii_case(own)).map_or(own, |t| tint_name(t.1))
+}
+/// Everything of the fork's settings that the glass of the bar and the panels is drawn with.
+pub fn drawn(c: &Config) -> impl PartialEq + use<> {
+    let x = &c.extras;
+    ((x.outline, x.blend, x.second.clone()), (x.glass_shine, x.glass_vivid, x.liquid_refract), (x.liquid_tint.clone(), x.liquid_tint_strength))
 }
 pub fn body(ui: &mut Ui) {
     let st = ui.st;
@@ -382,7 +384,7 @@ fn theme(ui: &mut Ui, i: Option<usize>, r: Rect) {
             let ground = |k: Color| if dark { k.mix(Color::BLACK, 0.58) } else { k.mix(Color::WHITE, 0.52) };
             if t.outline == Outline::Glass {
                 let custom = smooth_extras::panes::dress::liquid_color(&st.cfg.extras, &p);
-                let ts = if custom.is_some() { st.cfg.extras.liquid_tint_strength.min(100) as f32 / 100.0 } else { 0.0 };
+                let ts = if custom.is_some() { liquid_strength(&st.cfg.extras) } else { 0.0 };
                 let sky = custom.unwrap_or_else(|| if dark { first.mix(rgb(0x1f3a5f), 0.45) } else { first.mix(rgb(0xdbeafe), 0.55) });
                 ui.p.fill_gradient(q, ROUND - 1.0, &[(0.0, ground(first)), (1.0, ground(sky))], true);
                 ui.p.fill_gradient(w.inset(-1.8, -1.8), 7.8, &[(0.0, rgb(0x8ae0ff).alpha(0.75)), (0.5, want.line.0), (1.0, rgb(0xf5b2ff).alpha(0.62))], true);
@@ -460,7 +462,7 @@ pub fn optics(cfg: &Config, pal: &Palette) -> smooth_compose::LiquidOptics {
         refract: if liquid_mode && pal.edge.is_none() { x.liquid_refract.min(100) as f32 / 100.0 } else { 0.0 },
         shine: x.glass_shine.min(100) as f32 / 100.0,
         tint,
-        tint_strength: if tint.is_some() { x.liquid_tint_strength.min(100) as f32 / 100.0 } else { 0.0 },
+        tint_strength: if tint.is_some() { liquid_strength(x) } else { 0.0 },
     }
 }
 
@@ -470,7 +472,7 @@ pub fn shine(cfg: &Config, pal: &mut Palette) {
     let s = x.glass_shine.min(100) as f32 / 100.0;
     if x.outline == Outline::Glass || (cfg.look.glass == Glass::Live && cfg.look.border == Border::Clear && s > 0.0) {
         let custom = smooth_extras::panes::dress::liquid_color(x, pal);
-        let ts = if custom.is_some() { x.liquid_tint_strength.min(100) as f32 / 100.0 } else { 0.0 };
+        let ts = if custom.is_some() { liquid_strength(x) } else { 0.0 };
         if cfg.look.glass == Glass::Live {
             // Keep Liquid Glass genuinely clear while adding a soft glossy top catchlight and optional tint.
             let clear = if x.outline == Outline::Glass {
@@ -487,10 +489,10 @@ pub fn shine(cfg: &Config, pal: &mut Palette) {
             let mut top = pal.tint.0.mix(Color::WHITE, lift);
             let mut bot = pal.tint.1;
             if let Some(tc) = custom.filter(|_| ts > 0.01) {
-                top = top.mix(tc, (if pal.dark { 0.48 } else { 0.36 }) * ts);
-                bot = bot.mix(tc, (if pal.dark { 0.56 } else { 0.40 }) * ts);
-                a0 = (a0 + 0.16 * ts).min(0.72);
-                a1 = (a1 + 0.20 * ts).min(0.76);
+                top = top.mix(tc, (if pal.dark { 0.60 } else { 0.50 }) * ts);
+                bot = bot.mix(tc, (if pal.dark { 0.66 } else { 0.55 }) * ts);
+                a0 = (a0 + 0.26 * ts).min(0.72);
+                a1 = (a1 + 0.30 * ts).min(0.76);
             }
             pal.tint = (top.alpha(a0), bot.alpha(a1));
             if x.outline == Outline::Glass {
@@ -722,6 +724,19 @@ mod tests {
         y.put(&mut c);
         assert_eq!(Yours::of(&c), Yours::of(&was));
         assert!(!ALL.iter().any(|t| t.on(&c)));
+    }
+    #[test]
+    fn the_tint_is_the_accent_colour_and_every_change_of_it_is_drawn() {
+        let c = Config::default();
+        let p = Palette::new(true, rgb(0xff8800), 0.3);
+        assert_eq!(smooth_extras::panes::dress::liquid_color(&c.extras, &p), Some(p.accent));
+        let mut now = c.clone();
+        now.extras.liquid_tint = String::new();
+        assert!(drawn(&c) != drawn(&now));
+        now = c.clone();
+        now.extras.liquid_tint_strength += 1;
+        assert!(drawn(&c) != drawn(&now));
+        assert!(drawn(&c) == drawn(&c.clone()));
     }
     fn toml(c: &Config) -> String {
         c.text().unwrap()

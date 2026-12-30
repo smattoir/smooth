@@ -106,7 +106,8 @@ pub fn rows(l: &mut List) {
         let refract = x.liquid_refract.min(100);
         l.amount(xt("Refraction & diffraction"), &percent(refract as f32), refract as f32 / 100.0, Slide::Extra(ExtraBar::Refract));
         let sw_w = themes::LIQUID_TINTS.len() as f32 * 27.0 + 8.0;
-        if let Some(mut q) = l.row(xt("Liquid Glass tint"), xt("Crystal clear or tinted glass"), sw_w) {
+        let now = themes::tint_now(&l.ui.st.cfg).to_string();
+        if let Some(mut q) = l.row(xt("Liquid Glass tint"), &now, sw_w) {
             themes::draw_tint_swatches(l.ui, &mut q);
         }
         if !x.liquid_tint.is_empty() {
