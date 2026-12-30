@@ -271,7 +271,13 @@ pub fn draw(ui: &mut Ui, q: Quick) {
         }
         Quick::Sound => {
             let mut a = a;
-            head(ui, &mut a, tr("Sound"), None);
+            let mut h = a.cut_top(36.0);
+            a.cut_top(12.0);
+            ui.icon_button(h.cut_left(34.0).center(32.0, 32.0), g::BACK, tr("Back"), Act::Open(What::Quick(Quick::Main)));
+            h.cut_left(8.0);
+            let sb = crate::extras::sound::label();
+            ui.icon_button(h.cut_right(32.0).center(30.0, 30.0), g::MIC, sb, Act::Toggle(What::Extra(crate::extras::Extra::SoundBar))).tip = Some(sb.into());
+            ui.text(tr("Sound"), h, 15.0, 600, ui.c.text);
             let st = ui.st;
             ui.out.body = Some((a, 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)));
         }

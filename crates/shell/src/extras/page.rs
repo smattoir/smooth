@@ -32,6 +32,8 @@ pub const KEYS: &[&str] = &[
     "extras.board_volume",
     "extras.board_monitor",
     "extras.board_device",
+    "extras.board_monitor_device",
+    "extras.board_bar",
     "extras.auto_update",
     "extras.follow",
     "extras.look",
@@ -128,6 +130,7 @@ pub fn rows(l: &mut List) {
     l.toggle(xt("Windows takes over the colours"), xt("Light or dark, and the accent colour"), x.follow, |c| c.extras.follow ^= true);
     l.section(xt("Audio"));
     l.button(xt("Audio & Soundboard"), xt("Mic soundboard, per-app output routing and VU-meters"), xt("Choose"), Act::Open(What::Extra(Extra::Sound)));
+    l.toggle(xt("Soundboard button on the bar"), xt("Quick access to your favourite sounds right above the bar"), x.board_bar, |c| c.extras.board_bar ^= true);
     l.toggle(xt("Private listening"), xt("Mutes automatically if your headphones disconnect"), x.private_audio, |c| c.extras.private_audio ^= true);
     l.section(xt("Files"));
     l.toggle(xt("Space shows the chosen file"), xt("In Explorer and on the desktop, without opening a program"), x.look, |c| c.extras.look ^= true);

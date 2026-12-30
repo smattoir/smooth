@@ -1,6 +1,7 @@
-//! Audio extras: Soundboard for the microphone (dual output to virtual cable + local monitor),
+//! Audio extras: Soundboard for the microphone (dual output to virtual cable + selectable local monitor),
 //! online Soundboard libraries (Voicemod Tuna with thumbnails + MyInstants FR/Classics),
-//! per-application output routing, live VU-meters, window-preview audio controls, and headphone private listening.
+//! compact bar quick-access flyout with favourites, per-application output routing, live VU-meters,
+//! window-preview audio controls, and headphone private listening.
 use super::{Bar as ExtraBar, Beat, Do, Extra, News, Text};
 use crate::app::{App, Tick};
 use crate::jobs::Msg;
@@ -26,6 +27,11 @@ const ACROSS: usize = 3;
 const TILE_H: f32 = 64.0;
 const BETWEEN: f32 = 8.0;
 const ROUTE_ROW: f32 = 94.0;
+const BAR_PAD: f32 = 14.0;
+const BAR_W: f32 = 368.0;
+const BAR_TILE_H: f32 = 48.0;
+const STAR_OFF: char = '\u{E734}';
+const STAR_ON: char = '\u{E735}';
 /// Height added at the bottom of a window-preview popup when the app has audio.
 pub const PREVIEW_H: f32 = 38.0;
 const PANEL: What = What::Extra(Extra::Sound);
@@ -46,19 +52,25 @@ pub enum Step {
     Tab(Tab),
     /// Open panel directly on the Routing tab.
     OpenRouting,
+    /// Open the full Soundboard window (optionally directly on a tab).
+    OpenFull(Tab),
     AddClips,
     Play(usize),
+    ToggleFav(usize),
+    FavOnly(bool),
     Remove(usize),
     StopAll,
     /// Cycle the Soundboard microphone output device.
     CycleDevice,
+    /// Cycle the local monitor / preview output device (`""` = Windows default).
+    CycleMonitorDevice,
     /// Route `exe` to `device_id` (`""` = Windows default).
     Route(String, String),
     /// Online library controls.
     Source(Source),
     Category(Category),
     Search,
-    /// Preview an online sound in headphones only (never routed to the virtual mic).
+    /// Preview an online sound on the monitor device only (never routed to the virtual mic).
     PreviewOnline(usize),
     /// Download an online sound into the local Soundboard pads.
     DownloadOnline(usize),
@@ -78,6 +90,7 @@ pub enum Event {
 #[derive(Default)]
 pub struct Sound {
     pub tab: Tab,
+    pub fav_only: bool,
     pub peaks: HashMap<String, f32>,
     pub routes: HashMap<String, String>,
     pub playing: bool,
@@ -104,15 +117,28 @@ pub struct Own {
 fn act(s: Step) -> Act {
     Act::Extra(Do::Sound(s))
 }
+pub fn label() -> &'static str {
+    xt("Soundboard")
+}
 pub fn title() -> String {
     xt("Audio & Soundboard").into()
 }
 pub fn key(st: &State) -> (String, String) {
     let s = &st.extras.sound;
-    ("sound".into(), format!("{:?}:{:?}:{:?}", s.tab, s.source, s.category))
+    ("sound".into(), format!("{:?}:{}:{:?}:{:?}", s.tab, s.fav_only, s.source, s.category))
+}
+pub fn key_bar(st: &State) -> (String, String) {
+    ("soundbar".into(), st.extras.sound.fav_only.to_string())
 }
 pub fn size(ctx: Ctx) -> (f32, f32) {
     (680.0f32.min(ctx.w - 40.0), 560.0f32.min(ctx.h - 90.0))
+}
+pub fn size_bar(st: &State, ctx: Ctx) -> (f32, f32) {
+    let n = visible_pads(st, st.extras.sound.fav_only).len();
+    let rows = n.div_ceil(2).clamp(1, 5);
+    let body = if n == 0 { 110.0 } else { rows as f32 * (BAR_TILE_H + BETWEEN) - BETWEEN };
+    let h = (BAR_PAD * 2.0 + 32.0 + 10.0 + body + 10.0 + 28.0).min(ctx.h - 90.0);
+    (BAR_W.min(ctx.w - 24.0), h)
 }
 /// Load a Soundboard cover thumbnail on the icon worker thread.
 pub fn picture(src: &str) -> Option<Pixels> {
@@ -135,6 +161,17 @@ pub fn show(st: &mut State, view: &str) {
             OnlineSound { title: "MLG Airhorn".into(), mp3_url: "https://cdn.voicemod.net/4.mp3".into(), color: "#f59e0b".into(), image_url: None, source: Source::Tuna },
             OnlineSound { title: "Sad Violin".into(), mp3_url: "https://cdn.voicemod.net/5.mp3".into(), color: "#a855f7".into(), image_url: None, source: Source::Tuna },
             OnlineSound { title: "Nani?!".into(), mp3_url: "https://cdn.voicemod.net/6.mp3".into(), color: "#ec4899".into(), image_url: None, source: Source::Tuna },
+        ];
+    }
+}
+/// For `render`: `soundbar` (compact bar flyout).
+pub fn show_bar(st: &mut State) {
+    if st.extras.kept.pads.is_empty() {
+        st.extras.kept.pads = vec![
+            Pad { name: "Vine Boom".into(), path: "vine.mp3".into(), cover: None, color: Some("#3b82f6".into()), favorite: true },
+            Pad { name: "Bruh".into(), path: "bruh.mp3".into(), cover: None, color: Some("#e5533d".into()), favorite: true },
+            Pad { name: "Ah !".into(), path: "ah.mp3".into(), cover: None, color: Some("#10b981".into()), favorite: true },
+            Pad { name: "Airhorn".into(), path: "horn.mp3".into(), cover: None, color: Some("#f59e0b".into()), favorite: false },
         ];
     }
 }
@@ -168,10 +205,37 @@ fn selected_device(st: &State) -> Option<&Device> {
     ordered_devices(st).into_iter().find(|d| is_virtual_cable(&d.name)).or_else(|| st.sound.devices.iter().find(|d| d.id == st.sound.device)).or_else(|| st.sound.devices.first())
 }
 
+/// The local monitor / preview output device ID (`""` = Windows default output).
+fn monitor_device_id(st: &State) -> String {
+    let wanted = &st.cfg.extras.board_monitor_device;
+    if !wanted.is_empty() && st.sound.devices.iter().any(|d| d.id == *wanted) {
+        return wanted.clone();
+    }
+    st.sound.device.clone()
+}
+
+/// Label for the local monitor / preview device button.
+fn monitor_device_label(st: &State) -> String {
+    let wanted = &st.cfg.extras.board_monitor_device;
+    if !wanted.is_empty() {
+        if let Some(d) = st.sound.devices.iter().find(|d| d.id == *wanted) {
+            return short_device(&d.name);
+        }
+    }
+    xt("Default").to_string()
+}
+
+/// Pads ordered with favourites first, optionally filtered to favourites only.
+fn visible_pads(st: &State, fav_only: bool) -> Vec<(usize, &Pad)> {
+    let mut list: Vec<(usize, &Pad)> = st.extras.kept.pads.iter().enumerate().filter(|(_, p)| !fav_only || p.favorite).collect();
+    list.sort_by_key(|(i, p)| (!p.favorite, *i));
+    list
+}
+
 fn short_device(name: &str) -> String {
     let head = name.split(" (").next().unwrap_or(name).trim();
-    if head.chars().count() > 22 {
-        format!("{}…", head.chars().take(21).collect::<String>())
+    if head.chars().count() > 20 {
+        format!("{}…", head.chars().take(19).collect::<String>())
     } else {
         head.to_string()
     }
@@ -209,14 +273,16 @@ pub fn draw(ui: &mut Ui) {
 fn draw_board(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let s = &st.extras.sound;
-    let ctl = a.cut_top(86.0);
+    let ctl = a.cut_top(122.0);
     ui.plate(ctl, 12.0, c.card);
     let mut inner = ctl.inset(12.0, 8.0);
+
+    // Row 1: Microphone / virtual cable output.
     let mut r1 = inner.cut_top(32.0);
     let dev = selected_device(st);
     let has_cable = st.sound.devices.iter().any(|d| is_virtual_cable(&d.name));
     let dev_label = dev.map_or_else(|| xt("No output").to_string(), |d| short_device(&d.name));
-    let btn_w = (ui.p.measure(&dev_label, 12.5, 600) + 48.0).clamp(110.0, 240.0);
+    let btn_w = (ui.p.measure(&dev_label, 12.5, 600) + 48.0).clamp(110.0, 230.0);
     ui.button(r1.cut_right(btn_w), Some(g::MIC), &dev_label, Kind::Normal, act(Step::CycleDevice));
     if !has_cable {
         r1.cut_right(6.0);
@@ -226,18 +292,30 @@ fn draw_board(ui: &mut Ui, mut a: Rect) {
     r1.cut_right(8.0);
     ui.text(xt("Microphone output"), r1, 13.0, 600, c.text);
 
-    inner.cut_top(6.0);
-    let mut r2 = inner.cut_top(30.0);
+    // Row 2: Local monitor toggle + selectable monitor device (Default if unset).
+    inner.cut_top(5.0);
+    let mut r2 = inner.cut_top(32.0);
     let mon = st.cfg.extras.board_monitor;
     let mon_label = xt("Hear locally");
     let mon_w = ui.p.measure(mon_label, 12.5, 600) + 56.0;
-    let mon_r = r2.cut_left(mon_w);
-    ui.button(mon_r, Some(if mon { g::CHECK } else { g::SPEAKER }), mon_label, if mon { Kind::Primary } else { Kind::Normal }, Act::Set(Rc::new(|c| c.extras.board_monitor ^= true)));
-    r2.cut_left(14.0);
+    ui.button(r2.cut_left(mon_w), Some(if mon { g::CHECK } else { g::SPEAKER }), mon_label, if mon { Kind::Primary } else { Kind::Normal }, Act::Set(Rc::new(|c| c.extras.board_monitor ^= true)));
+    let mdev_lbl = monitor_device_label(st);
+    let mdev_w = (ui.p.measure(&mdev_lbl, 12.5, 600) + 48.0).clamp(110.0, 230.0);
+    ui.button(r2.cut_right(mdev_w), Some(g::HEADPHONES), &mdev_lbl, Kind::Normal, act(Step::CycleMonitorDevice));
+    r2.cut_right(8.0);
+    ui.right(xt("Monitor device"), r2, 12.0, 400, c.dim);
+
+    // Row 3: All / Favourites filter + Volume slider.
+    inner.cut_top(5.0);
+    let mut r3 = inner.cut_top(30.0);
+    let filter: [(String, bool, Act); 2] = [(xt("All").into(), !s.fav_only, act(Step::FavOnly(false))), (xt("Favourites").into(), s.fav_only, act(Step::FavOnly(true)))];
+    let fw = (filter.iter().map(|t| ui.p.measure(&t.0, 12.0, 600) + 24.0).sum::<f32>()).clamp(150.0, 210.0);
+    ui.segments(r3.cut_left(fw), &filter);
+    r3.cut_left(14.0);
     let vol = st.cfg.extras.board_volume.min(100);
-    ui.right(&percent(vol as f32), r2.cut_right(44.0), 12.5, 600, c.dim);
-    r2.cut_right(6.0);
-    ui.slider(r2, vol as f32 / 100.0, None, xt("Soundboard volume"), Slide::Extra(ExtraBar::BoardVolume));
+    ui.right(&percent(vol as f32), r3.cut_right(44.0), 12.5, 600, c.dim);
+    r3.cut_right(6.0);
+    ui.slider(r3, vol as f32 / 100.0, None, xt("Soundboard volume"), Slide::Extra(ExtraBar::BoardVolume));
     a.cut_top(GAP);
 
     let mut foot = a.cut_bottom(LINE);
@@ -259,12 +337,89 @@ fn draw_board(ui: &mut Ui, mut a: Rect) {
     let note = s.error.as_deref().unwrap_or_else(|| if has_cable { xt("Select CABLE Output as your mic in Discord or games") } else { xt("Install free VB-Cable to route clips into your mic") });
     ui.text(note, foot, 12.0, 400, if s.error.is_some() { c.warn } else { c.dim });
 
-    let n = st.extras.kept.pads.len();
-    if n == 0 {
-        ui.empty(a, g::MIC, xt("No sounds yet"), xt("Add local clips or browse Online libraries"));
+    let list = visible_pads(st, s.fav_only);
+    if list.is_empty() {
+        if s.fav_only && !st.extras.kept.pads.is_empty() {
+            ui.empty(a, STAR_OFF, xt("No favourite sounds yet"), xt("Click the star on any sound to pin it here"));
+        } else {
+            ui.empty(a, g::MIC, xt("No sounds yet"), xt("Add local clips or browse Online libraries"));
+        }
     } else {
-        let rows = n.div_ceil(ACROSS);
+        let rows = list.len().div_ceil(ACROSS);
         ui.out.body = Some((a, rows as f32 * (TILE_H + BETWEEN) - BETWEEN));
+    }
+}
+
+/// Compact quick-access Soundboard flyout anchored directly above the bar.
+pub fn draw_bar(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let s = &st.extras.sound;
+    let mut a = ui.p.area().inset(BAR_PAD, BAR_PAD);
+    let mut top = a.cut_top(32.0);
+    ui.icon_button(top.cut_right(30.0).center(28.0, 28.0), g::SETTINGS, xt("Open full Soundboard"), act(Step::OpenFull(Tab::Board))).tip = Some(xt("Open full Soundboard").into());
+    if s.playing {
+        top.cut_right(4.0);
+        ui.icon_button(top.cut_right(30.0).center(28.0, 28.0), g::STOP, xt("Stop all"), act(Step::StopAll)).tip = Some(xt("Stop all").into());
+    }
+    top.cut_right(6.0);
+    let filter: [(String, bool, Act); 2] = [(xt("Favourites").into(), s.fav_only, act(Step::FavOnly(true))), (xt("All").into(), !s.fav_only, act(Step::FavOnly(false)))];
+    let fw = (filter.iter().map(|t| ui.p.measure(&t.0, 11.5, 600) + 20.0).sum::<f32>()).clamp(132.0, 172.0);
+    ui.segments(top.cut_right(fw), &filter);
+    ui.text(xt("Soundboard"), top, 15.0, 600, c.text);
+    a.cut_top(10.0);
+
+    let mut foot = a.cut_bottom(28.0);
+    a.cut_bottom(10.0);
+    let ol = xt("Online");
+    let ow = ui.p.measure(ol, 13.0, 600) + 52.0;
+    ui.button(foot.cut_right(ow), Some(g::GLOBE), ol, Kind::Normal, act(Step::OpenFull(Tab::Online)));
+    foot.cut_right(8.0);
+    let mdev = monitor_device_label(st);
+    let mw = (ui.p.measure(&mdev, 13.0, 600) + 56.0).min(foot.w);
+    ui.button(foot.cut_left(mw), Some(g::HEADPHONES), &mdev, Kind::Normal, act(Step::CycleMonitorDevice)).tip = Some(xt("Monitor device").into());
+
+    let list = visible_pads(st, s.fav_only);
+    if list.is_empty() {
+        if s.fav_only && !st.extras.kept.pads.is_empty() {
+            ui.empty(a, STAR_OFF, xt("No favourite sounds yet"), xt("Click the star on any sound to pin it here"));
+        } else {
+            ui.empty(a, g::MIC, xt("No sounds yet"), xt("Add local clips or browse Online libraries"));
+        }
+    } else {
+        let rows = list.len().div_ceil(2);
+        ui.out.body = Some((a, rows as f32 * (BAR_TILE_H + BETWEEN) - BETWEEN));
+    }
+}
+
+pub fn body_bar(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let a = ui.p.area();
+    let list = visible_pads(st, st.extras.sound.fav_only);
+    let one = (a.w - BETWEEN) / 2.0;
+    for (pos, (idx, pad)) in list.into_iter().enumerate() {
+        let r = rect((pos % 2) as f32 * (one + BETWEEN), (pos / 2) as f32 * (BAR_TILE_H + BETWEEN), one, BAR_TILE_H);
+        if !ui.p.sees(r) {
+            continue;
+        }
+        ui.plate(r, 11.0, c.card);
+        let fav_r = rect(r.right() - 26.0, r.cy() - 11.0, 22.0, 22.0);
+        let fav_tip = if pad.favorite { xt("Remove from favourites") } else { xt("Add to favourites") };
+        ui.p.icon(if pad.favorite { STAR_ON } else { STAR_OFF }, fav_r, 12.0, if pad.favorite { c.accent } else { c.faint });
+        ui.spot(fav_r, fav_tip, 7.0, act(Step::ToggleFav(idx))).tip = Some(fav_tip.into());
+
+        let play_r = rect(r.x, r.y, r.w - 28.0, r.h);
+        let mut inner = play_r.inset(8.0, 7.0);
+        let art = inner.cut_left(30.0).center(28.0, 28.0);
+        let badge = pad.color.as_deref().and_then(Color::parse).unwrap_or(c.accent);
+        if let Some(cover) = pad.cover.as_deref().and_then(|p| st.icon(&format!("{PICTURES}{p}"))) {
+            ui.p.image(&cover, art, 7.0, 1.0);
+        } else {
+            ui.p.fill(art, 7.0, badge.alpha(0.24));
+            ui.p.icon(g::PLAY, art, 12.5, badge);
+        }
+        inner.cut_left(7.0);
+        ui.text(&pad.name, inner, 12.0, 600, c.text);
+        ui.spot(play_r, &pad.name, 11.0, act(Step::Play(idx)));
     }
 }
 
@@ -289,6 +444,10 @@ fn draw_online(ui: &mut Ui, mut a: Rect) {
 
     let mut foot = a.cut_bottom(LINE);
     a.cut_bottom(GAP);
+    let mdev = monitor_device_label(st);
+    let mw = (ui.p.measure(&mdev, 12.0, 600) + 42.0).clamp(96.0, 190.0);
+    ui.button(foot.cut_right(mw), Some(g::HEADPHONES), &mdev, Kind::Normal, act(Step::CycleMonitorDevice)).tip = Some(xt("Monitor device").into());
+    foot.cut_right(8.0);
     if s.playing {
         let stp = xt("Stop all");
         let sw = ui.p.measure(stp, 13.0, 600) + 32.0;
@@ -336,26 +495,27 @@ pub fn body(ui: &mut Ui) {
     let a = ui.p.area();
     match st.extras.sound.tab {
         Tab::Board => {
+            let list = visible_pads(st, st.extras.sound.fav_only);
             let one = (a.w - BETWEEN * (ACROSS - 1) as f32) / ACROSS as f32;
-            for (i, pad) in st.extras.kept.pads.iter().enumerate() {
-                let r = rect((i % ACROSS) as f32 * (one + BETWEEN), (i / ACROSS) as f32 * (TILE_H + BETWEEN), one, TILE_H);
+            for (pos, (i, pad)) in list.into_iter().enumerate() {
+                let r = rect((pos % ACROSS) as f32 * (one + BETWEEN), (pos / ACROSS) as f32 * (TILE_H + BETWEEN), one, TILE_H);
                 if !ui.p.sees(r) {
                     continue;
                 }
                 ui.plate(r, 12.0, c.card);
                 let del = rect(r.right() - 28.0, r.y + 6.0, 22.0, 22.0);
                 ui.icon_button(del, g::CLOSE, tr("Remove"), act(Step::Remove(i)));
-                let play_r = rect(r.x, r.y, r.w - 28.0, r.h);
+                let fav = rect(r.right() - 28.0, r.bottom() - 28.0, 22.0, 22.0);
+                let fav_tip = if pad.favorite { xt("Remove from favourites") } else { xt("Add to favourites") };
+                ui.p.icon(if pad.favorite { STAR_ON } else { STAR_OFF }, fav, 12.5, if pad.favorite { c.accent } else { c.faint });
+                ui.spot(fav, fav_tip, 7.0, act(Step::ToggleFav(i))).tip = Some(fav_tip.into());
+
+                let play_r = rect(r.x, r.y, r.w - 30.0, r.h);
                 let mut inner = play_r.inset(10.0, 10.0);
                 let art = inner.cut_left(38.0).center(36.0, 36.0);
                 let badge = pad.color.as_deref().and_then(Color::parse).unwrap_or(c.accent);
-                if let Some(cover) = pad.cover.as_deref() {
-                    if let Some(b) = st.icon(&format!("{PICTURES}{cover}")) {
-                        ui.p.image(&b, art, 8.0, 1.0);
-                    } else {
-                        ui.p.fill(art, 8.0, badge.alpha(0.22));
-                        ui.p.icon(g::PLAY, art, 15.0, badge);
-                    }
+                if let Some(cover) = pad.cover.as_deref().and_then(|p| st.icon(&format!("{PICTURES}{p}"))) {
+                    ui.p.image(&cover, art, 8.0, 1.0);
                 } else {
                     ui.p.fill(art, 8.0, badge.alpha(0.22));
                     ui.p.icon(g::PLAY, art, 15.0, badge);
@@ -401,7 +561,6 @@ pub fn body(ui: &mut Ui) {
                 }
                 inner.cut_left(8.0);
                 ui.text(&item.title, inner, 12.5, if busy { 400 } else { 600 }, if busy { c.dim } else { c.text });
-                // Clicking the card body previews in headphones immediately!
                 let hit = rect(r.x, r.y, r.w - 38.0, r.h);
                 ui.spot(hit, &item.title, 12.0, act(Step::PreviewOnline(i)));
             }
@@ -623,6 +782,13 @@ impl App {
                 self.st.extras.sound.tab = Tab::Routing;
                 self.open(PANEL, Some(self.here()), None);
             }
+            Step::OpenFull(tab) => {
+                self.st.extras.sound.tab = tab;
+                self.open(PANEL, Some(self.here()), None);
+                if tab == Tab::Online && !self.st.extras.sound.fetched_once {
+                    self.sound_search();
+                }
+            }
             Step::AddClips => {
                 let post = self.link.post(|files| Msg::Extra(News::Sound(Event::Clips(files))));
                 sound::choose_clips(post);
@@ -634,9 +800,9 @@ impl App {
                         targets.push(dev.id.clone());
                     }
                     if self.st.cfg.extras.board_monitor {
-                        let def = self.st.sound.device.clone();
-                        if !targets.contains(&def) {
-                            targets.push(def);
+                        let mon = monitor_device_id(&self.st);
+                        if !targets.contains(&mon) {
+                            targets.push(mon);
                         }
                     }
                     let vol = self.st.cfg.extras.board_volume.min(100) as f32 / 100.0;
@@ -645,6 +811,15 @@ impl App {
                     self.st.extras.sound.playing = true;
                     self.extras.sound.player.play(pad.path, targets, vol, post);
                 }
+            }
+            Step::ToggleFav(i) => {
+                if let Some(pad) = self.st.extras.kept.pads.get_mut(i) {
+                    pad.favorite ^= true;
+                    self.keep_extras();
+                }
+            }
+            Step::FavOnly(on) => {
+                self.st.extras.sound.fav_only = on;
             }
             Step::Remove(i) => {
                 if i < self.st.extras.kept.pads.len() {
@@ -664,6 +839,14 @@ impl App {
                     let next = devs[pos].id.clone();
                     self.set(|c| c.extras.board_device = next);
                 }
+            }
+            Step::CycleMonitorDevice => {
+                let mut ids: Vec<String> = vec![String::new()];
+                ids.extend(self.st.sound.devices.iter().map(|d| d.id.clone()));
+                let cur = self.st.cfg.extras.board_monitor_device.as_str();
+                let pos = ids.iter().position(|id| id == cur).map_or(0, |i| (i + 1) % ids.len());
+                let next = ids[pos].clone();
+                self.set(|c| c.extras.board_monitor_device = next);
             }
             Step::Route(exe, dev) => {
                 let exes: Vec<String> = self.st.sound.sessions.iter().map(|s| s.exe.clone()).collect();
@@ -752,8 +935,8 @@ impl App {
                 self.st.extras.sound.busy_url = None;
                 match res {
                     Ok(path) => {
-                        // Isolated local-only playback (user headphones/speakers, never virtual mic).
-                        let dev = self.st.sound.device.clone();
+                        // Isolated local-only playback on the chosen monitor device (or Windows default).
+                        let dev = monitor_device_id(&self.st);
                         let vol = self.st.cfg.extras.board_volume.min(100) as f32 / 100.0;
                         let post = self.link.post(|err| Msg::Extra(News::Sound(Event::PlayDone(err))));
                         self.extras.sound.player.stop();

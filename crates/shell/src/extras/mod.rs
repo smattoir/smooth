@@ -38,6 +38,8 @@ pub enum Extra {
     Themes,
     /// Soundboard for the mic & per-app audio routing.
     Sound,
+    /// Compact quick-access Soundboard flyout anchored to the bar.
+    SoundBar,
 }
 /// What can be clicked in them.
 #[derive(Clone, Debug)]
@@ -181,7 +183,7 @@ pub fn title(st: &State, e: Extra) -> String {
         Extra::Walls => walls::title(),
         Extra::Convert => convert::title(),
         Extra::Themes => themes::title(),
-        Extra::Sound => sound::title(),
+        Extra::Sound | Extra::SoundBar => sound::title(),
     }
 }
 /// The parts of the state they are about.
@@ -194,6 +196,7 @@ pub fn key(st: &State, e: Extra) -> (String, String) {
         Extra::Convert => convert::key(st),
         Extra::Themes => themes::key(st),
         Extra::Sound => sound::key(st),
+        Extra::SoundBar => sound::key_bar(st),
     }
 }
 pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
@@ -203,6 +206,7 @@ pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
         Extra::Convert => convert::size(st, ctx),
         Extra::Themes => themes::size(ctx),
         Extra::Sound => sound::size(ctx),
+        Extra::SoundBar => sound::size_bar(st, ctx),
     }
 }
 pub fn draw(ui: &mut Ui, e: Extra) {
@@ -212,6 +216,7 @@ pub fn draw(ui: &mut Ui, e: Extra) {
         Extra::Convert => convert::draw(ui),
         Extra::Themes => themes::draw(ui),
         Extra::Sound => sound::draw(ui),
+        Extra::SoundBar => sound::draw_bar(ui),
     }
 }
 pub fn body(ui: &mut Ui, e: Extra) {
@@ -220,6 +225,7 @@ pub fn body(ui: &mut Ui, e: Extra) {
         Extra::Walls => walls::body(ui),
         Extra::Themes => themes::body(ui),
         Extra::Sound => sound::body(ui),
+        Extra::SoundBar => sound::body_bar(ui),
         // It has no list.
         Extra::Convert => {}
     }
@@ -257,6 +263,10 @@ pub fn pose(st: &mut State, name: &str) -> Option<What> {
         "sound" | "sound-online" | "routing" => {
             sound::show(st, view);
             Some(What::Extra(Extra::Sound))
+        }
+        "soundbar" => {
+            sound::show_bar(st);
+            Some(What::Extra(Extra::SoundBar))
         }
         _ => None,
     }

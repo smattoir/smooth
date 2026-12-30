@@ -674,6 +674,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     }
                 });
             }
+            if st.cfg.extras.board_bar {
+                chunk(f, crate::extras::sound::label(), String::new(), Some(crate::extras::sound::label().into()), Act::Toggle(What::Extra(crate::extras::Extra::SoundBar)), &mut |f| {
+                    f.icon(g::MIC, 14.0, if st.extras.sound.playing { c.accent } else { c.text });
+                });
+            }
             let shown = symbols(st);
             if !shown.is_empty() {
                 let words = status(st);

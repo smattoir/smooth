@@ -22,11 +22,13 @@ pub struct Pad {
     pub cover: Option<String>,
     #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
+    pub favorite: bool,
 }
 impl Pad {
     pub fn from_path(path: String) -> Self {
         let name = std::path::Path::new(&path).file_stem().and_then(|s| s.to_str()).filter(|s| !s.is_empty()).unwrap_or("Sound").to_string();
-        Self { name, path, cover: None, color: None }
+        Self { name, path, cover: None, color: None, favorite: false }
     }
 }
 

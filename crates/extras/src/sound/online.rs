@@ -201,7 +201,7 @@ pub fn search(query: &str, category: Category, source: Source) -> Result<Vec<Onl
                     Category::Anime => "anime",
                 }
             };
-            let url = format!("https://tuna-api.voicemod.net/v1/sounds/search?search={}&size=30&page=1", url_encode_query(effective));
+            let url = format!("https://tuna-api.voicemod.net/v1/sounds/search?search={}&sort=downloads&size=30&page=1", url_encode_query(effective));
             let bytes = web::fetch(&url, MAX_PAGE_BYTES, |_| {}).map_err(|e| e.message())?;
             parse_tuna_json(&bytes)
         }
@@ -273,7 +273,7 @@ pub fn download_clip(item: &OnlineSound) -> Result<Pad, String> {
     write_atomic(&mp3, &bytes)?;
 
     let cover = item.image_url.as_deref().and_then(|u| download_cover_file(u, &dir.join("covers"), &stem).ok()).map(|p| p.to_string_lossy().into_owned());
-    Ok(Pad { name: item.title.clone(), path: mp3.to_string_lossy().into_owned(), cover, color: Some(item.color.clone()) })
+    Ok(Pad { name: item.title.clone(), path: mp3.to_string_lossy().into_owned(), cover, color: Some(item.color.clone()), favorite: false })
 }
 
 /// Download an online clip to a temporary preview file for isolated headphone auditioning.

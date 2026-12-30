@@ -3,6 +3,23 @@
 Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
 Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.7.109
+
+### Nouveau
+
+- **Mini-fenêtre rapide Soundboard depuis la barre** : une icône micro directement sur la barre (et dans *Son*) ouvre un petit
+  panneau compact Liquid Glass juste au-dessus de la barre avec tes sons et tes **Favoris ★** en 1 clic (désactivable dans
+  Paramètres → Extras → Audio).
+- **Choix libre du périphérique de retour** : choisis exactement le casque ou les enceintes pour le retour local (*M'entendre
+  aussi*) et la pré-écoute de la bibliothèque en ligne (ou laisse sur *Par défaut* pour suivre Windows).
+- **Favoris ★ sur le Soundboard** : épingle tes meilleurs sons avec l'étoile, ils passent en tête et disposent d'un filtre
+  *Favoris / Tous* dans le grand panneau comme dans la mini-fenêtre de la barre.
+
+### Amélioré
+
+- **Voicemod Tuna** : tri par téléchargements populaires (`sort=downloads`) dans les catégories pour afficher de vrais sons
+  viraux au lieu de doublons nommés « meme ».
+
 ## 0.7.108
 
 ### Corrigé

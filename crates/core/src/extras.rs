@@ -108,10 +108,14 @@ pub struct Extras {
     pub private_audio: bool,
     /// Soundboard volume, 0..=100 %.
     pub board_volume: u8,
-    /// Also play Soundboard clips on the local default output (headphones).
+    /// Also play Soundboard clips on the local monitor output.
     pub board_monitor: bool,
     /// Target device ID for Soundboard microphone output (empty = auto virtual cable or default).
     pub board_device: String,
+    /// Output device ID for Soundboard local monitor & online preview (empty = Windows default output).
+    pub board_monitor_device: String,
+    /// Show a quick-access Soundboard button directly on the bar.
+    pub board_bar: bool,
     /// Install new Smooth fork releases automatically in the background.
     pub auto_update: bool,
     /// Windows takes over light or dark and the accent colour.
@@ -147,6 +151,8 @@ impl Default for Extras {
             board_volume: 80,
             board_monitor: true,
             board_device: String::new(),
+            board_monitor_device: String::new(),
+            board_bar: true,
             auto_update: true,
             follow: false,
         }
