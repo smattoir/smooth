@@ -2,6 +2,13 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.116
+
+### Modifié
+
+- Les paramètres se comportent comme une fenêtre. Cliquez dans une autre et ils passent derrière ; Alt+Tab, la barre ou un clic les ramène exactement comme ils étaient. Pareil pour les thèmes, les sons, les fonds d'écran et le convertisseur.
+- Alt+Z ramène le panneau où vous étiez, par exemple les thèmes, et plus seulement les paramètres.
+
 ## 0.7.115
 
 ### Ajouté

@@ -4,6 +4,14 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.116
+
+### Changed
+
+- The settings behave like a window. Click another one and they go behind it; Alt+Tab, the bar or a click brings them back exactly as
+  they were. The same goes for the themes, the sounds, the wallpapers and the converter.
+- Alt+Z brings back the panel you were in, such as the themes, and not only the settings.
+
 ## 0.7.115
 
 ### Added

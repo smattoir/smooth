@@ -47,19 +47,18 @@ $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 
 $form = Start-Process powershell -PassThru -ArgumentList '-NoProfile -WindowStyle Hidden -Command "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = ''Other''; $f.StartPosition = ''Manual''; $f.Left = 0; $f.Top = 0; $f.Width = 420; $f.Height = 700; $f.BackColor = ''SeaGreen''; [Windows.Forms.Application]::Run($f)"'
 Start-Sleep 6
-Start-Process $exe
+Start-Process $exe -WindowStyle Hidden
 Start-Sleep 12
-Start-Process $exe
+Start-Process $exe -WindowStyle Hidden
 Start-Sleep 3
 Shot '1-settings'
 See 'settings are open and no window of their own is there' (!(Panel))
-# The last page but one is Extras: far down on the left. Then scroll in it.
 $cx = [int]($b.Width / 2); $cy = [int]($b.Height / 2)
 [U]::SetCursorPos($cx + 100, $cy); Start-Sleep 1
 1..4 | ForEach-Object { [U]::Wheel(-120); Start-Sleep -Milliseconds 150 }
 Start-Sleep 1; Shot '2-scrolled'
 
-[U]::Click(60, 300); Start-Sleep 2; Shot '3-other-in-front'
+[U]::Click(30, 300); Start-Sleep 2; Shot '3-other-in-front'
 $p = Panel
 See 'the settings have a window of their own' ([bool]$p)
 if ($p) {
@@ -67,18 +66,27 @@ if ($p) {
   See 'it is behind the other one' ($all.IndexOf($p) -gt $all.IndexOf($o))
   See 'it has a name' ([U]::Title($p).Length -gt 0)
   $r = New-Object U+R; [void][U]::GetWindowRect($p, [ref]$r); "Its place: $($r.L),$($r.T) to $($r.Rr),$($r.B)"
-  [U]::MoveWindow($o, 0, 0, $cx, $b.Height - 100, $true) | Out-Null; Start-Sleep 1; Shot '4-half-covered'
+  Shot '4-half-covered'
   [U]::Click($r.Rr - 40, $r.B - 30); Start-Sleep 2; Shot '5-back-by-click'
   See 'a click brings them back' (!(Panel))
 }
-[U]::Click(60, 300); Start-Sleep 2
+[U]::Click(30, 300); Start-Sleep 2
 See 'away again' ([bool](Panel))
 [U]::Keys(0x12, 0x5A); Start-Sleep 2; Shot '6-back-by-alt-z'
 See 'Alt+Z brings them back' (!(Panel))
-[U]::Click(60, 300); Start-Sleep 2
+[U]::Click(30, 300); Start-Sleep 2
 [U]::Keys(0x12, 0x09); Start-Sleep 2; Shot '7-back-by-alt-tab'
 See 'Alt+Tab brings them back' (!(Panel))
-[U]::Click(60, 300); Start-Sleep 2
+# Extras on the left, and the button for the themes in it. The panel is 880 x 620, in the middle of the screen.
+$l = $r.L; $t = $r.T
+[U]::Click($l + 87, $t + 556); Start-Sleep 2
+[U]::Click($l + 802, $t + 355); Start-Sleep 3; Shot '8-themes'
+[U]::Click(30, 300); Start-Sleep 2; Shot '9-themes-behind'
+$p = Panel
+See "the themes are a window too: $(if ($p) { [U]::Title($p) })" ($p -and [U]::Title($p) -eq 'Themes')
+[U]::Keys(0x12, 0x5A); Start-Sleep 2; Shot '10-themes-back'
+See 'Alt+Z brings them back' (!(Panel))
+[U]::Click(30, 300); Start-Sleep 2
 $p = Panel; if ($p) { [void][U]::PostMessageW($p, 0x10, 0, 0); Start-Sleep 1 }
 See 'it can be closed like a window' (!(Panel))
 See 'Smooth still runs' ([bool](Get-Process smooth -ErrorAction SilentlyContinue))
