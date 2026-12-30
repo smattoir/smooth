@@ -250,3 +250,4 @@ Original Smooth = Original Smooth
 Translate what is new online = Översätt nyheterna online
 Its public text goes to MyMemory, nothing else = Bara den offentliga texten går till MyMemory
 Keys for the first nine sounds = Tangenter för de nio första ljuden
+Explorer is still copying files = Utforskaren kopierar fortfarande filer

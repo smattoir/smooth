@@ -250,3 +250,4 @@ Original Smooth = Smooth original
 Translate what is new online = Tradu noutățile online
 Its public text goes to MyMemory, nothing else = Doar textul public ajunge la MyMemory
 Keys for the first nine sounds = Taste pentru primele nouă sunete
+Explorer is still copying files = Explorer încă copiază fișiere

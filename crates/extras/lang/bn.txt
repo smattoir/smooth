@@ -250,3 +250,4 @@ Original Smooth = আসল Smooth
 Translate what is new online = নতুন কী তা অনলাইনে অনুবাদ করুন
 Its public text goes to MyMemory, nothing else = শুধু এর প্রকাশ্য লেখা MyMemory-তে যায়
 Keys for the first nine sounds = প্রথম নয়টি শব্দের জন্য কী
+Explorer is still copying files = এক্সপ্লোরার এখনও ফাইল কপি করছে

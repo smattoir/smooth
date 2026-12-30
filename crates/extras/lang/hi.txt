@@ -250,3 +250,4 @@ Original Smooth = मूल Smooth
 Translate what is new online = नई चीज़ों का ऑनलाइन अनुवाद करें
 Its public text goes to MyMemory, nothing else = केवल सार्वजनिक पाठ MyMemory को जाता है
 Keys for the first nine sounds = पहली नौ ध्वनियों के लिए कुंजियाँ
+Explorer is still copying files = एक्सप्लोरर अभी फ़ाइलें कॉपी कर रहा है

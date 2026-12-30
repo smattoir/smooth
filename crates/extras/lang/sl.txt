@@ -250,3 +250,4 @@ Original Smooth = Izvirni Smooth
 Translate what is new online = Prevedi novosti na spletu
 Its public text goes to MyMemory, nothing else = V MyMemory gre samo javno besedilo
 Keys for the first nine sounds = Tipke za prvih devet zvokov
+Explorer is still copying files = Raziskovalec še kopira datoteke

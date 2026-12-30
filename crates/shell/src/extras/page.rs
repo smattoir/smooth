@@ -120,7 +120,7 @@ pub fn rows(l: &mut List) {
         let sub = if th.wh_busy {
             xt("Applying in Windhawk…")
         } else if th.wh_err {
-            xt("Cancelled or Windhawk could not be updated")
+            themes::trouble(th)
         } else {
             xt("OS26 Liquid Glass inside Explorer (asks admin)")
         };

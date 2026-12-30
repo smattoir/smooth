@@ -250,3 +250,4 @@ Original Smooth = Smooth original
 Translate what is new online = Tradueix les novetats en línia
 Its public text goes to MyMemory, nothing else = Només el text públic va a MyMemory
 Keys for the first nine sounds = Tecles per als nou primers sons
+Explorer is still copying files = L'Explorador encara copia fitxers

@@ -250,3 +250,4 @@ Original Smooth = Түпнұсқа Smooth
 Translate what is new online = Жаңалықтарды онлайн аудару
 Its public text goes to MyMemory, nothing else = MyMemory-ге тек ашық мәтіні жіберіледі
 Keys for the first nine sounds = Алғашқы тоғыз дыбыстың пернелері
+Explorer is still copying files = Explorer файлдарды әлі көшіріп жатыр

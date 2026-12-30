@@ -2,6 +2,7 @@
 //! Smooth never injects code itself; when the user opts in, this module asks Windows (UAC) to switch Windhawk's
 //! Explorer styler to `OS26 Liquid Glass` while disabling Windhawk taskbar/Start/notification mods that would clash
 //! with Smooth, and restores everything when turned off.
+use super::explorer;
 use serde::{Deserialize, Serialize};
 use smooth_platform::util::{reg_set_text, reg_set_u32};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -173,11 +174,12 @@ fn unix_now() -> u32 {
 /// One thing the helper with administrator rights does.
 #[derive(Clone, Debug, PartialEq)]
 enum Job {
+    /// End Explorer, which Windows then starts again. See `explorer`.
+    Fresh,
     /// Ask Windhawk to leave the programs it is in, and wait until it has.
     Leave,
     Stop,
     Start,
-    Wait(u64),
     /// Below the key of the mods. Only written where `made` says so or the key is there.
     Text {
         key: String,
@@ -195,10 +197,9 @@ fn number(key: &str, name: &'static str, value: u32) -> Job {
     Job::Number { key: key.into(), name, value }
 }
 fn on_jobs(before: &Before, now: u32) -> Vec<Job> {
-    let mut v: Vec<Job> = before.disabled_others.iter().map(|m| number(m, "Disabled", 1)).collect();
-    if before.was_running && !v.is_empty() {
-        v.push(Job::Wait(400));
-    }
+    // Where it is in Explorer already, its mods would have to leave or load again.
+    let mut v = if before.was_running { vec![Job::Fresh] } else { vec![] };
+    v.extend(before.disabled_others.iter().map(|m| number(m, "Disabled", 1)));
     let settings = format!(r"{EXPLORER_MOD}\Settings");
     v.push(number(EXPLORER_MOD, "Disabled", 0));
     v.push(Job::Text { key: settings.clone(), name: "theme", value: LIQUID_THEME.into(), make: true });
@@ -207,18 +208,15 @@ fn on_jobs(before: &Before, now: u32) -> Vec<Job> {
     v.push(Job::Start);
     v
 }
-/// Where Windhawk did not run before it has to be gone first. Changing its settings while it leaves makes Explorer crash.
+/// Explorer goes first: a mod that leaves it, or loads again, makes every open folder crash. The new one has no folders yet.
 fn off_jobs(before: &Before, now: u32) -> Vec<Job> {
-    let mut v = if before.was_running { vec![] } else { vec![Job::Leave, Job::Stop, Job::Wait(350)] };
+    let mut v = if before.was_running { vec![Job::Fresh] } else { vec![Job::Fresh, Job::Leave, Job::Stop] };
     let settings = format!(r"{EXPLORER_MOD}\Settings");
     v.push(Job::Text { key: settings.clone(), name: "theme", value: before.prev_theme.clone(), make: false });
     v.push(Job::Text { key: settings, name: "backgroundTranslucentEffect", value: before.prev_effect.clone(), make: false });
     v.push(number(EXPLORER_MOD, "Disabled", before.mod_disabled));
     if before.was_running {
         v.push(number(EXPLORER_MOD, "SettingsChangeTime", now));
-        if !before.disabled_others.is_empty() {
-            v.push(Job::Wait(400));
-        }
     }
     v.extend(before.disabled_others.iter().map(|m| number(m, "Disabled", 0)));
     v
@@ -264,6 +262,7 @@ fn service(start: bool) -> std::result::Result<(), String> {
 fn work(j: Job) -> std::result::Result<(), String> {
     let full = |k: &str| format!(r"{MODS_KEY}\{k}");
     match j {
+        Job::Fresh => explorer::end(),
         Job::Leave => {
             if let Some(exe) = program() {
                 let _ = std::process::Command::new(exe).args(["-exit", "-wait"]).status();
@@ -272,10 +271,6 @@ fn work(j: Job) -> std::result::Result<(), String> {
         }
         Job::Stop => service(false),
         Job::Start => service(true),
-        Job::Wait(ms) => {
-            std::thread::sleep(Duration::from_millis(ms));
-            Ok(())
-        }
         Job::Text { key, name, value, make } if make || key_exists(&full(&key)) => reg_set_text(HKEY_LOCAL_MACHINE, &full(&key), name, &value).map_err(|e| e.message()),
         Job::Number { key, name, value } if key_exists(&full(&key)) => reg_set_u32(HKEY_LOCAL_MACHINE, &full(&key), name, value).map_err(|e| e.message()),
         _ => Ok(()),
@@ -307,6 +302,18 @@ pub fn helper(how: &str, hex: &str) -> i32 {
     jobs.into_iter().try_for_each(work).map_or(1, |()| 0)
 }
 
+/// Why it was not even tried.
+pub const COPIES: &str = "copies";
+/// With the same folders open afterwards.
+fn switch(on: bool, b: &Before) -> std::result::Result<(), String> {
+    if explorer::copies() {
+        return Err(COPIES.into());
+    }
+    let open = explorer::Open::now();
+    let res = run_elevated(&pack(on, b));
+    open.again();
+    res
+}
 fn run_elevated(args: &str) -> std::result::Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (verb, file, params) = (wide("runas"), wide(&exe.to_string_lossy()), wide(args));
@@ -339,7 +346,7 @@ fn run_elevated(args: &str) -> std::result::Result<(), String> {
 pub fn enable(post: smooth_platform::Post<Done>, kept: Option<Before>) {
     std::thread::spawn(move || {
         let before = kept.unwrap_or_else(snapshot);
-        let res = run_elevated(&pack(true, &before)).map(|()| before);
+        let res = switch(true, &before).map(|()| before);
         post(Done::Enabled(res, probe()));
     });
 }
@@ -347,7 +354,7 @@ pub fn enable(post: smooth_platform::Post<Done>, kept: Option<Before>) {
 /// Ask Windows (UAC) to restore Windhawk to its previous state on a background thread.
 pub fn disable(post: smooth_platform::Post<Done>, before: Before) {
     std::thread::spawn(move || {
-        let res = run_elevated(&pack(false, &before));
+        let res = switch(false, &before);
         post(Done::Disabled(res, probe()));
     });
 }
@@ -367,10 +374,12 @@ mod tests {
     #[test]
     fn windhawk_is_gone_before_its_settings_change() {
         let off = off_jobs(&before(), 7);
-        assert_eq!(off[..2], [Job::Leave, Job::Stop]);
+        assert_eq!(off[..3], [Job::Fresh, Job::Leave, Job::Stop]);
         assert!(!off.iter().any(|j| matches!(j, Job::Number { name: "SettingsChangeTime", .. })), "nothing is loaded again while it leaves");
         assert_eq!(off.last(), Some(&number(CLASHES[0], "Disabled", 0)));
         let stays = off_jobs(&Before { was_running: true, ..before() }, 7);
+        assert_eq!(stays[0], Job::Fresh);
+        assert_eq!(on_jobs(&Before { was_running: true, ..before() }, 7)[0], Job::Fresh);
         assert!(!stays.contains(&Job::Leave) && !stays.contains(&Job::Stop) && stays.contains(&number(EXPLORER_MOD, "SettingsChangeTime", 7)));
         let on = on_jobs(&before(), 7);
         assert_eq!((on.first(), on.last()), (Some(&number(CLASHES[0], "Disabled", 1)), Some(&Job::Start)));

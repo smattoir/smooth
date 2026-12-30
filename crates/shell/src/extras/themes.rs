@@ -171,6 +171,8 @@ pub struct Themes {
     pub windhawk: windhawk::Status,
     pub wh_busy: bool,
     pub wh_err: bool,
+    /// Files are being copied, so it was not tried.
+    pub wh_copies: bool,
 }
 #[derive(Default)]
 pub struct Own {
@@ -245,7 +247,7 @@ pub fn draw(ui: &mut Ui) {
             } else {
                 xt("Enable")
             };
-            let sub = if t.wh_err { xt("Cancelled or Windhawk could not be updated") } else { xt("Deep glass inside Explorer via Windhawk (asks admin)") };
+            let sub = if t.wh_err { trouble(t) } else { xt("Deep glass inside Explorer via Windhawk (asks admin)") };
             (lbl, if on { Kind::Primary } else { Kind::Normal }, act(Step::DeepGlass(!on)), sub)
         } else if t.windhawk.installed {
             (xt("Get mod"), Kind::Normal, Act::Url("https://windhawk.net/mods/windows-11-file-explorer-styler".into()), xt("Install File Explorer Styler in Windhawk for OS26 Liquid Glass"))
@@ -272,6 +274,14 @@ pub fn draw(ui: &mut Ui) {
     }
     let rows = count(st).div_ceil(ACROSS);
     ui.out.body = Some((a, rows as f32 * (HIGH + BETWEEN) - BETWEEN));
+}
+/// Why the switch for Windhawk did nothing.
+pub fn trouble(t: &Themes) -> &'static str {
+    if t.wh_copies {
+        xt("Explorer is still copying files")
+    } else {
+        xt("Cancelled or Windhawk could not be updated")
+    }
 }
 /// Draw clickable circular Liquid Glass tint swatches on the right side of `row`.
 pub fn draw_tint_swatches(ui: &mut Ui, row: &mut Rect) {
@@ -633,6 +643,7 @@ impl App {
         }
         self.st.extras.themes.wh_busy = true;
         self.st.extras.themes.wh_err = false;
+        self.st.extras.themes.wh_copies = false;
         if on {
             let kept = self.st.extras.kept.windhawk.clone();
             windhawk::enable(self.post_windhawk(), kept);
@@ -656,8 +667,9 @@ impl App {
                         }
                         self.set(|c| c.extras.deep_glass = true);
                     }
-                    Err(_) => {
+                    Err(e) => {
                         self.st.extras.themes.wh_err = true;
+                        self.st.extras.themes.wh_copies = e == windhawk::COPIES;
                         self.set(|c| c.extras.deep_glass = false);
                     }
                 }
@@ -671,8 +683,9 @@ impl App {
                         self.keep_extras();
                         self.set(|c| c.extras.deep_glass = false);
                     }
-                    Err(_) => {
+                    Err(e) => {
                         self.st.extras.themes.wh_err = true;
+                        self.st.extras.themes.wh_copies = e == windhawk::COPIES;
                     }
                 }
             }

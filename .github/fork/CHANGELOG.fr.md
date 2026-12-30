@@ -2,6 +2,12 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.113
+
+### Corrigé
+
+- Couper le verre Windhawk ne fait plus planter les dossiers ouverts. L'Explorateur redémarre pour cela, en quelques secondes, et vos dossiers se rouvrent. Rien ne se passe tant qu'il copie des fichiers.
+
 ## 0.7.112
 
 ### Nouveau

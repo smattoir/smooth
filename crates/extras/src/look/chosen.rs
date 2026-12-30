@@ -44,6 +44,19 @@ pub fn all(explorer: isize) -> Vec<String> {
     read().unwrap_or_default()
 }
 
+/// The folders that are open, once for each tab.
+pub fn folders(most: usize) -> Vec<String> {
+    let read = || unsafe {
+        let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
+        let place = |i: i32| {
+            let view: IFolderView = top(&all.Item(&VARIANT::from(i))?)?.QueryActiveShellView()?.cast()?;
+            view.GetFolder::<IShellItem>()?.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING).map(take)
+        };
+        Result::Ok((0..all.Count()?).filter_map(|i| place(i).ok()).take(most).collect())
+    };
+    read().unwrap_or_default()
+}
+
 fn top(window: &IDispatch) -> Result<IShellBrowser> {
     unsafe { window.cast::<IServiceProvider>()?.QueryService(&SID_STopLevelBrowser) }
 }

@@ -5,6 +5,7 @@
 //! that whoever comes later can undo it, also after a crash.
 pub mod cursors;
 pub mod dress;
+mod explorer;
 pub mod system;
 mod under;
 pub mod windhawk;

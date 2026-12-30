@@ -250,3 +250,4 @@ Original Smooth = Smooth اصلی
 Translate what is new online = ترجمهٔ آنلاین تازه‌ها
 Its public text goes to MyMemory, nothing else = فقط متن عمومی آن به MyMemory می‌رود
 Keys for the first nine sounds = کلیدهای نه صدای اول
+Explorer is still copying files = اکسپلورر هنوز در حال کپی فایل‌هاست

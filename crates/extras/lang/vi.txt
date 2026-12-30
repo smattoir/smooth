@@ -250,3 +250,4 @@ Original Smooth = Smooth gốc
 Translate what is new online = Dịch tin mới trực tuyến
 Its public text goes to MyMemory, nothing else = Chỉ văn bản công khai được gửi tới MyMemory
 Keys for the first nine sounds = Phím cho chín âm thanh đầu tiên
+Explorer is still copying files = Explorer vẫn đang sao chép tệp

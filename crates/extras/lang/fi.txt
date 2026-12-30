@@ -250,3 +250,4 @@ Original Smooth = Alkuperäinen Smooth
 Translate what is new online = Käännä uutuudet verkossa
 Its public text goes to MyMemory, nothing else = Vain julkinen teksti lähetetään MyMemoryyn
 Keys for the first nine sounds = Näppäimet yhdeksälle ensimmäiselle äänelle
+Explorer is still copying files = Resurssienhallinta kopioi vielä tiedostoja

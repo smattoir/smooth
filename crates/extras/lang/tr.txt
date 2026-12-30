@@ -250,3 +250,4 @@ Original Smooth = Orijinal Smooth
 Translate what is new online = Yenilikleri çevrimiçi çevir
 Its public text goes to MyMemory, nothing else = MyMemory'ye yalnızca herkese açık metni gider
 Keys for the first nine sounds = İlk dokuz ses için tuşlar
+Explorer is still copying files = Gezgin hâlâ dosya kopyalıyor

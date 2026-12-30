@@ -4,6 +4,13 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.113
+
+### Fixed
+
+- Switching the Windhawk glass off no longer makes the open folders crash. Explorer starts again for that, which takes a few seconds,
+  and the folders that were open come back. It waits while Explorer copies files.
+
 ## 0.7.112
 
 ### New

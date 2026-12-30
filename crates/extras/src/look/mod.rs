@@ -2,7 +2,7 @@
 //! Space or Esc closes it. Explorer keeps the keyboard all the while.
 //!
 //! The way it is done comes from PixelPerch, Copyright (c) 2026 Rover1218, see `LICENSE-PIXELPERCH`.
-mod chosen;
+pub(crate) mod chosen;
 pub mod film;
 mod guests;
 pub mod handler;

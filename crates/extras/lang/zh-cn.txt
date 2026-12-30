@@ -250,3 +250,4 @@ Original Smooth = 原版 Smooth
 Translate what is new online = 在线翻译更新内容
 Its public text goes to MyMemory, nothing else = 仅将其公开文本发送到 MyMemory
 Keys for the first nine sounds = 前九个声音的按键
+Explorer is still copying files = 资源管理器仍在复制文件
