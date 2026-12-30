@@ -1,0 +1,42 @@
+# Only this fork has this file. Lets the program put Windhawk on a fresh Windows, turn its mod on and off again, and looks at what
+# is there afterwards. Start it by hand after changing `crates/extras/src/panes/hawk.rs` or `windhawk.rs`.
+name: windhawk
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo build -p smooth-shell
+      - shell: pwsh
+        run: |
+          $exe = (Resolve-Path target/debug/smooth.exe).Path
+          $key = 'HKLM:\SOFTWARE\Windhawk\Engine\Mods\windows-11-file-explorer-styler'
+          function Ask($how) {
+            $hex = -join ([Text.Encoding]::UTF8.GetBytes('{"was_running":false,"mod_disabled":1}') | ForEach-Object { '{0:x2}' -f $_ })
+            $p = Start-Process $exe "--windhawk $how $hex" -Wait -PassThru
+            "$how ended with $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) { throw "$how failed" }
+          }
+          function See($what, $is, $wanted) { "$what`: $is"; if ("$is" -ne "$wanted") { throw "$what should be $wanted" } }
+          Ask add
+          See service (Get-Service Windhawk).Status Running
+          $m = Get-ItemProperty $key
+          See disabled $m.Disabled 0
+          See theme (Get-ItemProperty "$key\Settings").theme 'OS26 Liquid Glass'
+          See file (Test-Path "C:\ProgramData\Windhawk\Engine\Mods\64\$($m.LibraryFileName)") True
+          See leftovers (Get-ChildItem 'C:\Program Files' -Filter 'Smooth-Windhawk-*').Count 0
+          Start-Sleep 15
+          $in = Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules.ModuleName } | Where-Object { $_ -match 'explorer-styler|windhawk' }
+          "In Explorer: $in"
+          Ask off
+          See disabled (Get-ItemProperty $key).Disabled 1
+          See service (Get-Service Windhawk).Status Stopped
+          Ask on
+          See service (Get-Service Windhawk).Status Running
+          See disabled (Get-ItemProperty $key).Disabled 0

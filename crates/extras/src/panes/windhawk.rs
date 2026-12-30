@@ -2,7 +2,7 @@
 //! Smooth never injects code itself; when the user opts in, this module asks Windows (UAC) to switch Windhawk's
 //! Explorer styler to `OS26 Liquid Glass` while disabling Windhawk taskbar/Start/notification mods that would clash
 //! with Smooth, and restores everything when turned off.
-use super::explorer;
+use super::{explorer, hawk};
 use serde::{Deserialize, Serialize};
 use smooth_platform::util::{reg_set_text, reg_set_u32};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -15,8 +15,8 @@ use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLE
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
 const SERVICE: &str = "Windhawk";
-const MODS_KEY: &str = r"SOFTWARE\Windhawk\Engine\Mods";
-const EXPLORER_MOD: &str = "windows-11-file-explorer-styler";
+pub(super) const MODS_KEY: &str = r"SOFTWARE\Windhawk\Engine\Mods";
+pub(super) const EXPLORER_MOD: &str = "windows-11-file-explorer-styler";
 pub const LIQUID_THEME: &str = "OS26 Liquid Glass";
 
 /// Windhawk mods that overlap with Smooth's bar, Start menu or notifications.
@@ -33,6 +33,8 @@ const CLASHES: [&str; 6] = [
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Status {
     pub installed: bool,
+    /// What is missing can be put there by us.
+    pub can_add: bool,
     pub has_mod: bool,
     pub running: bool,
     pub theme: String,
@@ -110,7 +112,7 @@ fn reg_dword(path: &str, name: &str) -> Option<u32> {
         ok.then_some(val)
     }
 }
-fn key_exists(path: &str) -> bool {
+pub(super) fn key_exists(path: &str) -> bool {
     unsafe {
         let mut h = HKEY::default();
         if RegOpenKeyExW(HKEY_LOCAL_MACHINE, PCWSTR(wide(path).as_ptr()), Some(0), KEY_READ, &mut h).is_ok() {
@@ -138,12 +140,13 @@ fn service_running() -> bool {
 
 /// Inspect Windhawk state on this PC (fast, read-only, no admin rights required).
 pub fn probe() -> Status {
-    let installed = key_exists(r"SYSTEM\CurrentControlSet\Services\Windhawk") || key_exists(r"SOFTWARE\Windhawk");
+    // Its key in the registry stays when it is removed.
+    let installed = program().is_some();
     let mod_key = format!(r"{MODS_KEY}\{EXPLORER_MOD}");
     let has_mod = key_exists(&mod_key);
     let mod_enabled = has_mod && reg_dword(&mod_key, "Disabled").unwrap_or(1) == 0;
     let theme = reg_string(&format!(r"{mod_key}\Settings"), "theme").unwrap_or_default();
-    Status { installed, has_mod, running: installed && service_running(), theme, mod_enabled }
+    Status { installed, can_add: hawk::possible(), has_mod, running: installed && service_running(), theme, mod_enabled }
 }
 
 /// Snapshot current Windhawk state before modifying anything.
@@ -160,7 +163,7 @@ pub fn snapshot() -> Before {
         .collect();
     Before {
         was_running: service_running(),
-        mod_disabled: reg_dword(&mod_key, "Disabled").unwrap_or(0),
+        mod_disabled: reg_dword(&mod_key, "Disabled").unwrap_or(!key_exists(&mod_key) as u32),
         prev_theme: reg_string(&settings, "theme").unwrap_or_default(),
         prev_effect: reg_string(&settings, "backgroundTranslucentEffect").unwrap_or_default(),
         disabled_others,
@@ -201,10 +204,10 @@ fn on_jobs(before: &Before, now: u32) -> Vec<Job> {
     let mut v = if before.was_running { vec![Job::Fresh] } else { vec![] };
     v.extend(before.disabled_others.iter().map(|m| number(m, "Disabled", 1)));
     let settings = format!(r"{EXPLORER_MOD}\Settings");
-    v.push(number(EXPLORER_MOD, "Disabled", 0));
     v.push(Job::Text { key: settings.clone(), name: "theme", value: LIQUID_THEME.into(), make: true });
     v.push(Job::Text { key: settings, name: "backgroundTranslucentEffect", value: String::new(), make: true });
     v.push(number(EXPLORER_MOD, "SettingsChangeTime", now));
+    v.push(number(EXPLORER_MOD, "Disabled", 0));
     v.push(Job::Start);
     v
 }
@@ -222,7 +225,7 @@ fn off_jobs(before: &Before, now: u32) -> Vec<Job> {
     v
 }
 /// The program of the service, which only an administrator can have put there.
-fn program() -> Option<String> {
+pub(super) fn program() -> Option<String> {
     let line = reg_string(r"SYSTEM\CurrentControlSet\Services\Windhawk", "ImagePath")?;
     let exe = match line.strip_prefix('"') {
         Some(rest) => rest.split('"').next()?,
@@ -279,9 +282,9 @@ fn work(j: Job) -> std::result::Result<(), String> {
 
 /// What the helper is told travels in its command line, which nobody can exchange while Windows asks for permission. It is
 /// checked there: it can switch the mods named above and nothing else.
-fn pack(on: bool, b: &Before) -> String {
+fn pack(how: &str, b: &Before) -> String {
     let json = serde_json::to_string(b).unwrap_or_default();
-    format!("--windhawk {} {}", if on { "on" } else { "off" }, json.bytes().map(|b| format!("{b:02x}")).collect::<String>())
+    format!("--windhawk {how} {}", json.bytes().map(|b| format!("{b:02x}")).collect::<String>())
 }
 fn unpack(hex: &str) -> Option<Before> {
     let bytes: Option<Vec<u8>> = hex.as_bytes().as_chunks::<2>().0.iter().map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok()).collect();
@@ -296,6 +299,12 @@ pub fn helper(how: &str, hex: &str) -> i32 {
     let Some(b) = unpack(hex) else { return 2 };
     let jobs = match how {
         "on" => on_jobs(&b, unix_now()),
+        "add" => match hawk::add() {
+            // The setup has started it. It has no mods yet, so it can leave at any time.
+            Ok(true) => [Job::Leave, Job::Stop].into_iter().chain(on_jobs(&b, unix_now())).collect(),
+            Ok(false) => on_jobs(&b, unix_now()),
+            Err(code) => return code,
+        },
         "off" => off_jobs(&b, unix_now()),
         _ => return 2,
     };
@@ -304,13 +313,15 @@ pub fn helper(how: &str, hex: &str) -> i32 {
 
 /// Why it was not even tried.
 pub const COPIES: &str = "copies";
+/// The files of Windhawk could not be had.
+pub const NO_FILE: &str = "no file";
 /// With the same folders open afterwards.
-fn switch(on: bool, b: &Before) -> std::result::Result<(), String> {
+fn switch(how: &str, b: &Before) -> std::result::Result<(), String> {
     if explorer::copies() {
         return Err(COPIES.into());
     }
     let open = explorer::Open::now();
-    let res = run_elevated(&pack(on, b));
+    let res = run_elevated(&pack(how, b));
     open.again();
     res
 }
@@ -336,17 +347,19 @@ fn run_elevated(args: &str) -> std::result::Result<(), String> {
         }
         if code == 0 {
             Ok(())
+        } else if code == hawk::NO_FILE as u32 {
+            Err(NO_FILE.into())
         } else {
             Err(format!("exit {code}"))
         }
     }
 }
 
-/// Ask Windows (UAC) to turn on Windhawk's `OS26 Liquid Glass` Explorer theme on a background thread.
+/// Ask Windows (UAC) to turn on Windhawk's `OS26 Liquid Glass` Explorer theme, and to add what is missing for it, on a background thread.
 pub fn enable(post: smooth_platform::Post<Done>, kept: Option<Before>) {
     std::thread::spawn(move || {
         let before = kept.unwrap_or_else(snapshot);
-        let res = switch(true, &before).map(|()| before);
+        let res = switch(if probe().ready() { "on" } else { "add" }, &before).map(|()| before);
         post(Done::Enabled(res, probe()));
     });
 }
@@ -354,7 +367,7 @@ pub fn enable(post: smooth_platform::Post<Done>, kept: Option<Before>) {
 /// Ask Windows (UAC) to restore Windhawk to its previous state on a background thread.
 pub fn disable(post: smooth_platform::Post<Done>, before: Before) {
     std::thread::spawn(move || {
-        let res = switch(false, &before);
+        let res = switch("off", &before);
         post(Done::Disabled(res, probe()));
     });
 }
@@ -386,17 +399,17 @@ mod tests {
     }
     #[test]
     fn the_helper_does_nothing_else_with_its_rights() {
-        let line = pack(false, &before());
+        let line = pack("off", &before());
         let hex = line.rsplit(' ').next().unwrap();
         assert!(line.starts_with("--windhawk off ") && hex.bytes().all(|b| b.is_ascii_hexdigit()));
         assert_eq!(unpack(hex), Some(before()));
         let evil = Before { disabled_others: vec![r"..\..\..\Evil".into(), CLASHES[1].into()], ..before() };
-        assert_eq!(unpack(pack(true, &evil).rsplit(' ').next().unwrap()).unwrap().disabled_others, [CLASHES[1]]);
+        assert_eq!(unpack(pack("on", &evil).rsplit(' ').next().unwrap()).unwrap().disabled_others, [CLASHES[1]]);
         assert_eq!((helper("on", "zz"), helper("else", hex)), (2, 2));
     }
     #[test]
     fn status_active_requires_running_and_matching_theme() {
-        let s = Status { installed: true, has_mod: true, running: true, theme: LIQUID_THEME.into(), mod_enabled: true };
+        let s = Status { installed: true, can_add: true, has_mod: true, running: true, theme: LIQUID_THEME.into(), mod_enabled: true };
         assert!(s.ready() && s.active());
         assert!(!Status { running: false, ..s.clone() }.active());
         assert!(!Status { theme: "TintedGlass".into(), ..s }.active());

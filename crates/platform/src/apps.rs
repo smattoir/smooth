@@ -853,7 +853,7 @@ impl Drop for Source {
     }
 }
 
-pub(crate) fn known_dir(id: &GUID) -> Option<PathBuf> {
+pub fn known_dir(id: &GUID) -> Option<PathBuf> {
     unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok().map(take).filter(|p| !p.is_empty()).map(PathBuf::from) }
 }
 fn steam_dirs() -> Vec<PathBuf> {

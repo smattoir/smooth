@@ -163,8 +163,8 @@ pub struct Themes {
     pub windhawk: windhawk::Status,
     pub wh_busy: bool,
     pub wh_err: bool,
-    /// Files are being copied, so it was not tried.
-    pub wh_copies: bool,
+    /// Why.
+    pub wh_why: String,
 }
 #[derive(Default)]
 pub struct Own {
@@ -241,8 +241,8 @@ pub fn draw(ui: &mut Ui) {
             };
             let sub = if t.wh_err { trouble(t) } else { xt("Deep glass inside Explorer via Windhawk (asks admin)") };
             (lbl, if on { Kind::Primary } else { Kind::Normal }, act(Step::DeepGlass(!on)), sub)
-        } else if t.windhawk.installed {
-            (xt("Get mod"), Kind::Normal, Act::Url("https://windhawk.net/mods/windows-11-file-explorer-styler".into()), xt("Install File Explorer Styler in Windhawk for OS26 Liquid Glass"))
+        } else if t.windhawk.can_add {
+            (tr("Install"), Kind::Normal, act(Step::DeepGlass(true)), adding(t))
         } else {
             (xt("Get Windhawk"), Kind::Normal, Act::Url("https://windhawk.net/".into()), xt("Optional: brings OS26 Liquid Glass inside Explorer"))
         };
@@ -267,12 +267,22 @@ pub fn draw(ui: &mut Ui) {
     let rows = count(st).div_ceil(ACROSS);
     ui.out.body = Some((a, rows as f32 * (HIGH + BETWEEN) - BETWEEN));
 }
+/// What is said while Windhawk is not there yet.
+pub fn adding(t: &Themes) -> &'static str {
+    if t.wh_busy {
+        xt("Downloading and installing…")
+    } else if t.wh_err {
+        trouble(t)
+    } else {
+        xt("Smooth downloads Windhawk from its official site and turns it on (asks admin)")
+    }
+}
 /// Why the switch for Windhawk did nothing.
 pub fn trouble(t: &Themes) -> &'static str {
-    if t.wh_copies {
-        xt("Explorer is still copying files")
-    } else {
-        xt("Cancelled or Windhawk could not be updated")
+    match t.wh_why.as_str() {
+        windhawk::COPIES => xt("Explorer is still copying files"),
+        windhawk::NO_FILE => xt("Could not download Windhawk. Nothing was changed"),
+        _ => xt("Cancelled or Windhawk could not be updated"),
     }
 }
 /// Draw clickable circular Liquid Glass tint swatches on the right side of `row`.
@@ -332,7 +342,7 @@ pub fn tint_now(cfg: &Config) -> &str {
 /// Everything of the fork's settings that the glass of the bar and the panels is drawn with.
 pub fn drawn(c: &Config) -> impl PartialEq + use<> {
     let x = &c.extras;
-    ((x.outline, x.blend, x.second.clone()), (x.glass_shine, x.glass_vivid, x.liquid_refract), (x.liquid_tint.clone(), x.liquid_tint_strength))
+    ((x.outline, x.blend, x.second.clone()), (x.glass_shine, x.glass_vivid, x.liquid_refract), (x.liquid_tint.clone(), x.liquid_tint_strength), (x.glow, x.glow_strength))
 }
 pub fn body(ui: &mut Ui) {
     let st = ui.st;
@@ -463,6 +473,8 @@ pub fn optics(cfg: &Config, pal: &Palette) -> smooth_compose::LiquidOptics {
         shine: x.glass_shine.min(100) as f32 / 100.0,
         tint,
         tint_strength: if tint.is_some() { liquid_strength(x) } else { 0.0 },
+        // Half way is what suits most.
+        glow: if x.glow { x.glow_strength.min(100) as f32 / 60.0 } else { 0.0 },
     }
 }
 
@@ -645,7 +657,7 @@ impl App {
         }
         self.st.extras.themes.wh_busy = true;
         self.st.extras.themes.wh_err = false;
-        self.st.extras.themes.wh_copies = false;
+        self.st.extras.themes.wh_why.clear();
         if on {
             let kept = self.st.extras.kept.windhawk.clone();
             windhawk::enable(self.post_windhawk(), kept);
@@ -671,7 +683,7 @@ impl App {
                     }
                     Err(e) => {
                         self.st.extras.themes.wh_err = true;
-                        self.st.extras.themes.wh_copies = e == windhawk::COPIES;
+                        self.st.extras.themes.wh_why = e;
                         self.set(|c| c.extras.deep_glass = false);
                     }
                 }
@@ -687,7 +699,7 @@ impl App {
                     }
                     Err(e) => {
                         self.st.extras.themes.wh_err = true;
-                        self.st.extras.themes.wh_copies = e == windhawk::COPIES;
+                        self.st.extras.themes.wh_why = e;
                     }
                 }
             }

@@ -2686,6 +2686,7 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        let what = self.back(what);
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
             self.let_go();
@@ -2739,6 +2740,7 @@ impl App {
         // Choosing the page that is there already ends a search for a setting.
         if fresh || was || matches!(what, What::Settings(_)) {
             self.prepare(&what);
+            self.find_again();
         }
         self.dirty |= topic::VIEW;
         // A game can keep recentering the pointer until it loses foreground focus.
@@ -2866,6 +2868,7 @@ impl App {
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
     pub fn close(&mut self, back: bool) {
+        self.settings_left();
         self.end_peek();
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);

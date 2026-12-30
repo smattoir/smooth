@@ -16,25 +16,29 @@ pub struct Hotkeys(u32);
 impl Hotkeys {
     /// `post` gets the place of a sound, or `None` for stop. A key that another program has stays with it.
     pub fn start(post: Post<Option<usize>>) -> Option<Hotkeys> {
+        let keys = (0..=MOST).map(|i| (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VIRTUAL_KEY(VK_F1.0 + i as u16))).collect();
+        Hotkeys::of(keys, std::sync::Arc::new(move |i| post((i < MOST).then_some(i))))
+    }
+    /// Any keys. `post` gets the place of the one that was pressed.
+    pub fn of(keys: Vec<(HOT_KEY_MODIFIERS, VIRTUAL_KEY)>, post: Post<usize>) -> Option<Hotkeys> {
         let (ready, up) = channel();
         let work = move || unsafe {
             let mut m = MSG::default();
             let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
-            for i in 0..=MOST {
-                let _ = RegisterHotKey(None, i as i32 + 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F1.0 as u32 + i as u32);
+            for (i, (with, key)) in keys.iter().enumerate() {
+                let _ = RegisterHotKey(None, i as i32 + 1, *with, key.0 as u32);
             }
             let _ = ready.send(GetCurrentThreadId());
             while GetMessageW(&mut m, None, 0, 0).0 > 0 {
                 if m.message == WM_HOTKEY {
-                    let i = m.wParam.0.saturating_sub(1);
-                    post((i < MOST).then_some(i));
+                    post(m.wParam.0.saturating_sub(1));
                 }
             }
-            for i in 0..=MOST {
+            for i in 0..keys.len() {
                 let _ = UnregisterHotKey(None, i as i32 + 1);
             }
         };
-        std::thread::Builder::new().name("sound keys".into()).spawn(work).ok()?;
+        std::thread::Builder::new().name("keys".into()).spawn(work).ok()?;
         up.recv_timeout(Duration::from_secs(2)).ok().map(Hotkeys)
     }
 }

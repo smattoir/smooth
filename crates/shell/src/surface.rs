@@ -539,6 +539,7 @@ impl Page {
             }
             return Ok(None);
         };
+        let first = was.is_none();
         let mut b = match was {
             Some(b) if !swap && b.area == area && b.total == total && b.day == day => b,
             was => {
@@ -561,6 +562,9 @@ impl Page {
         };
         b.paint(cx, w, true)?;
         b.middle(cx, w)?;
+        if let Some(at) = crate::extras::back::down(cx.st, w).filter(|_| first) {
+            b.resume(cx, w, at)?;
+        }
         Ok(Some(b))
     }
 
@@ -1181,6 +1185,10 @@ pub struct Surface {
 }
 
 impl Surface {
+    /// How far down its list is.
+    pub fn scrolled(&self) -> f32 {
+        self.page.body.as_ref().map_or(0.0, |b| b.scroll)
+    }
     /// `anchor`: the point that stays while the glass grows.
     pub fn new(cx: &Cx, style: &GlassStyle, overlay: (f32, f32), what: &What, r: Rect, anchor: (f32, f32)) -> Result<Surface> {
         let glass = Glass::new(cx.gfx, overlay)?;

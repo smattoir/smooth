@@ -39,6 +39,12 @@ L'original change très vite, surtout `shell/src/app.rs`, `config.rs`, `state.rs
 - une correction empruntée est un seul commit, avec son auteur et la ligne `Upstream-PR: <numéro>` ;
 - du code repris de PixelPerch garde sa notice de copyright dans le fichier.
 
+## Windhawk
+
+`crates/extras/src/panes/hawk.rs` nomme une version précise de Windhawk et de son mod, avec leurs empreintes. Pour en prendre une plus
+récente : changer les adresses, `VERSION` et les empreintes, puis lancer à la main le workflow `windhawk`, qui fait l'installation sur un
+Windows vierge. Une fois installé, Windhawk se met à jour lui-même.
+
 ## Fichiers propres au fork
 
 | | |

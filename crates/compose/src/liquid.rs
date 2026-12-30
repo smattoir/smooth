@@ -23,7 +23,7 @@ use windows_numerics::Vector2;
 pub struct LiquidOptics {
     /// Colour saturation through the live backdrop blur (`1.0..=2.0`).
     pub vivid: f32,
-    /// Strength of curved-bezel refraction, chromatic diffraction and cursor-reactive glow (`0.0..=1.0`).
+    /// Strength of curved-bezel refraction and chromatic diffraction (`0.0..=1.0`).
     /// `0.0` keeps Smooth's standard glass.
     pub refract: f32,
     /// Specular shine intensity (`0.0..=1.0`).
@@ -32,10 +32,12 @@ pub struct LiquidOptics {
     pub tint: Option<Color>,
     /// Intensity of `tint` (`0.0..=1.0`).
     pub tint_strength: f32,
+    /// Light that follows the pointer (`0.0` = none, `1.0` = full, more is brighter).
+    pub glow: f32,
 }
 impl Default for LiquidOptics {
     fn default() -> Self {
-        Self { vivid: 1.55, refract: 0.0, shine: 0.65, tint: None, tint_strength: 0.0 }
+        Self { vivid: 1.55, refract: 0.0, shine: 0.65, tint: None, tint_strength: 0.0, glow: 0.0 }
     }
 }
 
@@ -106,6 +108,7 @@ pub(crate) struct LiquidLayer {
     flare: ShapeVisual,
     flare_brush: CompositionRadialGradientBrush,
     lit: Cell<bool>,
+    glows: Cell<bool>,
     scale: Cell<f32>,
     enabled: Cell<bool>,
 }
@@ -151,7 +154,7 @@ impl LiquidLayer {
         flare.Shapes()?.Append(&shape)?;
         glass.root.Children()?.InsertAbove(&flare, &glass.rim)?;
 
-        Ok(Self { lens, bezel, glow, glow_brush, flare, flare_brush, lit: Cell::new(false), scale: Cell::new(1.0), enabled: Cell::new(false) })
+        Ok(Self { lens, bezel, glow, glow_brush, flare, flare_brush, lit: Cell::new(false), glows: Cell::new(false), scale: Cell::new(1.0), enabled: Cell::new(false) })
     }
 
     fn apply(&self, gfx: &Rc<Gfx>, s: &GlassStyle, p: &Palette, small: bool) -> Result<()> {
@@ -203,10 +206,17 @@ impl LiquidLayer {
         }
 
         // 3. Cursor-reactive specular surface sheen + prismatic rim flare.
+        let glow = o.glow.clamp(0.0, 2.0);
+        self.glows.set(glow > 0.01);
+        if !self.glows.get() {
+            self.lit.set(false);
+            self.glow.SetIsVisible(false)?;
+            return self.flare.SetIsVisible(false);
+        }
         let tint_col = o.tint.unwrap_or(p.accent);
         let ts = if o.tint.is_some() { o.tint_strength.clamp(0.0, 1.0) } else { 0.0 };
         let glow_core = Color::WHITE.mix(tint_col, 0.26 * ts);
-        let glow_peak = (if p.dark { 0.14 + 0.14 * shine } else { 0.24 + 0.18 * shine }) * refract;
+        let glow_peak = ((if p.dark { 0.14 + 0.14 * shine } else { 0.24 + 0.18 * shine }) * glow).min(1.0);
         let radius = 115.0 * scale;
         self.glow_brush.SetEllipseRadius(Vector2 { X: radius, Y: radius })?;
         let gs = self.glow_brush.ColorStops()?;
@@ -220,7 +230,7 @@ impl LiquidLayer {
         self.flare_brush.SetEllipseRadius(Vector2 { X: flare_r, Y: flare_r })?;
         let fs = self.flare_brush.ColorStops()?;
         fs.Clear()?;
-        let core_a = (0.58 + 0.38 * shine) * refract;
+        let core_a = ((0.58 + 0.38 * shine) * glow).min(1.0);
         let cyan = rgb(0x8ae0ff).mix(tint_col, 0.45 * ts);
         let rose = rgb(0xf5b2ff).mix(tint_col, 0.45 * ts);
         fs.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(Color::WHITE.alpha(core_a)))?)?;
@@ -255,7 +265,7 @@ impl LiquidLayer {
     }
 
     fn point(&self, at: Option<(f32, f32)>, r: Rect) -> Result<()> {
-        if !self.enabled.get() {
+        if !self.enabled.get() || !self.glows.get() {
             return Ok(());
         }
         let reach = 145.0 * self.scale.get();
@@ -460,7 +470,7 @@ mod tests {
     #[test]
     fn bezel_has_chromatic_diffraction_and_clear_center() {
         let n = 80;
-        let o = LiquidOptics { vivid: 1.7, refract: 0.85, shine: 0.8, tint: Some(rgb(0x60a5fa)), tint_strength: 0.3 };
+        let o = LiquidOptics { vivid: 1.7, refract: 0.85, shine: 0.8, tint: Some(rgb(0x60a5fa)), tint_strength: 0.3, glow: 1.0 };
         let px = bezel_pixels(n, 14.0, 20.0, 1.0, true, o);
         let at = |x: u32, y: u32| {
             let i = ((y * n + x) * 4) as usize;
@@ -482,7 +492,7 @@ mod tests {
             CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA }).unwrap()
         };
         let gfx = Gfx::new().unwrap();
-        let optics = LiquidOptics { vivid: 1.75, refract: 0.85, shine: 0.8, tint: Some(rgb(0x60a5fa)), tint_strength: 0.25 };
+        let optics = LiquidOptics { vivid: 1.75, refract: 0.85, shine: 0.8, tint: Some(rgb(0x60a5fa)), tint_strength: 0.25, glow: 1.0 };
         let style = GlassStyle::new(&gfx, Backdrop::Live, 1.25, (0.6, 1.0), (0.0, 1.0)).unwrap().with_liquid(&gfx, 1.25, true, optics).unwrap();
         let glass = Glass::new(&gfx, (1920.0, 1080.0)).unwrap();
         let pal = Palette::new(true, rgb(0x60a5fa), 0.30);

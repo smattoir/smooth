@@ -6,6 +6,7 @@
 pub mod cursors;
 pub mod dress;
 mod explorer;
+mod hawk;
 pub mod system;
 mod under;
 pub mod windhawk;

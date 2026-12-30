@@ -2,6 +2,14 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.115
+
+### Ajouté
+
+- La lumière qui suit le pointeur sur le Liquid Glass a son propre interrupteur et sa propre intensité, dans Extras.
+- Windhawk en un clic : s'il manque, Smooth le télécharge avec son mod pour l'Explorateur depuis les sites officiels, vérifie les deux et active le verre profond. Windows demande une seule autorisation.
+- Les paramètres se rouvrent là où vous étiez : même page, même endroit, même recherche. Alt+Z les rappelle jusqu'à deux minutes après leur fermeture. Cela se désactive dans Raccourcis.
+
 ## 0.7.114
 
 ### Modifié

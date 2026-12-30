@@ -64,8 +64,8 @@ The original is smaller and has been used by many more people. If you want only 
 - **Windows may warn you.** The program is not signed, like the original. GitHub builds every version from this repository, and you can
   check that: `gh attestation verify smooth.exe -R smattoir/smooth`.
 - **No code goes into other programs.** Smooth Opaline asks Windows to draw their frames differently and puts a window of its own below them.
-  Windows of known game engines are left alone. One optional switch turns on a mod of [Windhawk](https://windhawk.net/), if you have it.
-  That mod does go into Explorer, and Windows asks you first.
+  Windows of known game engines are left alone. One optional switch turns on a mod of [Windhawk](https://windhawk.net/). If you
+  do not have it, one click downloads it from its makers and checks the files. That mod does go into Explorer, and Windows asks you first.
 - **What goes to the internet.** The original's list is in [its README](../README.md). Opaline adds online wallpapers and sounds when you open them,
   and MyMemory, which translates the public release notes and can be switched off.
 - **Sounds from the online libraries** belong to whoever made them. Check before you use them in public.

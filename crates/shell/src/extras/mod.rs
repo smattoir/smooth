@@ -1,5 +1,6 @@
 //! What this fork adds, as it is shown. Smooth knows of it through one entry in each of its lists, `What::Extra`, `Act::Extra`
 //! and so on, and through a few single lines. So a new version of Smooth can be taken over without anybody's help.
+pub mod back;
 pub mod convert;
 pub mod look;
 pub mod pad;
@@ -88,6 +89,8 @@ pub enum Bar {
     Refract,
     /// Liquid Glass tint strength (0..=100 %).
     TintStrength,
+    /// How much the glass shines at the pointer (0..=100 %).
+    Glow,
     /// Soundboard volume (0..=100 %).
     BoardVolume,
 }
@@ -118,9 +121,13 @@ pub enum Beat {
     Meters,
     /// To the disk.
     Keep,
+    /// Alt + Z is anybody's again.
+    Back,
 }
 /// What arrives from other threads.
 pub enum News {
+    /// The settings are wanted again.
+    Back,
     Look(look::Told),
     /// Signs that this Windows has no picture for.
     Missing(HashSet<usize>),
@@ -149,10 +156,12 @@ pub struct Shows {
     pub sound: sound::Sound,
     pub notes_cache: std::collections::BTreeMap<(smooth_core::release::Version, String), Vec<smooth_core::release::Note>>,
     pub kept: Kept,
+    pub left: Option<back::Left>,
 }
 /// What is behind it. A part of the program.
 #[derive(Default)]
 pub struct Own {
+    back: back::Own,
     look: look::Own,
     signs: signs::Own,
     pad: pad::Own,
@@ -463,6 +472,7 @@ impl App {
     }
     pub fn extra_news(&mut self, n: News) {
         match n {
+            News::Back => self.settings_back(),
             News::Look(n) => self.look_told(n),
             News::Missing(m) => self.signs_missing(m),
             News::Painted(d) => self.signs_painted(d),
@@ -499,6 +509,7 @@ impl App {
             Beat::Colours => self.tell_windows(),
             Beat::Meters => self.poll_meters(),
             Beat::Keep => self.save_extras(false),
+            Beat::Back => self.back_key_over(),
         }
     }
     /// Enter in one of our fields.
@@ -529,6 +540,7 @@ impl App {
             Bar::LineWidth => self.set(|c| c.extras.line_width = (1.0 + v * 5.0).round() as u8),
             Bar::Refract => self.set(|c| c.extras.liquid_refract = (v * 100.0).round() as u8),
             Bar::TintStrength => self.set(|c| c.extras.liquid_tint_strength = (v * 100.0).round() as u8),
+            Bar::Glow => self.set(|c| c.extras.glow_strength = (v * 100.0).round() as u8),
             Bar::BoardVolume => self.set(|c| c.extras.board_volume = (v * 100.0).round() as u8),
         }
     }

@@ -4,6 +4,16 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.115
+
+### Added
+
+- The light that follows the pointer on Liquid Glass has a switch and a strength of its own, under Extras.
+- Windhawk with one click: if it is missing, Smooth downloads it and its mod for Explorer from the official sites, checks both and
+  turns the deep glass on. Windows asks for permission once.
+- The settings open where you left them: the same page, the same place, and what you had looked for. Alt+Z brings them back for two
+  minutes after they closed. It can be switched off under Shortcuts.
+
 ## 0.7.114
 
 ### Changed

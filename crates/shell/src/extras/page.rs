@@ -17,6 +17,11 @@ pub fn auto_update_row(l: &mut List) {
     let on = l.ui.st.cfg.extras.auto_update;
     l.toggle(xt("Automatic updates"), xt("Installs new fork versions in the background"), on, |c| c.extras.auto_update ^= true);
 }
+/// Shown with the other shortcuts.
+pub fn back_row(l: &mut List) {
+    let on = l.ui.st.cfg.extras.back_key;
+    l.toggle("Alt+Z", xt("Brings the settings back where you left them, up to two minutes after they closed"), on, |c| c.extras.back_key ^= true);
+}
 /// What starts over with this page.
 pub const KEYS: &[&str] = &[
     "extras.outline",
@@ -32,6 +37,8 @@ pub const KEYS: &[&str] = &[
     "extras.liquid_tint",
     "extras.liquid_tint_strength",
     "extras.liquid_refract",
+    "extras.glow",
+    "extras.glow_strength",
     "extras.deep_glass",
     "extras.private_audio",
     "extras.board_volume",
@@ -40,6 +47,7 @@ pub const KEYS: &[&str] = &[
     "extras.board_monitor_device",
     "extras.board_bar",
     "extras.board_keys",
+    "extras.back_key",
     "extras.auto_update",
     "extras.notes_online",
     "extras.follow",
@@ -105,6 +113,11 @@ pub fn rows(l: &mut List) {
     if liquid_on {
         let refract = x.liquid_refract.min(100);
         l.amount(xt("Refraction & diffraction"), &percent(refract as f32), refract as f32 / 100.0, Slide::Extra(ExtraBar::Refract));
+        l.toggle(xt("Light at the pointer"), xt("The glass shines where the mouse is"), x.glow, |c| c.extras.glow ^= true);
+        if x.glow {
+            let g = x.glow_strength.min(100);
+            l.amount(xt("Strength of the light"), &percent(g as f32), g as f32 / 100.0, Slide::Extra(ExtraBar::Glow));
+        }
         let sw_w = themes::LIQUID_TINTS.len() as f32 * 27.0 + 8.0;
         let now = themes::tint_now(&l.ui.st.cfg).to_string();
         if let Some(mut q) = l.row(xt("Liquid Glass tint"), &now, sw_w) {
@@ -126,13 +139,8 @@ pub fn rows(l: &mut List) {
             xt("OS26 Liquid Glass inside Explorer (asks admin)")
         };
         l.switch(xt("Deep Explorer glass (Windhawk)"), sub, on, Act::Extra(Do::Themes(themes::Step::DeepGlass(!on))));
-    } else if th.windhawk.installed {
-        l.button(
-            xt("Deep Explorer glass (Windhawk)"),
-            xt("Install the Windows 11 File Explorer Styler mod in Windhawk"),
-            xt("Get mod"),
-            Act::Url("https://windhawk.net/mods/windows-11-file-explorer-styler".into()),
-        );
+    } else if th.windhawk.can_add {
+        l.button(xt("Deep Explorer glass (Windhawk)"), themes::adding(th), tr("Install"), Act::Extra(Do::Themes(themes::Step::DeepGlass(true))));
     } else {
         l.button(xt("Deep Explorer glass (Windhawk)"), xt("Optional: brings OS26 Liquid Glass inside Explorer"), xt("Get Windhawk"), Act::Url("https://windhawk.net/".into()));
     }

@@ -128,6 +128,9 @@ pub struct Extras {
     pub liquid_tint_strength: u8,
     /// Liquid Glass optical refraction, chromatic diffraction and cursor-reactive specular strength, 0..=100 %.
     pub liquid_refract: u8,
+    /// Whether the glass shines where the pointer is, and how much, 0..=100 %.
+    pub glow: bool,
+    pub glow_strength: u8,
     /// Opt-in bridge to Windhawk's `OS26 Liquid Glass` Explorer styler.
     pub deep_glass: bool,
     /// Mute master sound automatically if headphones disconnect and Windows falls back to speakers.
@@ -144,6 +147,8 @@ pub struct Extras {
     pub board_bar: bool,
     /// Ctrl + Alt + F1 to F9 play the first sounds, wherever one is.
     pub board_keys: bool,
+    /// Alt + Z brings back settings that were just closed.
+    pub back_key: bool,
     /// Install new Smooth fork releases automatically in the background.
     pub auto_update: bool,
     /// What is new in another language is translated on the internet.
@@ -176,6 +181,8 @@ impl Default for Extras {
             liquid_tint: "auto".into(),
             liquid_tint_strength: 50,
             liquid_refract: 78,
+            glow: true,
+            glow_strength: 50,
             deep_glass: false,
             private_audio: false,
             board_volume: 80,
@@ -184,6 +191,7 @@ impl Default for Extras {
             board_monitor_device: String::new(),
             board_bar: true,
             board_keys: false,
+            back_key: true,
             notes_online: true,
             auto_update: false,
             follow: false,
