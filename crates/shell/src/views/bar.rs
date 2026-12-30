@@ -1042,6 +1042,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.pic = Some(START.into());
         });
     }
+    if crate::extras::themes::search_slot(st) > 0.0 {
+        f.add(SLOT, |ui, r| crate::extras::themes::search(ui, r, cell(r, edge, 36.0, 32.0)));
+    }
     let n = tasks.len().min(ctx.apps);
     for (i, t) in tasks[..n].iter().enumerate() {
         let title = if t.windows.is_empty() { 0.0 } else { title };

@@ -1,0 +1,423 @@
+//! Themes for everything at once: Smooth, the windows of other programs and the colours of Windows. And the mouse pointers, and
+//! the magnifying glass on the bar. What is done to the windows is in `smooth_extras::panes`.
+use super::{Beat, Do, Extra, News};
+use crate::app::{App, Tick};
+use crate::jobs::Msg;
+use crate::state::{Act, State, What};
+use crate::ui::{g, Ctx, Kind, Role, Ui};
+use crate::views::{bar, topic};
+use smooth_core::color::{rgb, Color, Palette};
+use smooth_core::config::{Config, Theme};
+use smooth_core::extras::{Bars, Corners, Outline};
+use smooth_core::i18n::tr;
+use smooth_core::{rect, Rect};
+use smooth_extras::kept::Yours;
+use smooth_extras::lang::xt;
+use smooth_extras::panes::{cursors, dress::Want, system, Panes};
+use smooth_platform::image::Pixels;
+
+const PAD: f32 = 18.0;
+const GAP: f32 = 12.0;
+const LINE: f32 = 34.0;
+const BETWEEN: f32 = 10.0;
+const ROUND: f32 = 12.0;
+const ACROSS: usize = 4;
+const HIGH: f32 = 124.0;
+/// The keys of the pictures of pointers begin with it.
+pub const PICTURES: &str = "pointer:";
+const PANEL: What = What::Extra(Extra::Themes);
+
+/// A theme that is there already.
+#[derive(Debug, PartialEq)]
+pub struct Ready {
+    name: &'static str,
+    dark: bool,
+    /// Empty: that of the wallpaper.
+    accent: &'static str,
+    second: &'static str,
+    outline: Outline,
+    bars: Bars,
+    sheer: u8,
+    tint: f32,
+}
+const fn ready(name: &'static str, (dark, tint): (bool, f32), (accent, second): (&'static str, &'static str), outline: Outline, bars: Bars, sheer: u8) -> Ready {
+    Ready { name, dark, accent, second, outline, bars, sheer, tint }
+}
+pub static ALL: [Ready; 11] = [
+    ready("Wallpaper", (true, 0.62), ("", ""), Outline::Thick, Bars::Colour, 0),
+    ready("Tinted glass", (true, 0.45), ("", ""), Outline::Thin, Bars::Glass, 14),
+    ready("Neon", (true, 0.7), ("#ff4fd8", "#27e0ff"), Outline::Thick, Bars::Colour, 8),
+    ready("Night", (true, 0.75), ("#6c8cff", "#a56cff"), Outline::Thick, Bars::Colour, 0),
+    ready("Sunset", (true, 0.65), ("#ff9e64", "#f7567c"), Outline::Thick, Bars::Colour, 0),
+    ready("Forest", (true, 0.65), ("#8fd18a", "#3fb8a0"), Outline::Thick, Bars::Colour, 0),
+    ready("Dracula", (true, 0.7), ("#bd93f9", "#ff79c6"), Outline::Thick, Bars::Colour, 0),
+    ready("Nord", (true, 0.7), ("#88c0d0", "#5e81ac"), Outline::Thick, Bars::Colour, 0),
+    ready("Catppuccin", (true, 0.65), ("#cba6f7", "#89b4fa"), Outline::Thick, Bars::Colour, 0),
+    ready("Daylight", (false, 0.6), ("#2f6fed", "#7a4ff0"), Outline::Thin, Bars::Colour, 0),
+    ready("Rose", (false, 0.55), ("#d6457f", "#f08a5d"), Outline::Thin, Bars::Colour, 0),
+];
+impl Ready {
+    fn put(&self, c: &mut Config) {
+        (c.look.theme, c.look.accent, c.look.tint) = (if self.dark { Theme::Dark } else { Theme::Light }, self.accent.into(), self.tint);
+        let x = &mut c.extras;
+        (x.outline, x.blend, x.second, x.bars, x.sheer) = (self.outline, true, self.second.into(), self.bars, self.sheer);
+        (x.corners, x.follow) = (Corners::Windows, true);
+    }
+    fn on(&self, c: &Config) -> bool {
+        Yours::of(c) == {
+            let mut c = c.clone();
+            self.put(&mut c);
+            Yours::of(&c)
+        }
+    }
+}
+fn name(t: &Ready) -> &'static str {
+    match t.name {
+        "Wallpaper" => xt("Like the wallpaper"),
+        "Tinted glass" => xt("Tinted glass"),
+        "Neon" => xt("Neon"),
+        "Night" => xt("Night"),
+        "Sunset" => xt("Sunset"),
+        "Forest" => xt("Forest"),
+        "Daylight" => xt("Daylight"),
+        "Rose" => xt("Rose"),
+        own => own,
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Step {
+    /// To the themes, or to the pointers.
+    Side(bool),
+    /// One of those above. `None`: how it was before.
+    Wear(Option<usize>),
+    /// One of the sets. `None`: those from before.
+    Pointers(Option<usize>),
+    AddPointers,
+}
+/// What there is to see. A part of the state.
+#[derive(Default)]
+pub struct Themes {
+    pointers: bool,
+    sets: Vec<cursors::Set>,
+    now: Option<cursors::Before>,
+    trouble: bool,
+}
+#[derive(Default)]
+pub struct Own {
+    panes: Option<(Panes, Want)>,
+    told: Option<system::Wish>,
+    open: bool,
+}
+
+fn act(s: Step) -> Act {
+    Act::Extra(Do::Themes(s))
+}
+pub fn title() -> String {
+    xt("Themes").into()
+}
+pub fn key(st: &State) -> (String, String) {
+    ("themes".into(), st.extras.themes.pointers.to_string())
+}
+fn count(st: &State) -> usize {
+    if st.extras.themes.pointers {
+        st.extras.themes.sets.len() + 1
+    } else {
+        ALL.len() + 1
+    }
+}
+pub fn size(ctx: Ctx) -> (f32, f32) {
+    (740.0f32.min(ctx.w - 40.0), (PAD * 2.0 + LINE * 3.0 + GAP * 3.0 + 3.0 * (HIGH + BETWEEN) - BETWEEN).min(ctx.h - 90.0))
+}
+/// For `render`: `themes`, or `pointers`.
+pub fn show(st: &mut State, pointers: bool) {
+    let t = &mut st.extras.themes;
+    t.pointers = pointers;
+    if pointers {
+        (t.sets, t.now) = (cursors::sets(), Some(cursors::now()));
+    }
+}
+
+pub fn draw(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let t = &st.extras.themes;
+    let mut a = ui.p.area().inset(PAD, PAD);
+    let mut top = a.cut_top(LINE);
+    ui.icon_button(top.cut_right(32.0).center(32.0, 32.0), g::CLOSE, xt("Close"), Act::Close);
+    top.cut_right(10.0);
+    ui.segments(top.cut_right(260.0), &[(xt("Themes").into(), !t.pointers, act(Step::Side(false))), (xt("Mouse pointers").into(), t.pointers, act(Step::Side(true)))]);
+    ui.text(if t.pointers { xt("Mouse pointers") } else { xt("Themes") }, top, 18.0, 600, c.text);
+    a.cut_top(GAP);
+    let mut foot = a.cut_bottom(LINE);
+    a.cut_bottom(GAP);
+    let (label, to, says) = if t.pointers {
+        let says = if t.trouble { xt("No mouse pointers in that folder") } else { xt("Files that end in .cur or .ani") };
+        (xt("Add a folder"), act(Step::AddPointers), says)
+    } else {
+        (xt("Adjust"), Act::Open(What::Settings(crate::state::Page::Extras)), xt("Smooth, the windows and the colours of Windows change together"))
+    };
+    let wide = ui.p.measure(label, 13.0, 600) + 32.0;
+    ui.button(foot.cut_right(wide), None, label, Kind::Normal, to);
+    foot.cut_right(12.0);
+    ui.text(says, foot, 12.5, 400, c.dim);
+    let rows = count(st).div_ceil(ACROSS);
+    ui.out.body = Some((a, rows as f32 * (HIGH + BETWEEN) - BETWEEN));
+}
+pub fn body(ui: &mut Ui) {
+    let st = ui.st;
+    let a = ui.p.area();
+    let one = (a.w - BETWEEN * (ACROSS - 1) as f32) / ACROSS as f32;
+    for i in 0..count(st) {
+        let r = rect((i % ACROSS) as f32 * (one + BETWEEN), (i / ACROSS) as f32 * (HIGH + BETWEEN), one, HIGH);
+        // The first one is what was there before.
+        let i = i.checked_sub(1);
+        if st.extras.themes.pointers {
+            pointers(ui, i, r);
+        } else {
+            theme(ui, i, r);
+        }
+    }
+}
+/// The frame of a card with what is written on it.
+fn card(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
+    let c = ui.c;
+    ui.text(label, rect(r.x + 12.0, r.bottom() - 30.0, r.w - 24.0, 22.0), 12.5, if on { 600 } else { 400 }, c.text);
+    if on {
+        ui.p.stroke(r, ROUND, 2.0, c.accent);
+        ui.p.circle(r.right() - 16.0, r.bottom() - 19.0, 8.0, c.accent);
+        ui.p.icon(g::CHECK, rect(r.right() - 26.0, r.bottom() - 29.0, 20.0, 20.0), 9.0, c.on_accent);
+    }
+    let s = ui.spot(r, label, ROUND, act);
+    s.role = Role::Radio(on);
+}
+fn theme(ui: &mut Ui, i: Option<usize>, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let on = match i {
+        Some(i) => ALL[i].on(&st.cfg),
+        None => !ALL.iter().any(|t| t.on(&st.cfg)),
+    };
+    ui.plate(r, ROUND, c.card);
+    let q = rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, HIGH - 38.0);
+    let w = rect(q.x + 22.0, q.y + 14.0, q.w - 44.0, q.h - 24.0);
+    match i.map(|i| &ALL[i]) {
+        Some(t) => {
+            let first = Color::parse(t.accent).unwrap_or(st.accent);
+            let p = Palette::new(t.dark, first, t.tint);
+            let x = smooth_core::extras::Extras { outline: t.outline, bars: t.bars, second: t.second.into(), ..Default::default() };
+            let want = Want::new(&x, &p);
+            let ground = |k: Color| if t.dark { k.mix(Color::BLACK, 0.62) } else { k.mix(Color::WHITE, 0.62) };
+            ui.p.fill_gradient(q, ROUND - 1.0, &[(0.0, ground(want.line.0)), (1.0, ground(want.line.1))], true);
+            let line = if t.outline == Outline::Thick { 2.5 } else { 1.0 };
+            ui.p.fill_gradient(w.inset(-line, -line), 6.0 + line, &[(0.0, want.line.0), (1.0, if t.outline == Outline::Thick { want.line.1 } else { want.line.0 })], true);
+            let glass = if t.sheer > 0 { 0.86 } else { 1.0 };
+            ui.p.fill(w, 6.0, ground(want.line.0).mix(p.solid, glass));
+            ui.p.fill(rect(w.x, w.y, w.w, 13.0), 6.0, if t.bars == Bars::Glass { p.solid.mix(want.line.0, 0.3) } else { want.bar.mix(want.line.0, 0.12) });
+            for (k, long) in [(0.0, 0.52), (1.0, 0.36)] {
+                ui.p.fill(rect(w.x + 9.0, w.y + 21.0 + k * 9.0, w.w * long, 4.0), 2.0, p.text.alpha(0.4));
+            }
+            ui.p.fill(rect(w.right() - 26.0, w.bottom() - 13.0, 18.0, 7.0), 3.5, first);
+            card(ui, r, name(t), on, act(Step::Wear(i)));
+        }
+        None => {
+            ui.p.icon('\u{E70F}', q, 24.0, c.dim);
+            card(ui, r, xt("Your own"), on, act(Step::Wear(None)));
+        }
+    }
+}
+fn pointers(ui: &mut Ui, i: Option<usize>, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let t = &st.extras.themes;
+    let kept = st.extras.kept.pointers.as_ref();
+    ui.plate(r, ROUND, c.card);
+    let (files, label) = match i {
+        // As short as the names of the newer sets.
+        Some(i) => (Some(&t.sets[i].files), t.sets[i].name.replace("(extra large)", "XL").replace("(large)", "L")),
+        None => (kept.or(t.now.as_ref()).map(|b| &b.files), xt("Your own").to_string()),
+    };
+    let same = |f: Option<&cursors::Files>| f.zip(t.now.as_ref()).is_some_and(|(f, n)| *f == n.files);
+    // Those from before are among the sets as well, mostly.
+    let own = kept.is_none() || same(kept.map(|k| &k.files));
+    let on = if i.is_none() { own } else { !own && same(files) };
+    let q = rect(r.x, r.y + 6.0, r.w, HIGH - 40.0);
+    let some = ["Arrow", "Hand", "Wait"].into_iter().filter_map(|k| files?.get(k)).collect::<Vec<_>>();
+    // Pointers can be black or white.
+    let ground = rect(q.x + 10.0, q.y + 4.0, q.w - 20.0, q.h - 8.0);
+    ui.p.fill(ground, 8.0, rgb(0x7c8596));
+    for (k, f) in some.iter().enumerate() {
+        let at = rect(ground.x + ground.w * (k as f32 + 0.5) / some.len() as f32 - 18.0, ground.cy() - 18.0, 36.0, 36.0);
+        if ui.p.sees(at) {
+            if let Some(b) = st.icon(&format!("{PICTURES}{f}")) {
+                ui.p.image(&b, at, 0.0, 1.0);
+            }
+        }
+    }
+    card(ui, r, &label, on, act(Step::Pointers(i)));
+}
+/// Slow.
+pub fn picture(file: &str) -> Option<Pixels> {
+    cursors::picture(file)
+}
+
+/// The room for the magnifying glass on the bar.
+pub fn search_slot(st: &State) -> f32 {
+    if st.cfg.extras.search {
+        bar::SLOT
+    } else {
+        0.0
+    }
+}
+/// `at`: what can be clicked of its place.
+pub fn search(ui: &mut Ui, r: Rect, at: Rect) {
+    ui.p.icon(g::SEARCH, r, 18.0, ui.c.text);
+    let labels = ui.st.cfg.bar.labels;
+    let s = ui.spot(at, tr("Search"), 11.0, Act::Toggle(What::Start));
+    s.tip = labels.then(|| tr("Search").into());
+}
+
+impl App {
+    /// After every painting: see that the windows and the colours of Windows are as they should be.
+    pub fn mind_themes(&mut self) {
+        let ours = !self.run.trial && !self.run.hands_off;
+        let x = &self.st.cfg.extras;
+        let want = Some(Want::new(x, &self.st.pal)).filter(|w| ours && self.st.contrast.is_none() && !w.nothing());
+        let own = &mut self.extras.themes;
+        match (want, &mut own.panes) {
+            (None, p) => *p = None,
+            (Some(w), Some((panes, had))) => {
+                if w != *had {
+                    panes.set(w.clone());
+                    *had = w;
+                }
+            }
+            (Some(w), p) => *p = Panes::start(w.clone(), None).map(|h| (h, w)),
+        }
+        if ours && (self.wish() != self.extras.themes.told || self.wish().is_none() && self.st.extras.kept.colours.is_some()) && !self.waiting(Tick::Extra(Beat::Colours)) {
+            // The colour of the wallpaper is known a moment after the start.
+            self.after(Tick::Extra(Beat::Colours), 1500);
+        }
+        let open = self.panel() == Some(&PANEL);
+        if open && !std::mem::replace(&mut self.extras.themes.open, open) {
+            cursors::look(self.post_pointers());
+        } else if !open && self.extras.themes.open {
+            self.extras.themes.open = false;
+            self.st.icons.borrow_mut().retain(|k, _| !k.starts_with(PICTURES));
+        }
+    }
+    fn post_pointers(&self) -> smooth_platform::Post<cursors::News> {
+        self.link.post(|n| Msg::Extra(News::Pointers(n)))
+    }
+    fn wish(&self) -> Option<system::Wish> {
+        let l = &self.st.cfg.look;
+        let dark = match l.theme {
+            Theme::Dark => Some(true),
+            Theme::Light => Some(false),
+            Theme::Auto => None,
+        };
+        // Not what comes from there.
+        let accent = (l.accent != "windows").then_some(self.st.pal.accent);
+        (self.st.cfg.extras.follow && self.st.contrast.is_none()).then_some(system::Wish { dark, accent })
+    }
+    pub fn tell_windows(&mut self) {
+        let wish = self.wish();
+        self.extras.themes.told = wish;
+        match wish {
+            Some(w) => {
+                if self.st.extras.kept.colours.is_none() {
+                    self.st.extras.kept.colours = Some(system::Colours::now());
+                    // To the disk before anything changes.
+                    self.extras.changed = true;
+                    self.save_extras(false);
+                }
+                system::follow(w);
+            }
+            None => {
+                if let Some(c) = self.st.extras.kept.colours.take() {
+                    self.keep_extras();
+                    system::give_back(c, false);
+                }
+            }
+        }
+    }
+    /// The program ends: everything of Windows is as it was before.
+    pub fn leave_extras(&mut self) {
+        self.extras.themes.panes = None;
+        // The next version goes on where this one stops.
+        if matches!(self.st.update.stage, crate::state::Stage::Ready) {
+            return;
+        }
+        if let Some(c) = self.st.extras.kept.colours.take() {
+            self.extras.changed = true;
+            system::give_back(c, true);
+        }
+    }
+    pub fn themes_step(&mut self, s: Step) {
+        match s {
+            Step::Side(pointers) => (self.st.extras.themes.pointers, self.st.extras.themes.trouble) = (pointers, false),
+            Step::Wear(Some(i)) => {
+                if self.st.extras.kept.yours.is_none() {
+                    self.st.extras.kept.yours = Some(Yours::of(&self.st.cfg));
+                    self.keep_extras();
+                }
+                self.set(|c| ALL[i].put(c));
+            }
+            Step::Wear(None) => {
+                // Without one it was never different.
+                if let Some(y) = self.st.extras.kept.yours.take() {
+                    self.keep_extras();
+                    self.set(|c| y.put(c));
+                }
+            }
+            Step::Pointers(Some(i)) => {
+                if let Some(s) = self.st.extras.themes.sets.get(i).cloned() {
+                    if self.st.extras.kept.pointers.is_none() {
+                        self.st.extras.kept.pointers = Some(cursors::now());
+                        self.keep_extras();
+                    }
+                    cursors::wear(self.post_pointers(), s);
+                }
+            }
+            Step::Pointers(None) => {
+                if let Some(b) = self.st.extras.kept.pointers.take() {
+                    self.keep_extras();
+                    cursors::back(self.post_pointers(), b);
+                }
+            }
+            Step::AddPointers => cursors::add(self.post_pointers()),
+        }
+        self.dirty |= topic::VIEW;
+    }
+    pub fn pointers_told(&mut self, n: cursors::News) {
+        let t = &mut self.st.extras.themes;
+        t.trouble = matches!(n, cursors::News::NoSet);
+        if let cursors::News::Sets(s, now) = n {
+            (t.sets, t.now) = (s, Some(now));
+        }
+        self.dirty |= topic::VIEW;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_theme_can_be_taken_off_again() {
+        let mut c = Config::default();
+        (c.look.accent, c.extras.sheer) = ("#123456".into(), 7);
+        let was = c.clone();
+        let y = Yours::of(&c);
+        for t in &ALL {
+            t.put(&mut c);
+            assert_eq!(ALL.iter().filter(|o| o.on(&c)).count(), 1, "{}", t.name);
+            assert!(t.accent.is_empty() || Color::parse(t.accent).is_some() && Color::parse(t.second).is_some());
+            c = Config::parse(&toml(&c));
+            assert!(t.on(&c), "{} is still on after a new start", t.name);
+        }
+        y.put(&mut c);
+        assert_eq!(Yours::of(&c), Yours::of(&was));
+        assert!(!ALL.iter().any(|t| t.on(&c)));
+    }
+    fn toml(c: &Config) -> String {
+        c.text().unwrap()
+    }
+}

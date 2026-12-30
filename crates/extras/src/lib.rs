@@ -9,6 +9,7 @@ pub mod kept;
 pub mod lang;
 pub mod look;
 pub mod notes;
+pub mod panes;
 pub mod walls;
 
 pub use lang::xt;

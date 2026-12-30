@@ -4,6 +4,7 @@ pub mod convert;
 pub mod look;
 pub mod pad;
 pub mod signs;
+pub mod themes;
 pub mod walls;
 
 use crate::acts::At;
@@ -32,6 +33,8 @@ pub enum Extra {
     Walls,
     /// Files into other formats.
     Convert,
+    /// How everything looks.
+    Themes,
 }
 /// What can be clicked in them.
 #[derive(Clone, Debug)]
@@ -44,6 +47,7 @@ pub enum Do {
     Sign(signs::Pick),
     Walls(walls::Step),
     Convert(convert::Step),
+    Themes(themes::Step),
 }
 /// What is written in them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -80,6 +84,8 @@ pub enum Beat {
     Walls,
     /// A new wallpaper is due.
     Daily,
+    /// Windows is to take over other colours.
+    Colours,
     /// To the disk.
     Keep,
 }
@@ -92,6 +98,7 @@ pub enum News {
     Painted(smooth_extras::brush::Done),
     Walls(smooth_extras::walls::News),
     Convert(smooth_extras::convert::News),
+    Pointers(smooth_extras::panes::cursors::News),
     /// The disk may be full.
     NotSaved,
 }
@@ -104,6 +111,7 @@ pub struct Shows {
     pub pad: pad::Pad,
     pub walls: walls::Walls,
     pub convert: convert::Convert,
+    pub themes: themes::Themes,
     pub kept: Kept,
 }
 /// What is behind it. A part of the program.
@@ -114,6 +122,7 @@ pub struct Own {
     pad: pad::Own,
     walls: walls::Own,
     _convert: convert::Own,
+    themes: themes::Own,
     pub still: crate::overlay::still::Own,
     /// Whether what was kept has been read, and whether it has changed since.
     read: bool,
@@ -139,6 +148,7 @@ pub fn title(st: &State, e: Extra) -> String {
         Extra::Look => look::title(st),
         Extra::Walls => walls::title(),
         Extra::Convert => convert::title(),
+        Extra::Themes => themes::title(),
     }
 }
 /// The parts of the state they are about.
@@ -149,6 +159,7 @@ pub fn key(st: &State, e: Extra) -> (String, String) {
         Extra::Look => (format!("look{}", look::path(st)), String::new()),
         Extra::Walls => walls::key(st),
         Extra::Convert => convert::key(st),
+        Extra::Themes => themes::key(st),
     }
 }
 pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
@@ -156,6 +167,7 @@ pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
         Extra::Look => look::size(st, ctx),
         Extra::Walls => walls::size(ctx),
         Extra::Convert => convert::size(st, ctx),
+        Extra::Themes => themes::size(ctx),
     }
 }
 pub fn draw(ui: &mut Ui, e: Extra) {
@@ -163,18 +175,21 @@ pub fn draw(ui: &mut Ui, e: Extra) {
         Extra::Look => look::draw(ui),
         Extra::Walls => walls::draw(ui),
         Extra::Convert => convert::draw(ui),
+        Extra::Themes => themes::draw(ui),
     }
 }
 pub fn body(ui: &mut Ui, e: Extra) {
     match e {
         Extra::Look => look::body(ui),
         Extra::Walls => walls::body(ui),
+        Extra::Themes => themes::body(ui),
         // It has no list.
         Extra::Convert => {}
     }
 }
 /// One of our panels to be drawn into a file, see `render`: `look=C:\some\file`, `signs`, `signs=` with what is searched for,
-/// `notes` or `note`, `walls` or `walls=` with a section, `convert` or `convert=` with a file or a state.
+/// `notes` or `note`, `walls` or `walls=` with a section, `convert` or `convert=` with a file or a state,
+/// `themes` or `pointers`.
 pub fn pose(st: &mut State, name: &str) -> Option<What> {
     let (view, what) = name.split_once('=').unwrap_or((name, ""));
     match view {
@@ -198,6 +213,10 @@ pub fn pose(st: &mut State, name: &str) -> Option<What> {
             convert::show(st, what);
             Some(What::Extra(Extra::Convert))
         }
+        "themes" | "pointers" => {
+            themes::show(st, view == "pointers");
+            Some(What::Extra(Extra::Themes))
+        }
         _ => None,
     }
 }
@@ -206,6 +225,7 @@ pub fn found(st: &State, score: impl Fn(&str) -> Option<i32>) -> Vec<Hit> {
     let x = &st.cfg.extras;
     let all = [
         (true, "Wallpapers", xt("Wallpapers"), g::PICTURE, Act::Open(What::Extra(Extra::Walls))),
+        (true, "Themes", xt("Themes"), g::BRUSH, Act::Open(What::Extra(Extra::Themes))),
         (true, "Convert files", xt("Convert files"), convert::SIGN, Act::Extra(Do::Convert(convert::Step::Open))),
         (x.emoji, "Emojis", xt("Emojis"), signs::SIGN, Act::Extra(Do::Signs)),
         (x.notes, "Notes", xt("Notes"), g::EDIT, Act::Extra(Do::Notes)),
@@ -219,7 +239,7 @@ pub fn found(st: &State, score: impl Fn(&str) -> Option<i32>) -> Vec<Hit> {
 }
 /// The picture for one of our keys, or `None` if it is none of ours. Slow.
 pub fn picture(key: &str) -> Option<Option<smooth_platform::image::Pixels>> {
-    key.strip_prefix(look::PICTURES).map(look::picture).or_else(|| key.strip_prefix(walls::PICTURES).map(walls::picture))
+    key.strip_prefix(look::PICTURES).map(look::picture).or_else(|| key.strip_prefix(walls::PICTURES).map(walls::picture)).or_else(|| key.strip_prefix(themes::PICTURES).map(themes::picture))
 }
 
 impl App {
@@ -235,6 +255,7 @@ impl App {
         self.mind_signs();
         self.mind_pad();
         self.mind_walls();
+        self.mind_themes();
         self.mind_still(lit);
     }
     /// Something is different that is to be remembered.
@@ -275,6 +296,7 @@ impl App {
             Do::Sign(p) => self.signs_step(p),
             Do::Walls(s) => self.walls_step(s),
             Do::Convert(s) => self.convert_step(s),
+            Do::Themes(s) => self.themes_step(s),
         }
     }
     pub fn extra_news(&mut self, n: News) {
@@ -284,6 +306,7 @@ impl App {
             News::Painted(d) => self.signs_painted(d),
             News::Walls(n) => self.walls_told(n),
             News::Convert(n) => self.convert_told(n),
+            News::Pointers(n) => self.pointers_told(n),
             News::NotSaved => {
                 (self.extras.changed, self.extras.pad.changed) = (true, true);
                 self.later(Tick::Extra(Beat::Keep), 30_000);
@@ -301,6 +324,7 @@ impl App {
             Beat::Idle => self.look_for_somebody(),
             Beat::Walls => self.walls_gone(),
             Beat::Daily => self.daily_wall(),
+            Beat::Colours => self.tell_windows(),
             Beat::Keep => self.save_extras(false),
         }
     }

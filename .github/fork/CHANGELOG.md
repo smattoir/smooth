@@ -3,6 +3,21 @@
 Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
 Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.7.102
+
+### Nouveau
+
+- Une loupe à côté de Démarrer ouvre la recherche. Elle se retire dans Paramètres → Extras.
+- Des thèmes pour tout l'ordinateur : un clic change les couleurs de Smooth, les fenêtres des autres programmes et les couleurs de
+  Windows, et « Le vôtre » remet tout comme avant. Il y en a onze, et tout se règle aussi une chose à la fois.
+- Un contour autour de la fenêtre active, fin ou épais, d'une couleur ou en dégradé.
+- Des barres de titre colorées ou en verre, là où un programme garde celle de Windows, et des coins ronds, petits ou carrés.
+- L'Explorateur en verre : ses dossiers laissent voir, en flou, ce qui est derrière.
+- Des pointeurs de souris : ceux de Windows, et ceux que vous ajoutez depuis un dossier.
+
+Rien de cela n'est activé au départ, sauf la loupe. Smooth n'injecte aucun code dans les autres programmes et laisse les jeux
+tranquilles. Quand il se ferme, les fenêtres et les couleurs de Windows redeviennent comme avant.
+
 ## 0.7.101
 
 ### Nouveau

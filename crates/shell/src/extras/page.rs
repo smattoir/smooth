@@ -1,7 +1,7 @@
 //! The page of the settings about what this fork adds. It is a part of `views::settings`, whose rows it is made of.
 use super::*;
 use crate::extras::{convert, walls, Do, Extra};
-use smooth_core::extras::Daily;
+use smooth_core::extras::{Bars, Corners, Daily, Outline};
 use smooth_extras::emoji;
 use smooth_extras::lang::xt;
 
@@ -9,10 +9,44 @@ pub fn name() -> (char, &'static str) {
     ('\u{EA86}', xt("Extras"))
 }
 /// What starts over with this page.
-pub const KEYS: &[&str] = &["extras.look", "extras.look_plays", "extras.emoji", "extras.emoji_key", "extras.emoji_tone", "extras.notes", "extras.daily", "extras.drift", "extras.fade"];
+pub const KEYS: &[&str] = &[
+    "extras.search",
+    "extras.outline",
+    "extras.blend",
+    "extras.second",
+    "extras.bars",
+    "extras.corners",
+    "extras.sheer",
+    "extras.follow",
+    "extras.look",
+    "extras.look_plays",
+    "extras.emoji",
+    "extras.emoji_key",
+    "extras.emoji_tone",
+    "extras.notes",
+    "extras.daily",
+    "extras.drift",
+    "extras.fade",
+];
 
 pub fn rows(l: &mut List) {
     let x = &l.ui.st.cfg.extras;
+    l.section(xt("Bar"));
+    l.toggle(xt("Magnifying glass next to Start"), xt("Opens the search"), x.search, |c| c.extras.search ^= true);
+    l.section(xt("Windows of all programs"));
+    l.button(xt("Themes"), xt("One click changes everything, another one undoes it"), xt("Choose"), Act::Open(What::Extra(Extra::Themes)));
+    l.pick(xt("Line around the window in front"), "", picks!(x.outline, extras.outline; xt("None") => Outline::Off, xt("Thin") => Outline::Thin, xt("Thick") => Outline::Thick));
+    if x.outline == Outline::Thick {
+        l.toggle(xt("In two colours"), "", x.blend, |c| c.extras.blend ^= true);
+    }
+    l.pick(
+        xt("Title bars"),
+        xt("Where Windows draws them. Many programs draw their own"),
+        picks!(x.bars, extras.bars; xt("As always") => Bars::Windows, xt("Coloured") => Bars::Colour, xt("Glass") => Bars::Glass),
+    );
+    l.pick(xt("Corners"), "", picks!(x.corners, extras.corners; xt("As always") => Corners::Windows, xt("Round") => Corners::Round, xt("Small") => Corners::Small, xt("Square") => Corners::Square));
+    l.pick(xt("Explorer as glass"), xt("Its folders let through what is behind them"), picks!(x.sheer, extras.sheer; xt("Off") => 0, xt("A little") => 8, xt("Medium") => 14, xt("Strong") => 22));
+    l.toggle(xt("Windows takes over the colours"), xt("Light or dark, and the accent colour"), x.follow, |c| c.extras.follow ^= true);
     l.section(xt("Files"));
     l.toggle(xt("Space shows the chosen file"), xt("In Explorer and on the desktop, without opening a program"), x.look, |c| c.extras.look ^= true);
     if x.look {

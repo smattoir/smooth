@@ -3721,6 +3721,7 @@ impl App {
     }
     fn leave(&mut self) {
         self.end_peek();
+        self.leave_extras();
         wins::let_banner();
         // From now on nobody is told that this copy is running, so another one can take its place.
         win::destroy(self.host);

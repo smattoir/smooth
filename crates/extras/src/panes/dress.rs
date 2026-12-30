@@ -1,0 +1,197 @@
+//! What a window of another program is to look like. Only rules, nothing here asks Windows.
+use smooth_core::color::{Color, Palette};
+use smooth_core::extras::{Bars, Corners, Extras, Outline};
+
+/// What Windows takes for "as it always is", and for a backdrop and corners.
+pub const USUAL: u32 = 0xffff_ffff;
+/// No line at all.
+const NO_LINE: u32 = 0xffff_fffe;
+const ACRYLIC: u32 = 3;
+/// How round Windows makes the corners of a window, at 100 % scaling.
+const ROUND: f32 = 8.0;
+
+const CAPTION: u32 = 0x00c0_0000;
+const THICK: u32 = 0x0004_0000;
+const CHILD: u32 = 0x4000_0000;
+const TOOL: u32 = 0x80;
+const CLICKED_THROUGH: u32 = 0x20;
+const NEVER_IN_FRONT: u32 = 0x0800_0000;
+
+/// What is wanted for all windows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Want {
+    pub dark: bool,
+    pub outline: Outline,
+    /// The colour of the line, and the one it goes over into.
+    pub line: (Color, Color),
+    /// The line around the windows that are not in front.
+    pub quiet: Color,
+    pub bars: Bars,
+    pub bar: Color,
+    pub text: Color,
+    pub corners: Corners,
+    pub sheer: u8,
+    /// Over what is blurred behind Explorer.
+    pub tint: Color,
+}
+impl Want {
+    pub fn new(x: &Extras, p: &Palette) -> Want {
+        let second = Color::parse(&x.second).unwrap_or_else(|| beside(p.accent));
+        Want {
+            dark: p.dark,
+            outline: x.outline,
+            line: (p.accent, if x.blend { second } else { p.accent }),
+            quiet: p.solid.mix(p.accent, 0.26),
+            bars: x.bars,
+            bar: p.solid.mix(p.accent, if p.dark { 0.10 } else { 0.06 }),
+            text: p.text,
+            corners: x.corners,
+            sheer: x.sheer.min(50),
+            tint: p.solid.alpha(0.35),
+        }
+    }
+    /// All windows stay as they are.
+    pub fn nothing(&self) -> bool {
+        self.outline == Outline::Off && self.bars == Bars::Windows && self.corners == Corners::Windows && self.sheer == 0
+    }
+    /// How round the corners of a window are, in pixels.
+    pub fn radius(&self, scale: f32) -> f32 {
+        scale
+            * match self.corners {
+                Corners::Windows | Corners::Round => ROUND,
+                Corners::Small => ROUND / 2.0,
+                Corners::Square => 0.0,
+            }
+    }
+}
+/// A colour that goes with another one: a sixth of the way around.
+fn beside(c: Color) -> Color {
+    let (h, s, l) = c.hsl();
+    Color::from_hsl(h + 60.0, s, l)
+}
+/// As Windows wants colours: 0x00bbggrr.
+pub fn number(c: Color) -> u32 {
+    let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    q(c.r) | q(c.g) << 8 | q(c.b) << 16
+}
+
+/// What is known of a window.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct About {
+    /// Windows draws its title bar.
+    pub bar: bool,
+    /// A folder.
+    pub explorer: bool,
+    pub front: bool,
+}
+/// What is set for it. `None` is as it was before.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Dress {
+    pub border: Option<u32>,
+    pub caption: Option<u32>,
+    pub text: Option<u32>,
+    pub dark: Option<bool>,
+    pub backdrop: Option<u32>,
+    pub corner: Option<u32>,
+    /// 255 cannot be seen through.
+    pub alpha: Option<u8>,
+}
+pub fn dress(w: &Want, a: About) -> Dress {
+    let bars = if a.bar { w.bars } else { Bars::Windows };
+    // Windows turns the glass of the others into a dull grey.
+    let coloured = bars == Bars::Colour || bars == Bars::Glass && !a.front;
+    Dress {
+        border: (w.outline != Outline::Off).then(|| match (a.front, w.outline) {
+            // The thick one is a window of ours.
+            (true, Outline::Thick) => NO_LINE,
+            (true, _) => number(w.line.0),
+            _ => number(w.quiet),
+        }),
+        caption: coloured.then(|| number(w.bar)),
+        text: coloured.then(|| number(w.text)),
+        dark: (bars != Bars::Windows).then_some(w.dark),
+        backdrop: (bars == Bars::Glass).then_some(ACRYLIC),
+        corner: match w.corners {
+            Corners::Windows => None,
+            Corners::Square => Some(1),
+            Corners::Round => Some(2),
+            Corners::Small => Some(3),
+        },
+        alpha: (a.explorer && w.sheer > 0).then(|| (255.0 * (1.0 - w.sheer as f32 / 100.0)).round() as u8),
+    }
+}
+
+/// Whether it is a window as people know them, and not a menu, a hint, a part of Windows or something above a game.
+pub fn takes(class: &str, style: u32, ex: u32, owned: bool) -> bool {
+    const NONE: [&str; 9] =
+        ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "ForegroundStaging", "Ghost"];
+    // Games look after themselves, and nobody shall ask who touched their window.
+    const GAMES: [&str; 7] = ["UnrealWindow", "UnityWndClass", "SDL_app", "GLFW30", "Valve001", "CryENGINE", "LaunchUnrealUWindowsClient"];
+    let framed = style & CAPTION == CAPTION || style & THICK != 0;
+    let dialog = class == "#32770";
+    style & CHILD == 0
+        && framed
+        && ex & (NEVER_IN_FRONT | CLICKED_THROUGH) == 0
+        && (dialog || ex & TOOL == 0)
+        && (!owned || style & CAPTION == CAPTION)
+        && !NONE.contains(&class)
+        && !GAMES.contains(&class)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smooth_core::color::rgb;
+
+    const WINDOW: u32 = 0x00cf_0000;
+
+    fn want(f: impl FnOnce(&mut Extras)) -> Want {
+        let mut x = Extras::default();
+        f(&mut x);
+        Want::new(&x, &Palette::new(true, rgb(0x7aa2f7), 0.7))
+    }
+    #[test]
+    fn nothing_is_touched_unless_somebody_wants_it() {
+        let w = want(|_| {});
+        assert!(w.nothing());
+        for a in [About::default(), About { bar: true, explorer: true, front: true }] {
+            assert_eq!(dress(&w, a), Dress::default());
+        }
+        assert!(!want(|x| x.sheer = 10).nothing() && !want(|x| x.corners = Corners::Small).nothing());
+    }
+    #[test]
+    fn a_title_bar_is_coloured_only_where_windows_draws_it() {
+        let w = want(|x| (x.bars, x.outline) = (Bars::Colour, Outline::Thin));
+        let (own, theirs) = (dress(&w, About { bar: true, ..Default::default() }), dress(&w, About::default()));
+        assert!(own.caption.is_some() && own.text.is_some() && own.dark == Some(true) && own.backdrop.is_none());
+        assert_eq!(theirs, Dress { border: own.border, ..Default::default() });
+        let glass = |front| dress(&want(|x| x.bars = Bars::Glass), About { bar: true, front, ..Default::default() });
+        assert_eq!((glass(true).caption, glass(true).backdrop), (None, Some(ACRYLIC)));
+        assert_eq!((glass(false).caption, glass(false).backdrop), (own.caption, Some(ACRYLIC)));
+    }
+    #[test]
+    fn the_window_in_front_stands_out() {
+        let w = want(|x| x.outline = Outline::Thin);
+        let line = |front| dress(&w, About { front, ..Default::default() }).border;
+        assert_eq!(dress(&want(|x| x.outline = Outline::Thick), About { front: true, ..Default::default() }).border, Some(NO_LINE));
+        assert_eq!(line(true), Some(0x00f7_a27a));
+        assert_ne!(line(false), line(true));
+        assert_ne!(w.line.0, w.line.1);
+        assert_eq!(want(|x| x.blend = false).line, (rgb(0x7aa2f7), rgb(0x7aa2f7)));
+        assert_eq!(want(|x| x.second = "#ff0000".into()).line.1, rgb(0xff0000));
+    }
+    #[test]
+    fn only_folders_let_something_through() {
+        let w = want(|x| x.sheer = 20);
+        assert_eq!(dress(&w, About { explorer: true, ..Default::default() }).alpha, Some(204));
+        assert_eq!(dress(&w, About::default()).alpha, None);
+        assert!(dress(&want(|x| x.sheer = 255), About { explorer: true, ..Default::default() }).alpha > Some(120), "it can still be read");
+    }
+    #[test]
+    fn menus_hints_and_overlays_are_left_alone() {
+        assert!(takes("Notepad", WINDOW, 0, false) && takes("CabinetWClass", WINDOW, 0x100, false) && takes("#32770", CAPTION, TOOL, true));
+        assert!(!takes("#32768", 0x8000_0000, TOOL, true) && !takes("Progman", WINDOW, 0, false) && !takes("Game", 0x9000_0000, 0, false));
+        assert!(!takes("UnrealWindow", WINDOW, 0, false) && !takes("UnityWndClass", WINDOW, 0, false));
+        assert!(!takes("Overlay", WINDOW, CLICKED_THROUGH, false) && !takes("Palette", WINDOW, TOOL, false) && !takes("Part", WINDOW | CHILD, 0, false));
+    }
+}

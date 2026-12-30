@@ -12,6 +12,10 @@ Tout se règle dans **Paramètres → Extras**.
 
 | | |
 |---|---|
+| Recherche | une loupe à côté de Démarrer |
+| Thèmes | un clic change Smooth, les fenêtres des autres programmes et les couleurs de Windows, un autre remet tout comme avant |
+| Fenêtres | contour de la fenêtre active, barres de titre colorées ou en verre, coins, Explorateur en verre ; à activer |
+| Pointeurs | ceux de Windows, ou un dossier de fichiers `.cur` et `.ani` |
 | Aperçu | Espace montre le fichier choisi dans l'Explorateur ou sur le bureau |
 | Convertisseur | images, sons, vidéos, PDF et documents Office, sur l'ordinateur ; les documents demandent Microsoft Office ou LibreOffice |
 | Fonds d'écran | de Bing, Unsplash et Wallhaven, avec un nouveau chaque jour si on veut ; le vôtre est gardé |
@@ -23,6 +27,12 @@ L'aperçu, le convertisseur, les fonds d'écran et les notes viennent de [PixelP
 
 Il contient aussi des corrections proposées à l'original et pas encore reprises, chacune avec son auteur :
 `git log --grep '^Upstream-PR:'`.
+
+## Fenêtres des autres programmes
+
+Aucun code n'entre dans les autres programmes. Smooth demande à Windows de dessiner leur cadre autrement, et pose sa propre fenêtre juste en dessous
+pour le contour épais et le verre. Ce qui a été changé est noté sur la fenêtre elle-même, ce qui permet de le défaire aussi après un plantage. Les
+fenêtres des moteurs de jeu connus ne sont pas touchées. Tout est dans `crates/extras/src/panes/`.
 
 ## Antivirus
 

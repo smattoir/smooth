@@ -20,6 +20,36 @@ pub enum Daily {
     Ghibli,
 }
 
+/// The line around the window in front.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outline {
+    #[default]
+    Off,
+    /// A pixel wide, drawn by Windows. The other windows get a quiet one.
+    Thin,
+    /// Drawn by us below the window. It can have two colours.
+    Thick,
+}
+/// The title bars that Windows draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Bars {
+    #[default]
+    Windows,
+    Colour,
+    Glass,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Corners {
+    #[default]
+    Windows,
+    Round,
+    Small,
+    Square,
+}
+
 /// Text of several lines as it is kept: they end in one way, and there is nothing in it that nobody sees. For `edit::TextBox`.
 pub fn lines(s: &str) -> String {
     // A whole log pasted by mistake is longer than this, a note is not.
@@ -47,10 +77,41 @@ pub struct Extras {
     pub drift: bool,
     /// Minutes without anybody there after which the bar fades; 0 for never.
     pub fade: u32,
+    /// A magnifying glass next to Start.
+    pub search: bool,
+    pub outline: Outline,
+    /// Two colours in a thick line.
+    pub blend: bool,
+    /// The second one, `#rrggbb`. Empty: one that goes with the first.
+    pub second: String,
+    pub bars: Bars,
+    pub corners: Corners,
+    /// How much of what is behind them the windows of Explorer let through, in per cent. At 0 they stay as they are.
+    pub sheer: u8,
+    /// Windows takes over light or dark and the accent colour.
+    pub follow: bool,
 }
 impl Default for Extras {
     fn default() -> Self {
-        Self { look: true, look_plays: true, emoji: true, emoji_key: false, emoji_tone: 0, notes: true, daily: Daily::Off, drift: false, fade: 0 }
+        Self {
+            look: true,
+            look_plays: true,
+            emoji: true,
+            emoji_key: false,
+            emoji_tone: 0,
+            notes: true,
+            daily: Daily::Off,
+            drift: false,
+            fade: 0,
+            search: true,
+            outline: Outline::Off,
+            blend: true,
+            second: String::new(),
+            bars: Bars::Windows,
+            corners: Corners::Windows,
+            sheer: 0,
+            follow: false,
+        }
     }
 }
 
