@@ -3,15 +3,17 @@
 pub mod look;
 pub mod pad;
 pub mod signs;
+pub mod walls;
 
 use crate::acts::At;
 use crate::app::{file, App, Tick};
 use crate::jobs::Msg;
-use crate::state::{Page, State, What};
-use crate::ui::{Ctx, Ui};
+use crate::state::{Act, Hit, IconRef, Page, State, Tab, What};
+use crate::ui::{g, Ctx, Ui};
 use crate::views::topic;
 use smooth_core::store::{self, Writer};
 use smooth_extras::kept::Kept;
+use smooth_extras::lang::xt;
 use smooth_platform::keys;
 use std::collections::HashSet;
 use std::sync::atomic::Ordering::Relaxed;
@@ -25,13 +27,19 @@ const NOTES: &str = "notes.json";
 pub enum Extra {
     /// What is in the file that is chosen in Explorer.
     Look,
+    /// Wallpapers from the internet.
+    Walls,
 }
 /// What can be clicked in them.
 #[derive(Clone, Debug)]
 pub enum Do {
+    /// To the emojis, and to the notes, from wherever one is.
+    Signs,
+    Notes,
     Look(look::Step),
     Pad(pad::Step),
     Sign(signs::Pick),
+    Walls(walls::Step),
 }
 /// What is written in them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -62,6 +70,10 @@ pub enum Beat {
     Drift,
     /// Nobody may be there any more, or somebody again.
     Idle,
+    /// The wallpapers are out of sight.
+    Walls,
+    /// A new wallpaper is due.
+    Daily,
     /// To the disk.
     Keep,
 }
@@ -70,6 +82,7 @@ pub enum News {
     Look(look::Told),
     /// Signs that this Windows has no picture for.
     Missing(HashSet<usize>),
+    Walls(smooth_extras::walls::News),
     /// The disk may be full.
     NotSaved,
 }
@@ -80,6 +93,7 @@ pub struct Shows {
     pub look: Option<look::Shown>,
     pub signs: signs::Signs,
     pub pad: pad::Pad,
+    pub walls: walls::Walls,
     pub kept: Kept,
 }
 /// What is behind it. A part of the program.
@@ -88,6 +102,7 @@ pub struct Own {
     look: look::Own,
     signs: signs::Own,
     pad: pad::Own,
+    walls: walls::Own,
     pub still: crate::overlay::still::Own,
     /// Whether what was kept has been read, and whether it has changed since.
     read: bool,
@@ -111,6 +126,7 @@ impl Page {
 pub fn title(st: &State, e: Extra) -> String {
     match e {
         Extra::Look => look::title(st),
+        Extra::Walls => walls::title(),
     }
 }
 /// The parts of the state they are about.
@@ -119,25 +135,29 @@ pub const TOPICS: u32 = topic::VIEW | topic::ICONS | topic::EDIT;
 pub fn key(st: &State, e: Extra) -> (String, String) {
     match e {
         Extra::Look => (format!("look{}", look::path(st)), String::new()),
+        Extra::Walls => walls::key(st),
     }
 }
 pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
     match e {
         Extra::Look => look::size(st, ctx),
+        Extra::Walls => walls::size(ctx),
     }
 }
 pub fn draw(ui: &mut Ui, e: Extra) {
     match e {
         Extra::Look => look::draw(ui),
+        Extra::Walls => walls::draw(ui),
     }
 }
 pub fn body(ui: &mut Ui, e: Extra) {
     match e {
         Extra::Look => look::body(ui),
+        Extra::Walls => walls::body(ui),
     }
 }
 /// One of our panels to be drawn into a file, see `render`: `look=C:\some\file`, `signs`, `signs=` with what is searched for,
-/// `notes` or `note`.
+/// `notes` or `note`, `walls` or `walls=` with a section.
 pub fn pose(st: &mut State, name: &str) -> Option<What> {
     let (view, what) = name.split_once('=').unwrap_or((name, ""));
     match view {
@@ -153,12 +173,31 @@ pub fn pose(st: &mut State, name: &str) -> Option<What> {
             pad::show(st, view == "note");
             Some(What::Home)
         }
+        "walls" => {
+            walls::show(st, what);
+            Some(What::Extra(Extra::Walls))
+        }
         _ => None,
     }
 }
+/// What typing in Start finds of ours. `score` says how well a name fits.
+pub fn found(st: &State, score: impl Fn(&str) -> Option<i32>) -> Vec<Hit> {
+    let x = &st.cfg.extras;
+    let all = [
+        (true, "Wallpapers", xt("Wallpapers"), g::PICTURE, Act::Open(What::Extra(Extra::Walls))),
+        (x.emoji, "Emojis", xt("Emojis"), signs::SIGN, Act::Extra(Do::Signs)),
+        (x.notes, "Notes", xt("Notes"), g::EDIT, Act::Extra(Do::Notes)),
+    ];
+    let hit = |(on, english, name, glyph, act): (bool, &str, &str, char, Act)| {
+        // Like the commands of Smooth, a little after an app that is called the same.
+        let score = score(name).max(score(english)).filter(|_| on)? - 30;
+        Some(Hit { title: name.into(), sub: smooth_core::APP.into(), icon: IconRef::Glyph(glyph), act, kind: xt("Command"), more: vec![], score })
+    };
+    all.into_iter().filter_map(hit).collect()
+}
 /// The picture for one of our keys, or `None` if it is none of ours. Slow.
 pub fn picture(key: &str) -> Option<Option<smooth_platform::image::Pixels>> {
-    key.strip_prefix(look::PICTURES).map(look::picture)
+    key.strip_prefix(look::PICTURES).map(look::picture).or_else(|| key.strip_prefix(walls::PICTURES).map(walls::picture))
 }
 
 impl App {
@@ -172,6 +211,7 @@ impl App {
         keys::EMOJI.store(x.emoji && x.emoji_key && !self.run.trial && !self.run.hands_off, Relaxed);
         self.mind_look();
         self.mind_pad();
+        self.mind_walls();
         self.mind_still(lit);
     }
     /// Something is different that is to be remembered.
@@ -199,15 +239,22 @@ impl App {
     }
     pub fn extra(&mut self, d: Do, _at: At) {
         match d {
+            Do::Signs => self.signs_by_key(),
+            Do::Notes => {
+                self.st.tab = Tab::Pad;
+                self.open(What::Home, Some(self.here()), None);
+            }
             Do::Look(s) => self.look_step(s),
             Do::Pad(s) => self.pad_step(s),
             Do::Sign(p) => self.signs_step(p),
+            Do::Walls(s) => self.walls_step(s),
         }
     }
     pub fn extra_news(&mut self, n: News) {
         match n {
             News::Look(n) => self.look_told(n),
             News::Missing(m) => self.signs_missing(m),
+            News::Walls(n) => self.walls_told(n),
             News::NotSaved => {
                 (self.extras.changed, self.extras.pad.changed) = (true, true);
                 self.later(Tick::Extra(Beat::Keep), 30_000);
@@ -222,6 +269,8 @@ impl App {
             Beat::Asks => self.pad_kept(),
             Beat::Drift => self.move_bar(),
             Beat::Idle => self.look_for_somebody(),
+            Beat::Walls => self.walls_gone(),
+            Beat::Daily => self.daily_wall(),
             Beat::Keep => self.save_extras(false),
         }
     }
@@ -248,5 +297,30 @@ impl App {
     /// Our own windows have come to the front.
     pub fn extras_raised(&self) {
         self.extras.look.raise();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::search::results;
+    use crate::ui::tests::state;
+
+    #[test]
+    fn start_finds_what_is_ours() {
+        let mut st = state();
+        let ours = |st: &State, q: &str| results(st, q).into_iter().filter(|h| matches!(h.act, Act::Extra(_) | Act::Open(What::Extra(_)))).map(|h| h.title).collect::<Vec<_>>();
+        assert_eq!(ours(&st, "wallpapers"), ["Wallpapers"]);
+        assert_eq!(ours(&st, "emoji"), ["Emojis"]);
+        assert_eq!(ours(&st, "notes"), ["Notes"]);
+        // Nothing leads to a page that was switched off.
+        (st.cfg.extras.emoji, st.cfg.extras.notes) = (false, false);
+        assert!(ours(&st, "emoji").is_empty() && ours(&st, "notes").is_empty());
+    }
+    #[test]
+    fn our_page_stands_before_the_last_one() {
+        assert_eq!(Page::EVERY.iter().filter(|p| **p == Page::Extras).count(), 1);
+        assert_eq!((Page::EVERY[0], Page::EVERY[Page::EVERY.len() - 1]), (Page::ALL[0], Page::ALL[Page::ALL.len() - 1]));
+        assert!(Page::ALL.iter().all(|p| Page::EVERY.contains(p)));
     }
 }

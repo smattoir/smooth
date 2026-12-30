@@ -1,5 +1,7 @@
 //! The page of the settings about what this fork adds. It is a part of `views::settings`, whose rows it is made of.
 use super::*;
+use crate::extras::{walls, Extra};
+use smooth_core::extras::Daily;
 use smooth_extras::emoji;
 use smooth_extras::lang::xt;
 
@@ -31,6 +33,9 @@ pub fn rows(l: &mut List) {
     }
     l.section(xt("Notes"));
     l.toggle(xt("Notes in the home panel"), xt("They stay on this computer"), x.notes, |c| c.extras.notes ^= true);
+    l.section(xt("Wallpaper"));
+    let every = if x.daily == Daily::Off { String::new() } else { format!("{}: {}", xt("A new one every day"), walls::name(x.daily)) };
+    l.button(xt("Wallpapers from the internet"), if every.is_empty() { xt("From Bing, Unsplash and Wallhaven") } else { &every }, xt("Choose"), Act::Open(What::Extra(Extra::Walls)));
     l.section(xt("OLED screens"));
     l.toggle(xt("Move the bar a little"), xt("By a pixel every two minutes, so that nothing burns in"), x.drift, |c| c.extras.drift ^= true);
     let min = |n: u32| format!("{n} {}", xt("min"));

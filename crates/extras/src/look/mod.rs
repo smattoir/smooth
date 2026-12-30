@@ -8,7 +8,7 @@ pub mod handler;
 mod keys;
 mod pack;
 pub mod pages;
-mod picture;
+pub(crate) mod picture;
 mod read;
 
 pub use read::{lines, look_at, wide, Body, Item, Seen, TAB};

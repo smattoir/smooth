@@ -2,9 +2,11 @@
 //!
 //! It is a crate of its own so that the files of Smooth stay as they are, and a new version of it can be taken over by itself.
 pub mod emoji;
+pub mod encode;
 pub mod kept;
 pub mod lang;
 pub mod look;
 pub mod notes;
+pub mod walls;
 
 pub use lang::xt;

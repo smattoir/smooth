@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Where the wallpaper of each day comes from.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Daily {
     #[default]

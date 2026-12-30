@@ -166,6 +166,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             a.cut_top(4.0);
             let foot = a.cut_bottom(34.0);
             a.cut_bottom(10.0);
+            let foot = crate::extras::walls::beside(ui, foot);
             ui.button(foot, None, tr("Personalisation"), Kind::Normal, Act::Url("ms-settings:personalization-background".into()));
             ui.out.body = Some((a, st.wallpapers.len().div_ceil(3) as f32 * 88.0));
         }

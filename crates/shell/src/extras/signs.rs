@@ -31,6 +31,8 @@ const FACE_COLS: usize = 4;
 const FACE_ROW: f32 = 42.0;
 /// How many of those used last are remembered.
 const RECENT: usize = 48;
+/// What stands for the page.
+pub const SIGN: char = '\u{E76E}';
 
 #[derive(Clone, Debug)]
 pub enum Pick {
