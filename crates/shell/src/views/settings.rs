@@ -1060,6 +1060,7 @@ fn search(l: &mut List) {
     let now = cfg.bar.start_button;
     let mut buttons = vec![
         (smooth_core::APP.to_string(), now == StartButton::Smooth, look(StartButton::Smooth)),
+        (crate::extras::themes::magnifier().into(), now == StartButton::Search, look(StartButton::Search)),
         (tr("Squares").into(), now == StartButton::Squares, look(StartButton::Squares)),
         // Choosing it again is the way to another one.
         (tr("Picture…").into(), now == StartButton::Picture, Act::ChooseIcon(super::bar::START.into())),

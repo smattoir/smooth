@@ -3,6 +3,21 @@
 Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
 Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.7.103
+
+### Nouveau
+
+- Thème **Liquid Glass** (dans Paramètres → Extras → Thèmes, ou en tapant « Thèmes » dans la recherche) : suit automatiquement le
+  mode clair/sombre de Windows comme la barre Smooth, passe la barre et les panneaux en verre clair avec bordure lumineuse, ajoute
+  un liseré lumineux effet verre autour de la fenêtre active, et applique le flou de verre aux fenêtres (Explorateur ou toutes les
+  fenêtres, en laissant les jeux et le plein écran opaques).
+- Le thème « Comme le fond d'écran » suit aussi désormais le mode clair/sombre de Windows.
+
+### Modifié
+
+- La loupe ne s'affiche plus en double à côté de Démarrer : vous pouvez choisir entre l'icône Smooth, la loupe, les carrés, une
+  image ou aucun bouton (dans Paramètres → Démarrer et recherche, ou Paramètres → Extras).
+
 ## 0.7.102
 
 ### Nouveau

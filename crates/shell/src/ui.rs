@@ -200,6 +200,8 @@ const BADGE: Color = smooth_core::color::rgb(0xd92d3a);
 #[derive(Clone)]
 pub enum Drawn {
     Icon(Rc<Bitmap>, f32),
+    /// The magnifying glass for Start.
+    Search,
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
@@ -217,6 +219,7 @@ impl Drawn {
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
         match (self, o) {
+            (Drawn::Search, Drawn::Search) => true,
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
@@ -598,6 +601,7 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
 
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
+        Drawn::Search => p.icon(g::SEARCH, r, r.h * 0.72, c.text),
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),

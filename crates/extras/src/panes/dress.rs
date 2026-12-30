@@ -31,23 +31,34 @@ pub struct Want {
     pub text: Color,
     pub corners: Corners,
     pub sheer: u8,
-    /// Over what is blurred behind Explorer.
-    pub tint: Color,
+    /// Apply glass to all eligible windows, not only Explorer.
+    pub glass_all: bool,
+    /// Top and bottom of the veil over what is blurred behind a glass window.
+    pub tint: (Color, Color),
 }
 impl Want {
     pub fn new(x: &Extras, p: &Palette) -> Want {
         let second = Color::parse(&x.second).unwrap_or_else(|| beside(p.accent));
+        let (line, quiet, tint) = if x.outline == Outline::Glass {
+            let line = if p.dark { (Color::WHITE.alpha(0.58), p.accent.mix(Color::WHITE, 0.55).alpha(0.30)) } else { (Color::WHITE.alpha(0.92), Color::BLACK.alpha(0.18)) };
+            let quiet = if p.dark { p.solid.mix(Color::WHITE, 0.22) } else { p.solid.mix(Color::BLACK, 0.14) };
+            let tint = if p.dark { (Color::WHITE.alpha(0.12), p.solid.alpha(0.24)) } else { (Color::WHITE.alpha(0.36), p.solid.alpha(0.26)) };
+            (line, quiet, tint)
+        } else {
+            ((p.accent, if x.blend { second } else { p.accent }), p.solid.mix(p.accent, 0.26), (p.solid.alpha(0.35), p.solid.alpha(0.35)))
+        };
         Want {
             dark: p.dark,
             outline: x.outline,
-            line: (p.accent, if x.blend { second } else { p.accent }),
-            quiet: p.solid.mix(p.accent, 0.26),
+            line,
+            quiet,
             bars: x.bars,
             bar: p.solid.mix(p.accent, if p.dark { 0.10 } else { 0.06 }),
             text: p.text,
             corners: x.corners,
             sheer: x.sheer.min(50),
-            tint: p.solid.alpha(0.35),
+            glass_all: x.glass_all,
+            tint,
         }
     }
     /// All windows stay as they are.
@@ -83,6 +94,8 @@ pub struct About {
     /// A folder.
     pub explorer: bool,
     pub front: bool,
+    /// Covers the whole screen (videos, games, presentations).
+    pub full: bool,
 }
 /// What is set for it. `None` is as it was before.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -97,13 +110,17 @@ pub struct Dress {
     pub alpha: Option<u8>,
 }
 pub fn dress(w: &Want, a: About) -> Dress {
+    if a.full {
+        return Dress::default();
+    }
     let bars = if a.bar { w.bars } else { Bars::Windows };
     // Windows turns the glass of the others into a dull grey.
     let coloured = bars == Bars::Colour || bars == Bars::Glass && !a.front;
+    let sheer = w.sheer > 0 && (a.explorer || w.glass_all);
     Dress {
         border: (w.outline != Outline::Off).then(|| match (a.front, w.outline) {
-            // The thick one is a window of ours.
-            (true, Outline::Thick) => NO_LINE,
+            // Thick and Glass are drawn by our window below theirs.
+            (true, Outline::Thick | Outline::Glass) => NO_LINE,
             (true, _) => number(w.line.0),
             _ => number(w.quiet),
         }),
@@ -117,7 +134,7 @@ pub fn dress(w: &Want, a: About) -> Dress {
             Corners::Round => Some(2),
             Corners::Small => Some(3),
         },
-        alpha: (a.explorer && w.sheer > 0).then(|| (255.0 * (1.0 - w.sheer as f32 / 100.0)).round() as u8),
+        alpha: sheer.then(|| (255.0 * (1.0 - w.sheer as f32 / 100.0)).round() as u8),
     }
 }
 
@@ -154,7 +171,7 @@ mod tests {
     fn nothing_is_touched_unless_somebody_wants_it() {
         let w = want(|_| {});
         assert!(w.nothing());
-        for a in [About::default(), About { bar: true, explorer: true, front: true }] {
+        for a in [About::default(), About { bar: true, explorer: true, front: true, full: false }] {
             assert_eq!(dress(&w, a), Dress::default());
         }
         assert!(!want(|x| x.sheer = 10).nothing() && !want(|x| x.corners = Corners::Small).nothing());
@@ -186,6 +203,11 @@ mod tests {
         assert_eq!(dress(&w, About { explorer: true, ..Default::default() }).alpha, Some(204));
         assert_eq!(dress(&w, About::default()).alpha, None);
         assert!(dress(&want(|x| x.sheer = 255), About { explorer: true, ..Default::default() }).alpha > Some(120), "it can still be read");
+        let all = want(|x| (x.sheer, x.glass_all, x.outline) = (14, true, Outline::Glass));
+        assert_eq!(dress(&all, About::default()).alpha, Some(219));
+        assert_eq!(dress(&all, About { front: true, ..Default::default() }).border, Some(NO_LINE));
+        // Full-screen windows stay opaque and untouched.
+        assert_eq!(dress(&all, About { explorer: true, front: true, full: true, bar: true }), Dress::default());
     }
     #[test]
     fn menus_hints_and_overlays_are_left_alone() {

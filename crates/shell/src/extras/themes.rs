@@ -1,15 +1,14 @@
-//! Themes for everything at once: Smooth, the windows of other programs and the colours of Windows. And the mouse pointers, and
-//! the magnifying glass on the bar. What is done to the windows is in `smooth_extras::panes`.
+//! Themes for everything at once: Smooth, the windows of other programs and the colours of Windows, and the mouse pointers.
+//! What is done to the windows is in `smooth_extras::panes`.
 use super::{Beat, Do, Extra, News};
 use crate::app::{App, Tick};
 use crate::jobs::Msg;
 use crate::state::{Act, State, What};
 use crate::ui::{g, Ctx, Kind, Role, Ui};
-use crate::views::{bar, topic};
+use crate::views::topic;
 use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Config, Theme};
+use smooth_core::config::{Border, Config, Glass, Theme};
 use smooth_core::extras::{Bars, Corners, Outline};
-use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_extras::kept::Yours;
 use smooth_extras::lang::xt;
@@ -31,37 +30,47 @@ const PANEL: What = What::Extra(Extra::Themes);
 #[derive(Debug, PartialEq)]
 pub struct Ready {
     name: &'static str,
-    dark: bool,
+    theme: Theme,
+    glass: Glass,
+    border: Border,
     /// Empty: that of the wallpaper.
     accent: &'static str,
     second: &'static str,
     outline: Outline,
     bars: Bars,
+    corners: Corners,
     sheer: u8,
+    glass_all: bool,
     tint: f32,
 }
-const fn ready(name: &'static str, (dark, tint): (bool, f32), (accent, second): (&'static str, &'static str), outline: Outline, bars: Bars, sheer: u8) -> Ready {
-    Ready { name, dark, accent, second, outline, bars, sheer, tint }
+const fn ready(
+    name: &'static str,
+    (theme, glass, border, tint): (Theme, Glass, Border, f32),
+    (accent, second): (&'static str, &'static str),
+    (outline, bars, corners): (Outline, Bars, Corners),
+    (sheer, glass_all): (u8, bool),
+) -> Ready {
+    Ready { name, theme, glass, border, accent, second, outline, bars, corners, sheer, glass_all, tint }
 }
 pub static ALL: [Ready; 11] = [
-    ready("Wallpaper", (true, 0.62), ("", ""), Outline::Thick, Bars::Colour, 0),
-    ready("Tinted glass", (true, 0.45), ("", ""), Outline::Thin, Bars::Glass, 14),
-    ready("Neon", (true, 0.7), ("#ff4fd8", "#27e0ff"), Outline::Thick, Bars::Colour, 8),
-    ready("Night", (true, 0.75), ("#6c8cff", "#a56cff"), Outline::Thick, Bars::Colour, 0),
-    ready("Sunset", (true, 0.65), ("#ff9e64", "#f7567c"), Outline::Thick, Bars::Colour, 0),
-    ready("Forest", (true, 0.65), ("#8fd18a", "#3fb8a0"), Outline::Thick, Bars::Colour, 0),
-    ready("Dracula", (true, 0.7), ("#bd93f9", "#ff79c6"), Outline::Thick, Bars::Colour, 0),
-    ready("Nord", (true, 0.7), ("#88c0d0", "#5e81ac"), Outline::Thick, Bars::Colour, 0),
-    ready("Catppuccin", (true, 0.65), ("#cba6f7", "#89b4fa"), Outline::Thick, Bars::Colour, 0),
-    ready("Daylight", (false, 0.6), ("#2f6fed", "#7a4ff0"), Outline::Thin, Bars::Colour, 0),
-    ready("Rose", (false, 0.55), ("#d6457f", "#f08a5d"), Outline::Thin, Bars::Colour, 0),
+    ready("Liquid Glass", (Theme::Auto, Glass::Live, Border::Clear, 0.30), ("", ""), (Outline::Glass, Bars::Glass, Corners::Round), (14, true)),
+    ready("Wallpaper", (Theme::Auto, Glass::Live, Border::Normal, 0.62), ("", ""), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
+    ready("Neon", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#ff4fd8", "#27e0ff"), (Outline::Thick, Bars::Colour, Corners::Windows), (8, false)),
+    ready("Night", (Theme::Dark, Glass::Live, Border::Normal, 0.75), ("#6c8cff", "#a56cff"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
+    ready("Sunset", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#ff9e64", "#f7567c"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
+    ready("Forest", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#8fd18a", "#3fb8a0"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
+    ready("Dracula", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#bd93f9", "#ff79c6"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
+    ready("Nord", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#88c0d0", "#5e81ac"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
+    ready("Catppuccin", (Theme::Dark, Glass::Live, Border::Normal, 0.65), ("#cba6f7", "#89b4fa"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false)),
+    ready("Daylight", (Theme::Light, Glass::Live, Border::Normal, 0.6), ("#2f6fed", "#7a4ff0"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false)),
+    ready("Rose", (Theme::Light, Glass::Live, Border::Normal, 0.55), ("#d6457f", "#f08a5d"), (Outline::Thin, Bars::Colour, Corners::Windows), (0, false)),
 ];
 impl Ready {
     fn put(&self, c: &mut Config) {
-        (c.look.theme, c.look.accent, c.look.tint) = (if self.dark { Theme::Dark } else { Theme::Light }, self.accent.into(), self.tint);
+        (c.look.theme, c.look.glass, c.look.border, c.look.accent, c.look.tint) = (self.theme, self.glass, self.border, self.accent.into(), self.tint);
         let x = &mut c.extras;
-        (x.outline, x.blend, x.second, x.bars, x.sheer) = (self.outline, true, self.second.into(), self.bars, self.sheer);
-        (x.corners, x.follow) = (Corners::Windows, true);
+        (x.outline, x.blend, x.second, x.bars, x.corners, x.sheer, x.glass_all) = (self.outline, true, self.second.into(), self.bars, self.corners, self.sheer, self.glass_all);
+        x.follow = true;
     }
     fn on(&self, c: &Config) -> bool {
         Yours::of(c) == {
@@ -74,7 +83,6 @@ impl Ready {
 fn name(t: &Ready) -> &'static str {
     match t.name {
         "Wallpaper" => xt("Like the wallpaper"),
-        "Tinted glass" => xt("Tinted glass"),
         "Neon" => xt("Neon"),
         "Night" => xt("Night"),
         "Sunset" => xt("Sunset"),
@@ -201,17 +209,31 @@ fn theme(ui: &mut Ui, i: Option<usize>, r: Rect) {
     let w = rect(q.x + 22.0, q.y + 14.0, q.w - 44.0, q.h - 24.0);
     match i.map(|i| &ALL[i]) {
         Some(t) => {
+            let dark = match t.theme {
+                Theme::Dark => true,
+                Theme::Light => false,
+                Theme::Auto => st.pal.dark,
+            };
             let first = Color::parse(t.accent).unwrap_or(st.accent);
-            let p = Palette::new(t.dark, first, t.tint);
+            let p = Palette::new(dark, first, t.tint);
             let x = smooth_core::extras::Extras { outline: t.outline, bars: t.bars, second: t.second.into(), ..Default::default() };
             let want = Want::new(&x, &p);
-            let ground = |k: Color| if t.dark { k.mix(Color::BLACK, 0.62) } else { k.mix(Color::WHITE, 0.62) };
-            ui.p.fill_gradient(q, ROUND - 1.0, &[(0.0, ground(want.line.0)), (1.0, ground(want.line.1))], true);
-            let line = if t.outline == Outline::Thick { 2.5 } else { 1.0 };
-            ui.p.fill_gradient(w.inset(-line, -line), 6.0 + line, &[(0.0, want.line.0), (1.0, if t.outline == Outline::Thick { want.line.1 } else { want.line.0 })], true);
-            let glass = if t.sheer > 0 { 0.86 } else { 1.0 };
-            ui.p.fill(w, 6.0, ground(want.line.0).mix(p.solid, glass));
-            ui.p.fill(rect(w.x, w.y, w.w, 13.0), 6.0, if t.bars == Bars::Glass { p.solid.mix(want.line.0, 0.3) } else { want.bar.mix(want.line.0, 0.12) });
+            let ground = |k: Color| if dark { k.mix(Color::BLACK, 0.58) } else { k.mix(Color::WHITE, 0.52) };
+            if t.outline == Outline::Glass {
+                let sky = if dark { first.mix(rgb(0x1f3a5f), 0.45) } else { first.mix(rgb(0xdbeafe), 0.55) };
+                ui.p.fill_gradient(q, ROUND - 1.0, &[(0.0, ground(first)), (1.0, ground(sky))], true);
+                ui.p.fill_gradient(w.inset(-1.5, -1.5), 7.5, &[(0.0, want.line.0), (0.5, want.line.1), (1.0, want.line.0.alpha(want.line.0.a * 0.72))], true);
+                let fill = if dark { sky.mix(Color::WHITE, 0.14).alpha(0.76) } else { Color::WHITE.mix(sky, 0.22).alpha(0.80) };
+                ui.p.fill(w, 6.0, fill);
+                ui.p.fill(rect(w.x, w.y, w.w, 13.0), 6.0, Color::WHITE.alpha(if dark { 0.18 } else { 0.42 }));
+            } else {
+                ui.p.fill_gradient(q, ROUND - 1.0, &[(0.0, ground(want.line.0)), (1.0, ground(want.line.1))], true);
+                let line = if t.outline == Outline::Thick { 2.5 } else { 1.0 };
+                ui.p.fill_gradient(w.inset(-line, -line), 6.0 + line, &[(0.0, want.line.0), (1.0, if t.outline == Outline::Thick { want.line.1 } else { want.line.0 })], true);
+                let glass = if t.sheer > 0 { 0.86 } else { 1.0 };
+                ui.p.fill(w, 6.0, ground(want.line.0).mix(p.solid, glass));
+                ui.p.fill(rect(w.x, w.y, w.w, 13.0), 6.0, if t.bars == Bars::Glass { p.solid.mix(want.line.0, 0.3) } else { want.bar.mix(want.line.0, 0.12) });
+            }
             for (k, long) in [(0.0, 0.52), (1.0, 0.36)] {
                 ui.p.fill(rect(w.x + 9.0, w.y + 21.0 + k * 9.0, w.w * long, 4.0), 2.0, p.text.alpha(0.4));
             }
@@ -257,21 +279,9 @@ fn pointers(ui: &mut Ui, i: Option<usize>, r: Rect) {
 pub fn picture(file: &str) -> Option<Pixels> {
     cursors::picture(file)
 }
-
-/// The room for the magnifying glass on the bar.
-pub fn search_slot(st: &State) -> f32 {
-    if st.cfg.extras.search {
-        bar::SLOT
-    } else {
-        0.0
-    }
-}
-/// `at`: what can be clicked of its place.
-pub fn search(ui: &mut Ui, r: Rect, at: Rect) {
-    ui.p.icon(g::SEARCH, r, 18.0, ui.c.text);
-    let labels = ui.st.cfg.bar.labels;
-    let s = ui.spot(at, tr("Search"), 11.0, Act::Toggle(What::Start));
-    s.tip = labels.then(|| tr("Search").into());
+/// Label for the magnifying glass Start button in settings.
+pub fn magnifier() -> &'static str {
+    xt("Magnifier")
 }
 
 impl App {

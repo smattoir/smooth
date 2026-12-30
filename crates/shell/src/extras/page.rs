@@ -10,13 +10,13 @@ pub fn name() -> (char, &'static str) {
 }
 /// What starts over with this page.
 pub const KEYS: &[&str] = &[
-    "extras.search",
     "extras.outline",
     "extras.blend",
     "extras.second",
     "extras.bars",
     "extras.corners",
     "extras.sheer",
+    "extras.glass_all",
     "extras.follow",
     "extras.look",
     "extras.look_plays",
@@ -32,10 +32,20 @@ pub const KEYS: &[&str] = &[
 pub fn rows(l: &mut List) {
     let x = &l.ui.st.cfg.extras;
     l.section(xt("Bar"));
-    l.toggle(xt("Magnifying glass next to Start"), xt("Opens the search"), x.search, |c| c.extras.search ^= true);
+    let glass = l.ui.st.cfg.bar.start_button == StartButton::Search;
+    l.switch(
+        xt("Magnifying glass instead of Start"),
+        xt("Replaces the Start icon; you can also choose under Start and search"),
+        glass,
+        Act::Set(Rc::new(move |c| c.bar.start_button = if glass { StartButton::Smooth } else { StartButton::Search })),
+    );
     l.section(xt("Windows of all programs"));
     l.button(xt("Themes"), xt("One click changes everything, another one undoes it"), xt("Choose"), Act::Open(What::Extra(Extra::Themes)));
-    l.pick(xt("Line around the window in front"), "", picks!(x.outline, extras.outline; xt("None") => Outline::Off, xt("Thin") => Outline::Thin, xt("Thick") => Outline::Thick));
+    l.pick(
+        xt("Line around the window in front"),
+        "",
+        picks!(x.outline, extras.outline; xt("None") => Outline::Off, xt("Thin") => Outline::Thin, xt("Thick") => Outline::Thick, xt("Glass") => Outline::Glass),
+    );
     if x.outline == Outline::Thick {
         l.toggle(xt("In two colours"), "", x.blend, |c| c.extras.blend ^= true);
     }
@@ -45,7 +55,10 @@ pub fn rows(l: &mut List) {
         picks!(x.bars, extras.bars; xt("As always") => Bars::Windows, xt("Coloured") => Bars::Colour, xt("Glass") => Bars::Glass),
     );
     l.pick(xt("Corners"), "", picks!(x.corners, extras.corners; xt("As always") => Corners::Windows, xt("Round") => Corners::Round, xt("Small") => Corners::Small, xt("Square") => Corners::Square));
-    l.pick(xt("Explorer as glass"), xt("Its folders let through what is behind them"), picks!(x.sheer, extras.sheer; xt("Off") => 0, xt("A little") => 8, xt("Medium") => 14, xt("Strong") => 22));
+    l.pick(xt("Glass windows"), xt("Let what is behind show through"), picks!(x.sheer, extras.sheer; xt("Off") => 0, xt("A little") => 8, xt("Medium") => 14, xt("Strong") => 22));
+    if x.sheer > 0 {
+        l.pick(xt("Apply glass to"), xt("Games and full-screen stay solid"), picks!(x.glass_all, extras.glass_all; xt("Explorer only") => false, xt("All windows") => true));
+    }
     l.toggle(xt("Windows takes over the colours"), xt("Light or dark, and the accent colour"), x.follow, |c| c.extras.follow ^= true);
     l.section(xt("Files"));
     l.toggle(xt("Space shows the chosen file"), xt("In Explorer and on the desktop, without opening a program"), x.look, |c| c.extras.look ^= true);

@@ -30,6 +30,8 @@ pub enum Outline {
     Thin,
     /// Drawn by us below the window. It can have two colours.
     Thick,
+    /// A luminous liquid-glass specular rim drawn below the window.
+    Glass,
 }
 /// The title bars that Windows draws.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -77,8 +79,6 @@ pub struct Extras {
     pub drift: bool,
     /// Minutes without anybody there after which the bar fades; 0 for never.
     pub fade: u32,
-    /// A magnifying glass next to Start.
-    pub search: bool,
     pub outline: Outline,
     /// Two colours in a thick line.
     pub blend: bool,
@@ -86,8 +86,10 @@ pub struct Extras {
     pub second: String,
     pub bars: Bars,
     pub corners: Corners,
-    /// How much of what is behind them the windows of Explorer let through, in per cent. At 0 they stay as they are.
+    /// How much of what is behind them glass windows let through, in per cent. At 0 they stay as they are.
     pub sheer: u8,
+    /// Whether the glass effect applies to all eligible windows instead of Explorer alone.
+    pub glass_all: bool,
     /// Windows takes over light or dark and the accent colour.
     pub follow: bool,
 }
@@ -103,13 +105,13 @@ impl Default for Extras {
             daily: Daily::Off,
             drift: false,
             fade: 0,
-            search: true,
             outline: Outline::Off,
             blend: true,
             second: String::new(),
             bars: Bars::Windows,
             corners: Corners::Windows,
             sheer: 0,
+            glass_all: false,
             follow: false,
         }
     }
@@ -136,5 +138,12 @@ mod tests {
         let mut t = TextBox::new("a");
         t.insert("\nb");
         assert_eq!(t.text, "a b");
+    }
+
+    #[test]
+    fn old_search_key_does_not_break_extras_config() {
+        let c = crate::config::Config::parse("[extras]\nsearch = true\noutline = \"thick\"\n[bar]\nstart_button = \"search\"\n");
+        assert_eq!(c.extras.outline, crate::extras::Outline::Thick);
+        assert_eq!(c.bar.start_button, crate::config::StartButton::Search);
     }
 }

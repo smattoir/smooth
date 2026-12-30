@@ -3,6 +3,7 @@
 use super::dress::Want;
 use smooth_compose::effect::Effect;
 use smooth_core::color::Color;
+use smooth_core::extras::Outline;
 use smooth_platform::util::see_behind;
 use windows::core::*;
 use windows::Graphics::Effects::IGraphicsEffectSource;
@@ -21,6 +22,8 @@ use windows_numerics::{Vector2, Vector3};
 const CLASS: PCWSTR = w!("SmoothUnder");
 /// How wide the line is, at 100 % scaling.
 const LINE: f32 = 3.0;
+/// How wide the luminous liquid-glass rim is, at 100 % scaling.
+const GLASS_LINE: f32 = 1.5;
 
 fn colour(c: Color) -> windows::UI::Color {
     let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -105,8 +108,8 @@ pub struct Under {
     line: ShapeVisual,
     ring: CompositionRoundedRectangleGeometry,
     stroke: CompositionSpriteShape,
-    /// The colours that are in the brushes.
-    inked: Option<(Color, Color, Color)>,
+    /// The colours and style that are in the brushes.
+    inked: Option<(Color, Color, (Color, Color), bool)>,
     at: RECT,
     shown: bool,
     // The last one to go.
@@ -117,11 +120,12 @@ impl Under {
     pub fn put(&mut self, over: HWND, r: RECT, w: &Want, line: bool, glass: bool, max: bool) -> Result<()> {
         unsafe {
             let scale = GetDpiForWindow(over).max(96) as f32 / 96.0;
-            let ink = (w.line.0, w.line.1, w.tint);
+            let glass_rim = w.outline == Outline::Glass;
+            let ink = (w.line.0, w.line.1, w.tint, glass_rim);
             if self.inked != Some(ink) {
                 self.ink(ink)?;
             }
-            let t = (LINE * scale).round();
+            let t = if glass_rim { (GLASS_LINE * scale).round().max(1.0) } else { (LINE * scale).round() };
             let (wide, high) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
             // A maximised window has straight corners.
             let round = if max { 0.0 } else { w.radius(scale) };
@@ -153,15 +157,29 @@ impl Under {
             SetWindowPos(self.h.0, Some(over), r.left - t, r.top - t, r.right - r.left + t * 2, r.bottom - r.top + t * 2, how)
         }
     }
-    fn ink(&mut self, ink: (Color, Color, Color)) -> Result<()> {
+    fn ink(&mut self, ink: (Color, Color, (Color, Color), bool)) -> Result<()> {
         let b = self.c.CreateLinearGradientBrush()?;
         b.SetStartPoint(v2(0.0, 0.0))?;
         b.SetEndPoint(v2(1.0, 1.0))?;
-        for (at, col) in [(0.0, ink.0), (1.0, ink.1)] {
-            b.ColorStops()?.Append(&self.c.CreateColorGradientStopWithOffsetAndColor(at, colour(col))?)?;
+        if ink.3 {
+            // Luminous liquid-glass catchlight across the corners.
+            let stops = [(0.0, ink.0), (0.5, ink.1), (1.0, ink.0.alpha(ink.0.a * 0.72))];
+            for (at, col) in stops {
+                b.ColorStops()?.Append(&self.c.CreateColorGradientStopWithOffsetAndColor(at, colour(col))?)?;
+            }
+        } else {
+            for (at, col) in [(0.0, ink.0), (1.0, ink.1)] {
+                b.ColorStops()?.Append(&self.c.CreateColorGradientStopWithOffsetAndColor(at, colour(col))?)?;
+            }
         }
         self.stroke.SetStrokeBrush(&b)?;
-        self.tint.SetBrush(&self.c.CreateColorBrushWithColor(colour(ink.2))?)?;
+        let veil = self.c.CreateLinearGradientBrush()?;
+        veil.SetStartPoint(v2(0.0, 0.0))?;
+        veil.SetEndPoint(v2(0.0, 1.0))?;
+        for (at, col) in [(0.0, ink.2 .0), (1.0, ink.2 .1)] {
+            veil.ColorStops()?.Append(&self.c.CreateColorGradientStopWithOffsetAndColor(at, colour(col))?)?;
+        }
+        self.tint.SetBrush(&veil)?;
         self.inked = Some(ink);
         Ok(())
     }

@@ -1032,6 +1032,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(SLOT, |ui, r| {
             let a = cell(r, edge, 36.0, 32.0);
             let draw = match start {
+                StartButton::Search => Drawn::Search,
                 StartButton::Squares => Drawn::Squares,
                 StartButton::Picture => st.cfg.bar.icons.get(START).and_then(|p| st.icon(p)).map_or(Drawn::Mark, |b| Drawn::Icon(b, 1.0)),
                 _ => Drawn::Mark,
@@ -1041,9 +1042,6 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.alt = Act::Open(What::Menu(Menu::System));
             s.pic = Some(START.into());
         });
-    }
-    if crate::extras::themes::search_slot(st) > 0.0 {
-        f.add(SLOT, |ui, r| crate::extras::themes::search(ui, r, cell(r, edge, 36.0, 32.0)));
     }
     let n = tasks.len().min(ctx.apps);
     for (i, t) in tasks[..n].iter().enumerate() {

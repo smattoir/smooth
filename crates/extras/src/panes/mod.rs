@@ -175,6 +175,7 @@ struct Pane {
     now: Dress,
     bar: Option<bool>,
     explorer: bool,
+    full: bool,
     under: Option<Under>,
 }
 struct Room {
@@ -201,9 +202,10 @@ impl Room {
             }
             return;
         }
-        let pane = self.panes.entry(key).or_insert_with(|| Pane { now: Dress::default(), bar: None, explorer: wins::class(h) == "CabinetWClass", under: None });
+        let pane = self.panes.entry(key).or_insert_with(|| Pane { now: Dress::default(), bar: None, explorer: wins::class(h) == "CabinetWClass", full: false, under: None });
         pane.bar = pane.bar.or_else(|| has_bar(h));
-        let to = dress(&self.want, About { bar: pane.bar == Some(true), explorer: pane.explorer, front: key == self.front });
+        pane.full = wins::fullscreen(key).is_some();
+        let to = dress(&self.want, About { bar: pane.bar == Some(true), explorer: pane.explorer, front: key == self.front, full: pane.full });
         if to != pane.now {
             change(h, pane.now, to);
             pane.now = to;
@@ -213,9 +215,12 @@ impl Room {
     /// What lies below a window: the glass, and the line around it.
     fn lay(&mut self, h: HWND) {
         let key = id(h);
-        let Some(pane) = self.panes.get_mut(&key) else { return };
         let (max, full) = (unsafe { IsZoomed(h).as_bool() }, wins::fullscreen(key).is_some());
-        let line = self.want.outline == Outline::Thick && key == self.front && !max;
+        if self.panes.get(&key).is_some_and(|p| p.full != full) {
+            return self.see(h);
+        }
+        let Some(pane) = self.panes.get_mut(&key) else { return };
+        let line = matches!(self.want.outline, Outline::Thick | Outline::Glass) && key == self.front && !max;
         let glass = pane.now.alpha.is_some();
         let at = frame(h).filter(|_| (line || glass) && !full && seen(h));
         match at {
