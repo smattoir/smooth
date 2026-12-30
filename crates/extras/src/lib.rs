@@ -1,6 +1,7 @@
 //! What this fork adds to Smooth. Nothing here knows about the interface: how it looks is in `shell/src/extras`.
 //!
 //! It is a crate of its own so that the files of Smooth stay as they are, and a new version of it can be taken over by itself.
+pub mod brush;
 pub mod convert;
 pub mod emoji;
 pub mod encode;

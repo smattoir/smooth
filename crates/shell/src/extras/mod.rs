@@ -68,6 +68,8 @@ pub enum Beat {
     Gone,
     /// Write where the user was writing.
     Type,
+    /// The emojis are out of sight.
+    Signs,
     /// Nobody said that a note is really to go.
     Asks,
     /// The bar has been in one place for long enough.
@@ -86,6 +88,8 @@ pub enum News {
     Look(look::Told),
     /// Signs that this Windows has no picture for.
     Missing(HashSet<usize>),
+    /// Pictures of those it has.
+    Painted(smooth_extras::brush::Done),
     Walls(smooth_extras::walls::News),
     Convert(smooth_extras::convert::News),
     /// The disk may be full.
@@ -228,6 +232,7 @@ impl App {
         let x = &self.st.cfg.extras;
         keys::EMOJI.store(x.emoji && x.emoji_key && !self.run.trial && !self.run.hands_off, Relaxed);
         self.mind_look();
+        self.mind_signs();
         self.mind_pad();
         self.mind_walls();
         self.mind_still(lit);
@@ -276,6 +281,7 @@ impl App {
         match n {
             News::Look(n) => self.look_told(n),
             News::Missing(m) => self.signs_missing(m),
+            News::Painted(d) => self.signs_painted(d),
             News::Walls(n) => self.walls_told(n),
             News::Convert(n) => self.convert_told(n),
             News::NotSaved => {
@@ -289,6 +295,7 @@ impl App {
             Beat::Film => self.film_went_on(),
             Beat::Gone => self.look_gone(),
             Beat::Type => self.go_on_typing(),
+            Beat::Signs => self.signs_gone(),
             Beat::Asks => self.pad_kept(),
             Beat::Drift => self.move_bar(),
             Beat::Idle => self.look_for_somebody(),

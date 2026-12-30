@@ -8,13 +8,16 @@ use crate::surface::Place;
 use crate::ui::{g, Role, Ui};
 use crate::views::topic;
 use crate::win;
-use smooth_compose::Align;
+use smooth_compose::{Align, Bitmap};
 use smooth_core::stash::Sort;
 use smooth_core::{rect, Rect};
+use smooth_extras::brush::{self, Done, How, Key};
 use smooth_extras::emoji::{self, Group};
 use smooth_extras::lang::xt;
 use smooth_platform::{keys, util, wins};
-use std::collections::HashSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
@@ -57,6 +60,14 @@ pub struct Signs {
     missing: HashSet<usize>,
     /// Chosen with Shift, to be written together with the last one.
     picked: String,
+    /// Those that have been painted, for the look they were painted in. Nothing in the place of one that cannot be.
+    pictures: HashMap<Key, Option<Rc<Bitmap>>>,
+    of: Option<How>,
+    /// What was looked for there and not found when the page was drawn, and the look it has now.
+    wanted: RefCell<Vec<Key>>,
+    how: Cell<Option<How>>,
+    /// They are drawn on the spot, however long it takes.
+    at_once: bool,
 }
 impl Signs {
     fn fill(&mut self, list: impl IntoIterator<Item = usize>) {
@@ -161,7 +172,7 @@ pub fn draw(ui: &mut Ui) -> bool {
     let searching = !st.draft(Field::Clips).trim().is_empty();
     let tone = groups.cut_right(GROUPS);
     let hand = emoji::which("✋").map_or("✋".into(), |i| emoji::all()[i].with(st.cfg.extras.emoji_tone));
-    ui.p.emoji(&hand, tone, 18.0, c.text);
+    picture(ui, &hand, tone, 18.0);
     ui.spot(tone, xt("Skin colour"), 10.0, Act::Extra(Do::Sign(Pick::Tone))).tip = Some(xt("Skin colour").into());
     let n = Group::ALL.len();
     let step = (groups.w - 12.0) / n as f32;
@@ -175,7 +186,7 @@ pub fn draw(ui: &mut Ui) -> bool {
         match g {
             Group::Signs => letters(ui, sign, r, 17.0, 400),
             Group::Faces => letters(ui, sign, r, 13.0, 600),
-            _ => ui.p.emoji(sign, r, 18.0, c.text),
+            _ => picture(ui, sign, r, 18.0),
         }
         let spot = ui.spot(r, name, 10.0, Act::Extra(Do::Sign(Pick::Group(g))));
         (spot.role, spot.tip) = (Role::Radio(on), Some(name.into()));
@@ -192,6 +203,30 @@ pub fn draw(ui: &mut Ui) -> bool {
     let high = places(&s.list, a.w).last().map_or(0.0, |r| r.bottom());
     ui.out.body = Some((a, high));
     true
+}
+/// An emoji in the middle of `r`. One that is not painted yet comes into sight when it is, see `smooth_extras::brush`.
+fn picture(ui: &Ui, text: &str, r: Rect, size: f32) {
+    let s = &ui.st.extras.signs;
+    if s.at_once {
+        return ui.p.emoji(text, r, size, ui.c.text);
+    }
+    if !ui.p.sees(r) {
+        return;
+    }
+    let how = How { scale: ui.p.scale, ink: ui.c.text };
+    s.how.set(Some(how));
+    let key = (size as u8, text.to_string());
+    match s.pictures.get(&key).filter(|_| s.of == Some(how)) {
+        Some(Some(b)) => {
+            // On whole pixels it stays as sharp as it is.
+            let whole = |v: f32| (v * how.scale).round() / how.scale;
+            let side = b.w as f32 / how.scale;
+            let at = r.center(side, side);
+            ui.p.image_fit(b, rect(whole(at.x), whole(at.y), side, side), 1.0);
+        }
+        Some(None) => ui.p.emoji(text, r, size, ui.c.text),
+        None => s.wanted.borrow_mut().push(key),
+    }
 }
 /// A sign as it is, with the digits it has.
 fn letters(ui: &Ui, s: &str, r: Rect, size: f32, weight: u16) {
@@ -240,7 +275,7 @@ pub fn body(ui: &mut Ui) -> bool {
             match sign.group {
                 Group::Faces => letters(ui, sign.text, r, 13.5, 400),
                 Group::Signs => letters(ui, sign.text, r, 19.0, 400),
-                _ => ui.p.emoji(&sign.with(tone), r, 25.0, ui.c.text),
+                _ => picture(ui, &sign.with(tone), r, 25.0),
             }
         }
     }
@@ -302,6 +337,39 @@ impl App {
             if self.at_signs() {
                 self.list_signs();
             }
+        }
+    }
+    /// After every painting: have painted what the page had to do without.
+    pub fn mind_signs(&mut self) {
+        let gone = Tick::Extra(Beat::Signs);
+        if !self.at_signs() {
+            if !self.st.extras.signs.pictures.is_empty() && !self.waiting(gone) {
+                brush::stop();
+                self.after(gone, 60_000);
+            }
+            return;
+        }
+        self.cancel(gone);
+        let s = &mut self.st.extras.signs;
+        let wanted = s.wanted.take();
+        let Some(how) = s.how.get().filter(|_| !wanted.is_empty()) else { return };
+        if s.of.replace(how) != Some(how) {
+            s.pictures.clear();
+        }
+        brush::paint(how, wanted, self.link.post(|d| Msg::Extra(News::Painted(d))));
+    }
+    pub fn signs_painted(&mut self, d: Done) {
+        brush::arrived(&d);
+        let s = &mut self.st.extras.signs;
+        if s.of == Some(d.0) {
+            s.pictures.extend(d.1.into_iter().map(|(k, p)| (k, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)))));
+            self.dirty |= topic::EDIT;
+        }
+    }
+    /// The page has been closed for a while.
+    pub fn signs_gone(&mut self) {
+        if !self.at_signs() {
+            self.st.extras.signs.pictures = HashMap::new();
         }
     }
     pub fn signs_step(&mut self, p: Pick) {
@@ -435,7 +503,7 @@ impl App {
 /// For pictures of the interface.
 pub fn show(st: &mut State, query: &str) {
     let s = &mut st.extras.signs;
-    (s.open, s.group, s.missing) = (true, Some(Group::Smileys), emoji::missing());
+    (s.open, s.at_once, s.group, s.missing) = (true, true, Some(Group::Smileys), emoji::missing());
     s.fill(if query.is_empty() { (0..emoji::all().len()).filter(|i| emoji::all()[*i].group == Group::Smileys).collect() } else { emoji::find(query) });
     st.drafts.insert(Field::Clips, smooth_core::edit::TextBox::new(query));
     st.field = Some(Field::Clips);
@@ -483,6 +551,28 @@ mod tests {
         assert!(out.spots.iter().any(|s| s.label == "red heart"));
         st.cfg.extras.emoji = false;
         assert!(beside(&st, vec![]).is_empty());
+    }
+    #[test]
+    fn what_is_not_painted_yet_is_asked_for_once() {
+        let easel = Easel::new();
+        let mut st = state();
+        show(&mut st, "heart");
+        st.extras.signs.at_once = false;
+        let draw = |st: &State| easel.draw(st, screen(1080.0), (800.0, 400.0), |ui| assert!(body(ui)));
+        draw(&st);
+        let s = &mut st.extras.signs;
+        let (wanted, how) = (s.wanted.take(), s.how.get());
+        assert_eq!(wanted.len(), s.list.iter().filter(|i| !matches!(emoji::all()[**i].group, Group::Signs | Group::Faces)).count());
+        assert!(wanted.len() > 10 && wanted.contains(&(25, "❤️".into())));
+        // One has come, and one cannot be painted.
+        s.of = how;
+        s.pictures = [(wanted[0].clone(), Some(Bitmap::new(1, 1, vec![255; 4]))), (wanted[1].clone(), None)].into();
+        draw(&st);
+        assert_eq!(st.extras.signs.wanted.take(), wanted[2..]);
+        // In other colours all of them are painted anew.
+        st.extras.signs.of = how.map(|h| How { scale: h.scale * 2.0, ..h });
+        draw(&st);
+        assert_eq!(st.extras.signs.wanted.take(), wanted);
     }
     #[test]
     fn what_windows_cannot_draw_is_left_out() {
