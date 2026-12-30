@@ -42,7 +42,8 @@ fn trouble(st: &State, sh: &Shared) -> f32 {
 pub fn size(st: &State, sh: &Shared, ctx: Ctx) -> (f32, f32) {
     let notes = st.update.release.as_ref().map_or(0.0, |r| places(sh, r, W - 2.0 * PAD).1);
     let notes = if notes > 0.0 { notes.min(NOTES) + 16.0 } else { 0.0 };
-    (W, (PAD + HEAD + notes + trouble(st, sh) + 18.0 + FOOT + PAD - 4.0).min(ctx.h - 24.0))
+    let auto = if st.update.busy() { 0.0 } else { crate::extras::UPDATE_AUTO_H };
+    (W, (PAD + HEAD + notes + trouble(st, sh) + auto + 18.0 + FOOT + PAD - 4.0).min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -67,7 +68,12 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&sub, rect(head.x, head.y + 26.0, head.w, 18.0), 12.5, 400, c.dim);
 
     let mut foot = a.cut_bottom(FOOT);
-    a.cut_bottom(18.0);
+    a.cut_bottom(14.0);
+    if !u.busy() {
+        let row = a.cut_bottom(26.0);
+        crate::extras::draw_update_auto(ui, row);
+        a.cut_bottom(8.0);
+    }
     if let Stage::Failed(e) = &u.stage {
         let r = a.cut_bottom(trouble(st, ui.p.shared()));
         ui.para(e, rect(r.x, r.y + 16.0, r.w, r.h - 16.0), 12.5, c.bad);

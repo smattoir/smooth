@@ -3,6 +3,18 @@
 Ce qui est sous une version devient le texte de sa publication, et ce que le programme montre avant de se mettre à jour.
 Les changements de l'original viennent à la suite, ils sont dans [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.7.110
+
+### Amélioré
+
+- **Confirmation sur *Rechercher une mise à jour*** : cliquer sur *Rechercher une mise à jour* n'installe plus tout seul ; si
+  une nouvelle version existe, la fenêtre de mise à jour s'ouvre avec les nouveautés pour te laisser accepter (*Mettre à jour
+  maintenant*) ou refuser (*Pas maintenant*). Si tu es déjà à jour, rien ne s'affiche.
+- **Case à cocher *Installer les prochaines mises à jour automatiquement*** directement dans la fenêtre de mise à jour
+  (désactivée par défaut, et décochable à tout moment dans **Paramètres → À propos** ou **Paramètres → Extras**).
+- **Fenêtre des nouveautés après chaque mise à jour** : une fois la mise à jour terminée (manuelle ou automatique), la petite
+  fenêtre des nouveautés s'affiche au redémarrage avec les changements du **Fork Smooth** et ceux de **Smooth original** réunis.
+
 ## 0.7.109
 
 ### Nouveau

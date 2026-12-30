@@ -12,6 +12,11 @@ pub fn name() -> (char, &'static str) {
 pub fn look_shortcut(l: &mut List) {
     l.button(xt("Themes and windows"), xt("Liquid Glass, full themes and mouse pointers"), xt("Choose"), Act::Open(What::Extra(Extra::Themes)));
 }
+/// Automatic updates switch also shown in Settings -> About.
+pub fn auto_update_row(l: &mut List) {
+    let on = l.ui.st.cfg.extras.auto_update;
+    l.toggle(xt("Automatic updates"), xt("Installs new fork versions in the background"), on, |c| c.extras.auto_update ^= true);
+}
 /// What starts over with this page.
 pub const KEYS: &[&str] = &[
     "extras.outline",

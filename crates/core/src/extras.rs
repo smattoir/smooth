@@ -153,7 +153,7 @@ impl Default for Extras {
             board_device: String::new(),
             board_monitor_device: String::new(),
             board_bar: true,
-            auto_update: true,
+            auto_update: false,
             follow: false,
         }
     }

@@ -194,6 +194,7 @@ Default = Par défaut
 Could not play that sound = Impossible de lire ce son
 Automatic updates = Mises à jour automatiques
 Installs new fork versions in the background = Installe automatiquement les nouvelles versions en arrière-plan
+Install future updates automatically = Installer les prochaines mises à jour automatiquement
 Applying… = Application…
 OS26 Liquid Glass (Windhawk) = OS26 Liquid Glass (Windhawk)
 Enabled = Activé

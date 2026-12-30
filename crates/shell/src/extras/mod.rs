@@ -161,6 +161,10 @@ pub struct Own {
     changed: bool,
     /// User clicked "Check for updates" in the bar menu; only open the popup if a newer release is found.
     asked_update: bool,
+    /// Version shown after a manual update check, so "Not now" is respected even when `auto_update` is on.
+    asked_version: Option<smooth_core::release::Version>,
+    /// This start followed an update: open the release notes popup once notes arrive.
+    pub just_updated: bool,
     writer: Option<Writer>,
 }
 
@@ -302,6 +306,27 @@ pub fn bar_menu(st: &State) -> Vec<(char, &'static str, Act)> {
     }
     v
 }
+/// Height reserved for the auto-update checkbox inside `What::Update`.
+pub const UPDATE_AUTO_H: f32 = 34.0;
+/// Draw the "Install future updates automatically" checkbox inside `What::Update`.
+pub fn draw_update_auto(ui: &mut Ui, r: smooth_core::Rect) {
+    let c = ui.c;
+    let on = ui.st.cfg.extras.auto_update;
+    let mut row = r;
+    let box_r = row.cut_left(22.0).center(18.0, 18.0);
+    if on {
+        ui.p.fill(box_r, 5.0, c.accent);
+        ui.p.icon(g::CHECK, box_r, 11.0, c.on_accent);
+    } else {
+        ui.p.fill(box_r, 5.0, c.track);
+        ui.p.stroke(box_r, 5.0, 1.0, c.line);
+    }
+    row.cut_left(8.0);
+    let label = xt("Install future updates automatically");
+    ui.text(label, row, 12.5, 400, c.dim);
+    let spot = ui.spot(r, label, 8.0, Act::Set(std::rc::Rc::new(|cfg| cfg.extras.auto_update ^= true)));
+    spot.role = crate::ui::Role::Toggle(on);
+}
 /// The picture for one of our keys, or `None` if it is none of ours. Slow.
 pub fn picture(key: &str) -> Option<Option<smooth_platform::image::Pixels>> {
     key.strip_prefix(look::PICTURES)
@@ -333,15 +358,27 @@ impl App {
         if self.st.update.stage != crate::state::Stage::Rest {
             return;
         }
+        // After an update has just finished, show the release notes window once they arrive.
+        if self.extras.just_updated && self.st.update.release.is_some() {
+            self.extras.just_updated = false;
+            if self.panel().is_none() {
+                self.open(What::Update, Some(self.here()), None);
+            }
+            return;
+        }
         let newer = self.st.update.newer().cloned();
         let asked = std::mem::take(&mut self.extras.asked_update);
         let Some(r) = newer else { return };
-        if self.st.cfg.general.updates && self.st.cfg.extras.auto_update && !self.run.trial && !self.run.hands_off {
+        // Manual "Check for updates": always ask the user to accept or decline before installing.
+        if asked {
+            self.extras.asked_version = Some(r.version);
+            self.open(What::Update, Some(self.here()), None);
+            return;
+        }
+        if self.st.cfg.general.updates && self.st.cfg.extras.auto_update && self.extras.asked_version != Some(r.version) && !self.run.trial && !self.run.hands_off {
             self.st.update.stage = crate::state::Stage::Fetching(0.0);
             self.dirty |= topic::UPDATE;
             crate::update::fetch(&self.link, r, self.run.trial);
-        } else if asked {
-            self.open(What::Update, Some(self.here()), None);
         }
     }
     /// Something is different that is to be remembered.

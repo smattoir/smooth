@@ -149,8 +149,15 @@ jobs:
           own=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
           mkdir out
           section() { awk -v v="$1" '/^## /{on = ($2 == v)} on && !/^## /' "$2"; }
-          section "$VERSION" .github/fork/CHANGELOG.md > out/notes.md
-          if [ -s out/notes.md ]; then printf '\n### Smooth %s\n' "$own" >> out/notes.md; fi
+          section "$VERSION" .github/fork/CHANGELOG.md > out/fork.md
+          if [ -s out/fork.md ]; then
+            printf '### Fork Smooth %s\n\n' "$VERSION" > out/notes.md
+            cat out/fork.md >> out/notes.md
+            printf '\n### Smooth original %s\n\n' "$own" >> out/notes.md
+          else
+            printf '### Smooth original %s\n\n' "$own" > out/notes.md
+          fi
+          rm -f out/fork.md
           section "$own" CHANGELOG.md >> out/notes.md
           sed -i "0,/^version = \"$own\"\$/s//version = \"$VERSION\"/" Cargo.toml
           cargo update --workspace
