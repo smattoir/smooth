@@ -10,6 +10,8 @@ Versions up to 0.7.111 are only in French.
 
 - Share a theme with a friend. *Copy* in the themes window puts a short code on the clipboard; your friend copies the message with it
   and presses *Paste* there. It holds only colours and numbers, nothing about you, and your own look comes back with one click.
+- There is a version for computers with an ARM processor, such as those with a Snapdragon X, and one command installs Smooth Opaline
+  with Scoop.
 
 ## 0.7.121
 

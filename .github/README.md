@@ -10,6 +10,9 @@
 A fork of [Smooth](https://github.com/fursonek/smooth), the floating glass bar, Start menu and Alt+Tab for Windows 11, written in Rust.
 Opaline follows the original automatically and adds liquid glass, themes for the whole computer and a small set of desktop tools.
 
+With [Scoop](https://scoop.sh): `scoop install https://github.com/smattoir/smooth/releases/latest/download/smooth-opaline.json`.
+On a computer with an ARM processor, such as Snapdragon X, take `smooth-arm64.exe`.
+
 **Try it without changing anything:** download `smooth.exe` and run `smooth.exe --try`. Close it, and Windows is as it was.
 
 ## What Opaline adds
@@ -23,7 +26,7 @@ Glass that catches the light at its edges and follows the pointer, with nine tin
 <img src="images/themes.png" width="620" alt="The themes">
 
 One click changes the bar, the outline and title bars of other programs, Explorer as glass, and the colours of Windows. One more click
-brings back what you had.
+brings back what you had. Made one of your own? Send it to a friend as a short code.
 
 ### A soundboard above the bar
 
@@ -38,7 +41,7 @@ Ctrl + Alt + F1 to F9 play them while a game is in front. It needs a virtual cab
 |---|---|
 | Preview | Space shows the chosen file, in Explorer and on the desktop |
 | Converter | pictures, sounds, films, PDF and Office files, on your computer. Documents need Microsoft Office or LibreOffice |
-| Sound | volume in the window previews, an output for each program, live meters |
+| Sound | the wheel over an app or one browser window changes its volume, an output for each program, live meters |
 | Wallpapers | from Bing, Unsplash and Wallhaven, a new one every day if you like |
 | Notes, emojis | next to what is there already, the notes stay on your computer |
 | OLED screens | the bar moves by a pixel now and then, and fades when nobody is there |

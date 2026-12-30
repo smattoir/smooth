@@ -132,12 +132,20 @@ jobs:
   build:
     needs: merge
     if: needs.merge.outputs.version != ''
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, file: smooth.exe }
+          - { os: windows-11-arm, file: smooth-arm64.exe }
+    runs-on: ${{ matrix.os }}
+    # Nobody waits for a version because the one for ARM64 did not work out.
+    continue-on-error: ${{ matrix.file != 'smooth.exe' }}
     defaults:
       run:
         shell: bash
     env:
       VERSION: ${{ needs.merge.outputs.version }}
+      FILE: ${{ matrix.file }}
     steps:
       - *checkout
       - *download
@@ -164,13 +172,20 @@ jobs:
           section "$own" CHANGELOG.md >> out/notes.md
           sed -i "0,/^version = \"$own\"\$/s//version = \"$VERSION\"/" Cargo.toml
           cargo update --workspace
+      # The other processor has its tests in a job of its own.
+      - if: matrix.file != 'smooth.exe'
+        run: cargo test --workspace --locked
       - run: cargo build --release --locked -p smooth-shell
       - name: It says what it should
         run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth $VERSION"
-      - run: cp target/release/smooth.exe out/ && cd out && sha256sum -t smooth.exe > SHA256SUMS.txt
+      - name: It starts on a fresh Windows, without the Visual C++ runtime
+        run: "! grep -aqi vcruntime140 target/release/smooth.exe"
+      - run: cp target/release/smooth.exe "out/$FILE" && cd out && sha256sum -t "$FILE" > "$FILE.sha256"
+      - if: matrix.file != 'smooth.exe'
+        run: rm out/notes.md
       - uses: actions/upload-artifact@v4
         with:
-          name: release
+          name: release-${{ matrix.file }}
           path: out
           if-no-files-found: error
 
@@ -217,16 +232,35 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
           path: out
-      - run: sha256sum --check --strict SHA256SUMS.txt
+      - run: cat smooth*.sha256 > SHA256SUMS.txt && sha256sum --check --strict SHA256SUMS.txt
         working-directory: out
+      - name: For those who install with Scoop
+        run: |
+          python3 - <<'END'
+          import json, os
+          v, repo = os.environ["VERSION"], os.environ["GITHUB_REPOSITORY"]
+          sums = {f: s for s, f in (l.split() for l in open("out/SHA256SUMS.txt"))}
+          kinds = {f: {"url": f"https://github.com/{repo}/releases/download/v{v}/{n}#/smooth.exe", "hash": sums[n]}
+                   for f, n in (("64bit", "smooth.exe"), ("arm64", "smooth-arm64.exe")) if n in sums}
+          json.dump({
+              "version": v,
+              "description": "The Windows 11 taskbar, in liquid glass. A fork of Smooth.",
+              "homepage": f"https://github.com/{repo}",
+              "license": "GPL-3.0-only",
+              "architecture": kinds,
+              "pre_uninstall": 'Start-Process "$dir\\smooth.exe" -ArgumentList "--quit" -Wait',
+              "shortcuts": [["smooth.exe", "Smooth Opaline"]],
+          }, open("out/smooth-opaline.json", "w"), indent=2)
+          END
       # So that everybody can check where the file comes from: `gh attestation verify smooth.exe -R smattoir/smooth`.
       - uses: actions/attest@v4
         with:
-          subject-path: out/smooth.exe
+          subject-path: out/smooth*.exe
       - run: |
-          gh release create "v$VERSION" out/smooth.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "$SHA" \
+          gh release create "v$VERSION" out/smooth*.exe out/SHA256SUMS.txt out/smooth-opaline.json -R "$GITHUB_REPOSITORY" --target "$SHA" \
             --title "Smooth Opaline $VERSION" --notes-file out/notes.md --latest
 
   # Opens an issue when somebody has to look at it, and closes it when that is over.

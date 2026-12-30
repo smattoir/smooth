@@ -7,6 +7,7 @@ La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le prog
 ### Ajouté
 
 - Partagez un thème avec un ami. *Copier*, dans la fenêtre des thèmes, met un code court dans le presse-papiers ; votre ami copie le message qui le contient et clique sur *Coller* au même endroit. Il n'y a que des couleurs et des nombres dedans, rien sur vous, et votre apparence d'avant revient en un clic.
+- Il y a une version pour les ordinateurs à processeur ARM, comme ceux à Snapdragon X, et une seule commande installe Smooth Opaline avec Scoop.
 
 ## 0.7.121
 
