@@ -295,7 +295,11 @@ pub fn pose(st: &mut State, name: &str) -> Option<What> {
             convert::show(st, what);
             Some(What::Extra(Extra::Convert))
         }
-        "themes" | "pointers" => {
+        "themes" | "themes-shared" | "pointers" => {
+            if view == "themes-shared" {
+                // Neon with the glass of another.
+                st.extras.kept.shared = smooth_extras::kept::Yours::from_code("opaline-AQEAAS8DAgIFDkGbAjJOAv9P2AIn4P8COL34AAWW");
+            }
             themes::show(st, view == "pointers");
             Some(What::Extra(Extra::Themes))
         }

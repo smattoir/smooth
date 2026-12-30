@@ -23,6 +23,8 @@ const BETWEEN: f32 = 10.0;
 const ROUND: f32 = 12.0;
 const ACROSS: usize = 4;
 const HIGH: f32 = 124.0;
+/// The row where a theme is given to somebody.
+const SHARE: f32 = 44.0;
 /// The keys of the pictures of pointers begin with it.
 pub const PICTURES: &str = "pointer:";
 const PANEL: What = What::Extra(Extra::Themes);
@@ -147,11 +149,25 @@ pub enum Step {
     Side(bool),
     /// One of those above. `None`: how it was before.
     Wear(Option<usize>),
+    /// The code of how it looks now goes to the clipboard.
+    Copy,
+    /// A code from there is put on.
+    Paste,
+    /// The last one that came as a code.
+    Shared,
     /// One of the sets. `None`: those from before.
     Pointers(Option<usize>),
     AddPointers,
     /// Opt-in Windhawk `OS26 Liquid Glass` Explorer bridge.
     DeepGlass(bool),
+}
+/// What came of a code.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Share {
+    #[default]
+    Nothing,
+    Copied,
+    NoCode,
 }
 /// What there is to see. A part of the state.
 #[derive(Default)]
@@ -160,6 +176,7 @@ pub struct Themes {
     sets: Vec<cursors::Set>,
     now: Option<cursors::Before>,
     trouble: bool,
+    share: Share,
     pub windhawk: windhawk::Status,
     pub wh_busy: bool,
     pub wh_err: bool,
@@ -187,11 +204,11 @@ fn count(st: &State) -> usize {
     if st.extras.themes.pointers {
         st.extras.themes.sets.len() + 1
     } else {
-        ALL.len() + 1
+        ALL.len() + 1 + st.extras.kept.shared.is_some() as usize
     }
 }
 pub fn size(ctx: Ctx) -> (f32, f32) {
-    (740.0f32.min(ctx.w - 40.0), (PAD * 2.0 + LINE * 3.0 + 46.0 + 38.0 + GAP * 5.0 + 3.0 * (HIGH + BETWEEN) - BETWEEN).min(ctx.h - 90.0))
+    (740.0f32.min(ctx.w - 40.0), (PAD * 2.0 + LINE * 3.0 + 46.0 + 38.0 + SHARE + 8.0 + GAP * 5.0 + 3.0 * (HIGH + BETWEEN) - BETWEEN).min(ctx.h - 90.0))
 }
 /// For `render`: `themes`, or `pointers`.
 pub fn show(st: &mut State, pointers: bool) {
@@ -225,6 +242,8 @@ pub fn draw(ui: &mut Ui) {
     foot.cut_right(12.0);
     ui.text(says, foot, 12.5, 400, c.dim);
     if !t.pointers {
+        share(ui, a.cut_bottom(SHARE));
+        a.cut_bottom(8.0);
         // Direct shortcut for Windhawk's OS26 Liquid Glass deep Explorer styler right inside Themes.
         let wh = a.cut_bottom(44.0);
         a.cut_bottom(8.0);
@@ -266,6 +285,25 @@ pub fn draw(ui: &mut Ui) {
     }
     let rows = count(st).div_ceil(ACROSS);
     ui.out.body = Some((a, rows as f32 * (HIGH + BETWEEN) - BETWEEN));
+}
+fn share(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    ui.plate(r, 12.0, c.card);
+    let mut a = r.inset(12.0, 6.0);
+    for (label, step) in [(tr("Paste"), Step::Paste), (tr("Copy"), Step::Copy)] {
+        let w = ui.p.measure(label, 12.5, 600) + 34.0;
+        ui.button(a.cut_right(w).center(w, 30.0), None, label, Kind::Normal, act(step));
+        a.cut_right(8.0);
+    }
+    ui.p.icon(g::LINK, a.cut_left(22.0), 15.0, c.accent);
+    a.cut_left(8.0);
+    ui.text(xt("Share this theme"), a.cut_top(16.0), 12.5, 600, c.text);
+    let (says, ink) = match st.extras.themes.share {
+        Share::Nothing => (xt("Copy its code for a friend, or paste one you were given"), c.dim),
+        Share::Copied => (xt("The code is copied. Your friend pastes it here"), c.dim),
+        Share::NoCode => (xt("There is no theme code in what you copied"), c.warn),
+    };
+    ui.text(says, a, 11.5, 400, ink);
 }
 /// What is said while Windhawk is not there yet.
 pub fn adding(t: &Themes) -> &'static str {
@@ -355,7 +393,9 @@ pub fn body(ui: &mut Ui) {
         if st.extras.themes.pointers {
             pointers(ui, i, r);
         } else {
-            theme(ui, i, r);
+            // One that somebody sent comes right after it.
+            let sent = st.extras.kept.shared.is_some();
+            theme(ui, i.map(|i| if !sent { i } else { i.checked_sub(1).unwrap_or(ALL.len()) }), r);
         }
     }
 }
@@ -373,28 +413,45 @@ fn card(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
 }
 fn theme(ui: &mut Ui, i: Option<usize>, r: Rect) {
     let (st, c) = (ui.st, ui.c);
+    let shared = st.extras.kept.shared.as_ref();
+    let worn = shared.is_some_and(|y| *y == Yours::of(&st.cfg));
     let on = match i {
-        Some(i) => ALL[i].on(&st.cfg),
-        None => !ALL.iter().any(|t| t.on(&st.cfg)),
+        Some(i) => ALL.get(i).map_or(worn, |t| t.on(&st.cfg)),
+        None => !worn && !ALL.iter().any(|t| t.on(&st.cfg)),
     };
     ui.plate(r, ROUND, c.card);
     let q = rect(r.x + 1.0, r.y + 1.0, r.w - 2.0, HIGH - 38.0);
     let w = rect(q.x + 22.0, q.y + 14.0, q.w - 44.0, q.h - 24.0);
-    match i.map(|i| &ALL[i]) {
-        Some(t) => {
-            let dark = match t.theme {
+    // How it would be with it on.
+    let with = i.map(|i| {
+        let mut c = st.cfg.clone();
+        match (ALL.get(i), shared) {
+            (Some(t), _) => {
+                t.put(&mut c);
+                let x = &st.cfg.extras;
+                (c.extras.liquid_tint, c.extras.liquid_tint_strength) = (x.liquid_tint.clone(), x.liquid_tint_strength);
+            }
+            (None, Some(y)) => y.clone().put(&mut c),
+            _ => {}
+        }
+        c
+    });
+    match &with {
+        Some(cfg) => {
+            let (l, t) = (&cfg.look, &cfg.extras);
+            let dark = match l.theme {
                 Theme::Dark => true,
                 Theme::Light => false,
                 Theme::Auto => st.pal.dark,
             };
-            let first = Color::parse(t.accent).unwrap_or(st.accent);
-            let p = Palette::new(dark, first, t.tint);
-            let x = smooth_core::extras::Extras { outline: t.outline, bars: t.bars, second: t.second.into(), ..Default::default() };
+            let first = Color::parse(&l.accent).unwrap_or(st.accent);
+            let p = Palette::new(dark, first, l.tint);
+            let x = smooth_core::extras::Extras { outline: t.outline, bars: t.bars, second: t.second.clone(), ..Default::default() };
             let want = Want::new(&x, &p);
             let ground = |k: Color| if dark { k.mix(Color::BLACK, 0.58) } else { k.mix(Color::WHITE, 0.52) };
             if t.outline == Outline::Glass {
-                let custom = smooth_extras::panes::dress::liquid_color(&st.cfg.extras, &p);
-                let ts = if custom.is_some() { liquid_strength(&st.cfg.extras) } else { 0.0 };
+                let custom = smooth_extras::panes::dress::liquid_color(t, &p);
+                let ts = if custom.is_some() { liquid_strength(t) } else { 0.0 };
                 let sky = custom.unwrap_or_else(|| if dark { first.mix(rgb(0x1f3a5f), 0.45) } else { first.mix(rgb(0xdbeafe), 0.55) });
                 ui.p.fill_gradient(q, ROUND - 1.0, &[(0.0, ground(first)), (1.0, ground(sky))], true);
                 ui.p.fill_gradient(w.inset(-1.8, -1.8), 7.8, &[(0.0, rgb(0x8ae0ff).alpha(0.75)), (0.5, want.line.0), (1.0, rgb(0xf5b2ff).alpha(0.62))], true);
@@ -417,7 +474,10 @@ fn theme(ui: &mut Ui, i: Option<usize>, r: Rect) {
                 ui.p.fill(rect(w.x + 9.0, w.y + 21.0 + k * 9.0, w.w * long, 4.0), 2.0, p.text.alpha(0.4));
             }
             ui.p.fill(rect(w.right() - 26.0, w.bottom() - 13.0, 18.0, 7.0), 3.5, first);
-            card(ui, r, name(t), on, act(Step::Wear(i)));
+            match i.and_then(|i| ALL.get(i)) {
+                Some(t) => card(ui, r, name(t), on, act(Step::Wear(i))),
+                None => card(ui, r, xt("From a code"), on, act(Step::Shared)),
+            }
         }
         None => {
             ui.p.icon('\u{E70F}', q, 24.0, c.dim);
@@ -611,14 +671,38 @@ impl App {
             system::give_back(c, true);
         }
     }
+    fn keep_yours(&mut self) {
+        if self.st.extras.kept.yours.is_none() {
+            self.st.extras.kept.yours = Some(Yours::of(&self.st.cfg));
+            self.keep_extras();
+        }
+    }
     pub fn themes_step(&mut self, s: Step) {
+        self.st.extras.themes.share = Share::Nothing;
         match s {
+            Step::Copy => {
+                let code = Yours::of(&self.st.cfg).code(self.st.pal.accent);
+                if self.copy(&code) {
+                    self.st.extras.themes.share = Share::Copied;
+                }
+            }
+            Step::Paste => match self.pasted().and_then(|t| Yours::from_code(&t)) {
+                Some(y) => {
+                    self.st.extras.kept.shared = Some(y);
+                    self.keep_extras();
+                    self.themes_step(Step::Shared);
+                }
+                None => self.st.extras.themes.share = Share::NoCode,
+            },
+            Step::Shared => {
+                if let Some(y) = self.st.extras.kept.shared.clone() {
+                    self.keep_yours();
+                    self.set(|c| y.put(c));
+                }
+            }
             Step::Side(pointers) => (self.st.extras.themes.pointers, self.st.extras.themes.trouble) = (pointers, false),
             Step::Wear(Some(i)) => {
-                if self.st.extras.kept.yours.is_none() {
-                    self.st.extras.kept.yours = Some(Yours::of(&self.st.cfg));
-                    self.keep_extras();
-                }
+                self.keep_yours();
                 self.set(|c| ALL[i].put(c));
             }
             Step::Wear(None) => {

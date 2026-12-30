@@ -2,6 +2,12 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.122
+
+### Ajouté
+
+- Partagez un thème avec un ami. *Copier*, dans la fenêtre des thèmes, met un code court dans le presse-papiers ; votre ami copie le message qui le contient et clique sur *Coller* au même endroit. Il n'y a que des couleurs et des nombres dedans, rien sur vous, et votre apparence d'avant revient en un clic.
+
 ## 0.7.121
 
 ### Corrigé

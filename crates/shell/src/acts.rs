@@ -954,6 +954,9 @@ impl App {
         }
         clipboard::write(self.link_host(), &clipboard::Clip::Text(t.into()))
     }
+    pub fn pasted(&self) -> Option<String> {
+        clipboard::read_text(self.link_host())
+    }
     fn copy_code(&self, t: &str) -> bool {
         self.run.hands_off || clipboard::write_secret(self.link_host(), t)
     }

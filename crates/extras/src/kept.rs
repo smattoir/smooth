@@ -1,4 +1,6 @@
 //! What is remembered from one run to the next, besides the settings.
+mod code;
+
 use crate::panes::{cursors, system, windhawk};
 use crate::sound::Pad;
 use serde::{Deserialize, Serialize};
@@ -12,6 +14,8 @@ pub struct Kept {
     pub signs: Vec<String>,
     /// How everything looked before the first theme.
     pub yours: Option<Yours>,
+    /// The last theme that came as a code.
+    pub shared: Option<Yours>,
     /// The colours of Windows from before it took over ours.
     pub colours: Option<system::Colours>,
     /// The mouse pointers from before.
