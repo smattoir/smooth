@@ -4,6 +4,19 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.124
+
+### Added
+
+- The bar behaves like water. When icons grow, the islands next to them come closer, run together like drops, and let go of each other
+  afterwards. The island under the pointer swells a little and touches its neighbours, and the surface rises where the pointer is.
+
+### Fixed
+
+- Icons did not move apart when one end of the bar was at the edge of the screen. Everything on that side now gets a little narrower
+  instead, so there is room on a full bar too.
+- The wave stays exactly with the pointer. Before, every step of the mouse slowed it down, and it stuttered.
+
 ## 0.7.123
 
 ### Added

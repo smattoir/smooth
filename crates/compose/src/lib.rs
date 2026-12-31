@@ -10,6 +10,7 @@ pub mod play;
 pub mod reading;
 pub mod swell;
 pub mod thumbs;
+pub mod water;
 
 pub use gfx::{Gfx, Layer};
 pub use glass::{Backdrop, Glass, GlassStyle, Shape};

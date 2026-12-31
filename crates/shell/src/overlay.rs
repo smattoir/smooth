@@ -247,6 +247,7 @@ pub struct Overlay {
     style: GlassStyle,
     wall: Option<Layer>,
     lens: Lens,
+    water: dock::Water,
     thumbs: Thumbs,
     thumbs_at: Option<Instant>,
     thumbs_for: Vec<(isize, Rect)>,
@@ -342,6 +343,7 @@ impl Overlay {
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), edge.inward(-1.0))?,
             wall: None,
             lens: Lens::new(gfx)?,
+            water: Default::default(),
             thumbs: Thumbs::new(show),
             thumbs_at: None,
             thumbs_for: vec![],
@@ -1369,7 +1371,8 @@ impl Overlay {
         let _ = self.touch.at(r.x, r.y, time);
     }
     /// An island rises to meet the pointer.
-    pub fn lift(&self, i: Island, up: bool, motion: Motion) {
+    pub fn lift(&mut self, i: Island, up: bool, motion: Motion) {
+        let up = up && !self.wade(i, up, motion);
         let Some(s) = self.surface(Slot::Bar(i)).filter(|s| i != Island::Apps && (!up || matches!(s.what, What::Island(_)))) else { return };
         let by = if up && !motion.reduced { (3.0 * self.scale).round() } else { 0.0 };
         let _ = s.glass.lift(self.edge.inward(by), motion.follow());

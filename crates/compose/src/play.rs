@@ -25,7 +25,7 @@ pub struct Away {
 pub struct Carrier {
     pub visual: ContainerVisual,
     /// Between the two, for the wave of the dock.
-    pub berth: Option<crate::swell::Berth>,
+    pub berth: Option<crate::water::Berth>,
     /// From when on nothing of it can be seen.
     gone: Cell<Option<Instant>>,
 }
@@ -39,7 +39,7 @@ impl Carrier {
     }
     /// Let the wave push it aside.
     pub fn moored(mut self, gfx: &Gfx, glass: &Glass, lens: &crate::parts::Lens) -> Result<Carrier> {
-        let b = crate::swell::Berth::new(gfx, lens)?;
+        let b = crate::water::Berth::new(gfx, lens)?;
         self.visual.Children()?.Remove(&glass.root)?;
         b.visual.Children()?.InsertAtTop(&glass.root)?;
         self.visual.Children()?.InsertAtTop(&b.visual)?;

@@ -19,6 +19,8 @@ jobs:
         run: .github/fork/order.ps1
       - shell: pwsh
         run: .github/fork/dock.ps1
+      - shell: pwsh
+        run: .github/fork/dock.ps1 -Full
       # How it was before 0.7.117, to see that this finds something. It should say BAD.
       - shell: pwsh
         if: always()

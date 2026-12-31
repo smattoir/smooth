@@ -292,6 +292,12 @@ impl LiquidLayer {
 }
 
 impl Glass {
+    /// How bright its edge is all around, and the light there that follows the pointer.
+    pub(crate) fn shines(&self) -> (f32, Option<CompositionBrush>) {
+        let l = self.liquid.borrow();
+        let l = l.as_ref().filter(|l| l.enabled.get());
+        (if l.is_some() { 0.34 } else { 0.0 }, l.filter(|l| l.glows.get()).and_then(|l| l.flare_brush.cast().ok()))
+    }
     /// For tips: glass without the bevel. Say it before `style`.
     pub fn small(&self) {
         self.small.set(true);

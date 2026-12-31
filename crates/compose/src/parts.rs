@@ -357,14 +357,15 @@ impl Caret {
 pub struct Lens {
     pub props: CompositionPropertySet,
     pub(crate) feel: crate::swell::Feel,
+    pub(crate) flow: crate::water::Flow,
 }
 impl Lens {
     pub fn new(gfx: &Gfx) -> Result<Lens> {
         let props = gfx.compositor.CreatePropertySet()?;
         props.InsertScalar(h!("x"), 0.0)?;
         props.InsertScalar(h!("k"), 0.0)?;
-        let l = Lens { props, feel: Default::default() };
-        l.prepare()?;
-        Ok(l)
+        crate::swell::prepare(&props)?;
+        let flow = crate::water::Flow::new(&gfx.compositor, &props)?;
+        Ok(Lens { props, feel: Default::default(), flow })
     }
 }

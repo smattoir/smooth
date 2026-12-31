@@ -2,7 +2,6 @@
 //!
 //! A place `u` pixels from the pointer goes aside by the integral of how much everything between the two grows. So nothing moves
 //! right under the pointer: what is seen there is also what is clicked, although the places themselves stay as they are laid out.
-use crate::gfx::Gfx;
 use crate::glass::{go, put, Glass};
 use crate::parts::Lens;
 use smooth_motion::Spring;
@@ -36,7 +35,8 @@ pub enum Part {
 #[derive(Default)]
 pub(crate) struct Feel {
     bed: Cell<Bed>,
-    spring: Cell<Option<Spring>>,
+    /// Where the pointer was last.
+    at: Cell<f32>,
     /// Over the icons, or since when not.
     over: Cell<bool>,
     left: Cell<Option<Instant>>,
@@ -47,7 +47,7 @@ pub fn aside(u: f32, reach: f32, spread: f32) -> f32 {
     let n = (1.0 - u.abs() / reach.max(1.0)).max(0.0);
     u.signum() * spread * reach * (0.5 - n * n * n + n * n * n * n / 2.0)
 }
-fn formula(u: &str) -> String {
+pub(crate) fn formula(u: &str) -> String {
     let n = format!("Max(0, 1 - Abs({u}) / l.r)");
     format!("(({u}) < 0 ? -1 : 1) * l.k * l.d * l.r * (0.5 - {n} * {n} * {n} + {n} * {n} * {n} * {n} / 2)")
 }
@@ -57,13 +57,15 @@ pub(crate) fn grown(u: &str) -> String {
     format!("(1 + l.k * l.g * {n} * {n} * (3 - 2 * {n}))")
 }
 
+pub(crate) fn prepare(props: &CompositionPropertySet) -> Result<()> {
+    [(h!("r"), 1.0), (h!("g"), 0.0), (h!("d"), 0.0), (h!("w"), 0.0), (h!("o"), 0.0), (h!("p"), 0.0), (h!("j"), 0.0)].iter().try_for_each(|(name, v)| props.InsertScalar(name, *v))?;
+    // Where the wave is: at the pointer, but for the way it still has to catch up after a short absence.
+    let e = props.Compositor()?.CreateExpressionAnimationWithExpression(h!("l.p + l.j"))?;
+    e.SetReferenceParameter(h!("l"), props)?;
+    props.StartAnimation(h!("x"), &e)
+}
+
 impl Lens {
-    pub(crate) fn prepare(&self) -> Result<()> {
-        for (name, v) in [(h!("r"), 1.0), (h!("g"), 0.0), (h!("d"), 0.0), (h!("w"), 0.0), (h!("o"), 0.0)] {
-            self.props.InsertScalar(name, v)?;
-        }
-        Ok(())
-    }
     pub fn bed(&self, b: Bed, spring: Option<Spring>) -> Result<()> {
         let was = self.feel.bed.replace(b);
         if was == b {
@@ -91,27 +93,24 @@ impl Lens {
     }
     /// The pointer has come, at `x` along the icons, or it has gone.
     pub fn enter(&self, x: Option<f32>, spring: Option<Spring>) -> Result<()> {
-        // It has to keep up with the pointer: what is a little behind looks soft, what is far behind feels slow.
-        let quick = spring.map(|s| Spring::new(s.omega * 1.9, 0.9));
-        self.feel.spring.set(quick);
         self.feel.over.set(x.is_some());
         match x {
             Some(x) => {
                 // Flat for a while now, so the wave rises where the pointer is instead of rolling there.
                 let rest = self.feel.left.take().is_none_or(|t| t.elapsed() > Duration::from_millis(350));
-                if rest || quick.is_none() {
-                    put(&self.props, h!("x"), x)?;
-                } else {
-                    self.roll(x)?;
-                }
+                let behind = self.feel.at.get() - x;
+                self.roll(x)?;
+                go(&self.props, h!("j"), Some(if rest { 0.0 } else { behind }), 0.0, spring.filter(|_| !rest), Duration::ZERO)?;
             }
             None => self.feel.left.set(Some(Instant::now())),
         }
         let on = spring.map(|s| Spring::new(s.omega * if x.is_some() { 0.8 } else { 0.7 }, 1.0));
         go(&self.props, h!("k"), None, x.is_some() as u8 as f32, on, Duration::ZERO)
     }
+    /// It stays with the pointer. A spring here would set out anew with every step of the mouse, and that is what stutters.
     pub fn roll(&self, x: f32) -> Result<()> {
-        go(&self.props, h!("x"), None, x, self.feel.spring.get(), Duration::ZERO)
+        self.feel.at.set(x);
+        put(&self.props, h!("p"), x)
     }
     fn expression(&self, v: &impl Interface, e: &str) -> Result<ExpressionAnimation> {
         let v: CompositionObject = v.cast()?;
@@ -139,34 +138,6 @@ impl Lens {
         let e = self.expression(v, &format!("Vector3({}, 0, 0)", formula("(c - l.x)")))?;
         e.SetScalarParameter(h!("c"), x)?;
         v.cast::<CompositionObject>()?.StartAnimation(h!("Offset"), &e)
-    }
-}
-
-/// Holds an island next to the icons. It is pushed away once the room between them is used up.
-pub struct Berth {
-    pub visual: ContainerVisual,
-    props: CompositionPropertySet,
-    now: Cell<(f32, f32)>,
-}
-impl Berth {
-    pub fn new(gfx: &Gfx, lens: &Lens) -> Result<Berth> {
-        let c = &gfx.compositor;
-        let (visual, props) = (c.CreateContainerVisual()?, c.CreatePropertySet()?);
-        props.InsertScalar(h!("v"), 0.0)?;
-        props.InsertScalar(h!("s"), 0.0)?;
-        let (left, right) = (formula("(0 - l.x)"), formula("(l.w - l.x)"));
-        let e = lens.expression(&visual, &format!("Vector3(b.v < 0 ? Min(0, {left} + b.s) : (b.v > 0 ? Max(0, {right} - b.s) : 0), 0, 0)"))?;
-        e.SetReferenceParameter(h!("b"), &props)?;
-        visual.StartAnimation(h!("Offset"), &e)?;
-        Ok(Berth { visual, props, now: Cell::new((0.0, 0.0)) })
-    }
-    /// `way`: -1 before the icons, 1 after them, 0 when it is them. `room`: what lies between, more than has to.
-    pub fn moor(&self, way: f32, room: f32) -> Result<()> {
-        if self.now.replace((way, room)) == (way, room) {
-            return Ok(());
-        }
-        put(&self.props, h!("v"), way)?;
-        put(&self.props, h!("s"), room)
     }
 }
 
@@ -213,7 +184,9 @@ impl Glass {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gfx::Gfx;
     use crate::glass::Shape;
+    use crate::water::*;
     use smooth_shapes::rect;
     use windows::Win32::System::WinRT::*;
 
@@ -260,8 +233,20 @@ mod tests {
             let v = gfx.compositor.CreateContainerVisual().unwrap();
             g.pin(&v, 400.0, 40.0).unwrap();
         }
-        let berth = Berth::new(&gfx, &lens).unwrap();
-        berth.moor(-1.0, 12.0).unwrap();
+        let berth = |way: f32, left: f32| {
+            let b = Berth::new(&gfx, &lens).unwrap();
+            b.moor(Moored { way, room: 6.0, left, right: left + 100.0, middle: 1020.0 }).unwrap();
+            b
+        };
+        lens.banks([Side { at: 492.0, first: 6.0, all: 12.0, wall: 8.0, any: true }, Side::default()]).unwrap();
+        let (a, b) = (berth(-1.0, 392.0), berth(0.0, 500.0));
+        a.swim(2.0, 0.05, None).unwrap();
+        let g = Glass::new(&gfx, (1920.0, 1080.0)).unwrap();
+        let style = crate::glass::GlassStyle::new(&gfx, crate::glass::Backdrop::Live, 1.0, (1.0, 1.0), (0.0, 1.0)).unwrap();
+        let pal = smooth_shapes::color::Palette::new(true, smooth_shapes::color::rgb(0x7aa2f7), 0.5);
+        g.style(&style, &pal).unwrap();
+        Neck::new(&gfx, (1920.0, 1080.0), (&a, &b), (46.0, 40.0), 1020.0, 8.0, 1.0).unwrap().wear(&g, &pal, (1000.0, 1040.0), 1.0).unwrap();
+        Rise::new(&gfx, (1920.0, 1080.0), &lens, &g, 1000.0, -1.0, 1.0).unwrap().wear(&g, &pal, (1000.0, 1040.0), 1.0).unwrap();
         let (v, holder) = (gfx.compositor.CreateContainerVisual().unwrap(), gfx.compositor.CreateContainerVisual().unwrap());
         lens.carry(&v, &holder, false).unwrap();
         lens.carry(&v, &holder, true).unwrap();

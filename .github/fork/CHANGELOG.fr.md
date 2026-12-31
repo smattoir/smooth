@@ -2,6 +2,17 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.124
+
+### Ajouté
+
+- La barre se comporte comme de l'eau. Quand les icônes grossissent, les îlots d'à côté se rapprochent, se rejoignent comme des gouttes, puis se séparent. L'îlot sous la souris gonfle un peu et touche ses voisins, et la surface se soulève là où est la souris.
+
+### Corrigé
+
+- Les icônes ne s'écartaient pas quand un bout de la barre touchait le bord de l'écran. Tout ce côté se resserre maintenant un peu, donc il y a de la place même sur une barre pleine.
+- La vague reste exactement avec la souris. Avant, chaque mouvement la ralentissait et elle saccadait.
+
 ## 0.7.123
 
 ### Ajouté

@@ -102,7 +102,7 @@ pub struct Glass {
     pub(crate) props: CompositionPropertySet,
     pub(crate) source: crate::swell::Source,
     pub(crate) rider: Cell<bool>,
-    backdrop: SpriteVisual,
+    pub(crate) backdrop: SpriteVisual,
     pub(crate) tint: SpriteVisual,
     /// Hardly a trace of white, and only while the glass is drawn anew.
     veil: SpriteVisual,

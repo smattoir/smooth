@@ -1,6 +1,6 @@
 # See .github/workflows/panels.yml. Moves the pointer over the icons of the bar: the one under it has to grow, its neighbours have to
 # make room, and all of it has to lie flat again afterwards. Uses the mouse, so not for a computer somebody works at.
-param([string]$Exe = 'target/debug/smooth.exe', [double]$Growth = 2.0)
+param([string]$Exe = 'target/debug/smooth.exe', [double]$Growth = 2.0, [switch]$Full)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @'
@@ -16,6 +16,9 @@ $pics = New-Item -ItemType Directory -Force pictures
 $env:SMOOTH_HOME = Join-Path $env:RUNNER_TEMP "dock-$(Get-Random)"
 New-Item -ItemType Directory -Force $env:SMOOTH_HOME | Out-Null
 "[general]`nwelcomed = true`nupdates = false`n[bar]`norder = [`"pill`", `"apps`", `"status`"]`nleft = []`nright = []`ngrowth = $Growth`n[look]`nborder = `"clear`"`nanimations = `"on`"`n" | Set-Content "$env:SMOOTH_HOME\config.toml" -Encoding utf8NoBOM
+# With -Full the right side reaches the edge of the screen, as on a bar with a lot on it, and the glass is liquid.
+if ($Full) { "[general]`nwelcomed = true`nupdates = false`n[bar]`norder = [`"pill`", `"apps`", `"memory`", `"ai`"]`nleft = []`nright = [`"status`"]`ngrowth = $Growth`n[look]`nborder = `"clear`"`nanimations = `"on`"`nstyle = `"springy`"`n[extras]`nliquid_refract = 82`nglass_shine = 78`nliquid_tint = `"#38bdf8`"`nliquid_tint_strength = 21`nglow = true`nglow_strength = 5`n" | Set-Content "$env:SMOOTH_HOME\config.toml" -Encoding utf8NoBOM }
+$tag = if ($Full) { 'full' } else { 'dock' }
 $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $deep = 110
 # A plain dark ground, not in full screen or the bar would go, so that every bright spot belongs to the bar.
@@ -28,7 +31,7 @@ Start-Sleep 12
 function Shot($name) {
   $i = [Drawing.Bitmap]::new($b.Width, $deep); $g = [Drawing.Graphics]::FromImage($i)
   $g.CopyFromScreen(0, $b.Height - $deep, 0, 0, $i.Size); $g.Dispose()
-  if ($name) { $i.Save("$pics\dock-$name.png") }
+  if ($name) { $i.Save("$pics\$tag-$name.png") }
   $i
 }
 # How many points differ (names and previews begin higher up than where this is asked), and between which columns.
