@@ -279,3 +279,4 @@ Paintings = चित्रकला
 Search millions of pictures, or your Wallpaper Engine = लाखों तस्वीरों में या अपने Wallpaper Engine में खोजें
 Surprise me = मुझे चौंकाओ
 Wallpaper Engine did not start = Wallpaper Engine शुरू नहीं हुआ
+Share = साझा करें

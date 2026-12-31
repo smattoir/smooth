@@ -11,7 +11,7 @@ use smooth_core::edit::TextBox;
 use smooth_core::extras::Daily;
 use smooth_core::{rect, Rect};
 use smooth_extras::lang::xt;
-use smooth_extras::walls::{self, sources, words, Pick, Place, Trouble, PAGES};
+use smooth_extras::walls::{self, gallery, sources, words, Pick, Place, Trouble, PAGES};
 use smooth_platform::image::{self, Pixels};
 use smooth_platform::{util, Post};
 use sources::Picture;
@@ -45,6 +45,13 @@ const CALM: i64 = 15;
 #[derive(Clone, Debug)]
 pub enum Step {
     Section(Daily),
+    Star(String),
+    Scene(String),
+    Favorites,
+    Sources,
+    Filter(usize),
+    Toggle(usize),
+    Key(usize),
     Choose(Pick),
     /// A new one every day from the section that is shown, or not any longer.
     EveryDay,
@@ -65,6 +72,8 @@ struct Shelf {
     /// How often more was asked for, and whether that was all.
     pages: i64,
     whole: bool,
+    shapes: [i64; 4],
+    orientation: Option<Arc<AtomicBool>>,
 }
 impl Shelf {
     fn old(&self, now: Instant, today: i64) -> bool {
@@ -75,6 +84,7 @@ impl Shelf {
 /// One change at a time. Of what is clicked in the meantime only the last one counts.
 #[derive(Default)]
 struct Changes {
+    scene: Option<smooth_extras::kept::Yours>,
     going: Option<Pick>,
     next: Option<Pick>,
 }
@@ -93,6 +103,13 @@ impl Changes {
         self.going = self.next.take();
         self.going.clone()
     }
+    /// Only the final successful pick may change the theme.
+    fn completed_scene(&mut self, success: bool) -> Option<smooth_extras::kept::Yours> {
+        if self.going.is_some() {
+            return None;
+        }
+        self.scene.take().filter(|_| success)
+    }
     /// The one that will be on the desktop in the end.
     fn last(&self) -> Option<&Pick> {
         self.next.as_ref().or(self.going.as_ref())
@@ -108,6 +125,15 @@ pub struct Walls {
     words: String,
     /// Wallpaper Engine is on this computer.
     engine: bool,
+    stars: Vec<Picture>,
+    favorites: bool,
+    manager: bool,
+    filters: [usize; 4],
+    meta: HashMap<String, ([u32; 2], u8)>,
+    failed: u8,
+    keys: [bool; 2],
+    mask: u8,
+    notice: Option<&'static str>,
     shelves: HashMap<Place, Shelf>,
     /// The files with the small pictures.
     small: HashMap<Pick, String>,
@@ -121,8 +147,87 @@ impl Walls {
         self.shelves.get(at).map_or(&[], |s| &s.pictures)
     }
     fn picture(&self, id: &str) -> Option<&Picture> {
-        self.shelves.values().flat_map(|s| &s.pictures).find(|p| p.id == id)
+        self.shelves.values().flat_map(|s| &s.pictures).chain(&self.stars).find(|p| p.id == id)
     }
+}
+fn local(en: &'static str, fr: &'static str) -> &'static str {
+    if smooth_core::i18n::language_code() == "fr" {
+        fr
+    } else {
+        en
+    }
+}
+fn animated(id: &str) -> bool {
+    gallery::remote(id) || id.starts_with("we-")
+}
+impl Walls {
+    fn visible<'a>(&'a self, at: &Place) -> Vec<&'a Picture> {
+        let all = if self.favorites { &self.stars[..] } else { self.pictures(at) };
+        all.iter()
+            .filter(|p| {
+                let [kind, shape, res, color] = self.filters;
+                let (preview, tone) = self.meta.get(&p.id).copied().unwrap_or_default();
+                let [x, y] = if p.size.contains(&0) { preview } else { p.size };
+                let [a, b] = p.size;
+                let min = [0, 1080, 1440, 2160][res];
+                (kind == 0 || animated(&p.id) == (kind == 2))
+                    && (shape == 0
+                        || x > 0
+                            && y > 0
+                            && match shape {
+                                1 => x > y,
+                                2 => y > x,
+                                _ => u64::from(x) * 10 >= u64::from(y) * 21,
+                            })
+                    && (res == 0 || a.min(b) >= min && a.max(b) >= min * 16 / 9)
+                    && (color == 0 || tone as usize == color)
+                    && (!self.favorites || at.words.is_empty() || words::plain(&format!("{} {} {} {}", p.title, p.by, p.query, sources::bank(&p.id))).contains(&at.words))
+            })
+            .collect()
+    }
+}
+fn manager(ui: &mut Ui, w: &Walls, mut a: Rect) {
+    let h = ((a.h - 50.) / 7.).min(54.);
+    for (i, name) in gallery::NAMES.iter().enumerate() {
+        let mut line = a.cut_top(h).inset(0., 3.);
+        let on = w.mask & (1 << i) != 0;
+        let has = i < 5 || w.keys[i - 5];
+        let toggle = line.cut_right(68.);
+        if has {
+            ui.toggle(toggle, 10., 10., on, name, act(Step::Toggle(i)));
+        }
+        if i >= 5 {
+            let label = if has { local("Forget key", "Oublier la clé") } else { local("Paste API key", "Coller la clé API") };
+            ui.button(line.cut_right(144.), None, label, Kind::Normal, act(Step::Key(i)));
+            line.cut_right(8.);
+            ui.button(line.cut_right(112.), None, local("Get a key", "Obtenir la clé"), Kind::Quiet, Act::Url(gallery::bank(i).signup().into()));
+        }
+        let details = [
+            local("Photos and illustrations", "Photos et illustrations"),
+            local("Space and astronomy", "Espace et astronomie"),
+            local("Recent daily photos", "Photos récentes du jour"),
+            local("Open access paintings", "Peintures en accès libre"),
+            local("Installed collection", "Collection installée"),
+        ];
+        let note = if w.failed & (1 << i) != 0 {
+            local("Unavailable", "Indisponible")
+        } else if i == 6 {
+            "Videos by Coverr · Wallpaper Engine"
+        } else if i == 5 {
+            local("Open in Steam", "Ouvrir dans Steam")
+        } else {
+            details[i]
+        };
+        ui.text(name, line.cut_left(158.), 14., 600, ui.c.text);
+        ui.text(note, line, 12., 400, ui.c.dim);
+    }
+    ui.text(
+        w.notice.unwrap_or(local("Personal keys are stored in Windows Credential Manager.", "Les clés personnelles sont enregistrées dans le Gestionnaire d’identification Windows.")),
+        a,
+        12.5,
+        400,
+        ui.c.dim,
+    );
 }
 /// The picture of the day, when it was looked for last.
 #[derive(Clone, Copy)]
@@ -190,7 +295,7 @@ pub fn title() -> String {
     xt("Wallpapers").into()
 }
 pub fn key(st: &State) -> (String, String) {
-    ("walls".into(), format!("{:?}", place(st)))
+    ("walls".into(), format!("{:?}-{:?}-{}", place(st), st.extras.walls.filters, st.extras.walls.favorites))
 }
 pub fn size(ctx: Ctx) -> (f32, f32) {
     ((WIDE * 3.0 + BETWEEN * 2.0 + PAD * 2.0).min(ctx.w - 40.0), 720.0f32.min(ctx.h - 90.0))
@@ -226,31 +331,63 @@ pub fn draw(ui: &mut Ui) {
     let mut top = a.cut_top(TOP);
     ui.icon_button(top.cut_right(32.0).center(32.0, 32.0), g::CLOSE, xt("Close"), Act::Close);
     top.cut_right(10.0);
-    let daily = xt("A new one every day");
+    if !w.manager && !w.favorites {
+        let daily = xt("A new one every day");
+        let at = place(st);
+        let on = daily_place(st) == at;
+        let switch = top.cut_right(ui.p.measure(daily, 13.0, 400) + 42.0 + 12.0 + 20.0);
+        ui.text(daily, rect(switch.x + 10.0, switch.y, switch.w - 64.0, switch.h), 13.0, 400, c.text);
+        ui.toggle(switch, 10.0, 10.0, on, daily, act(Step::EveryDay));
+    }
     let at = place(st);
-    let on = daily_place(st) == at;
-    let switch = top.cut_right(ui.p.measure(daily, 13.0, 400) + 42.0 + 12.0 + 20.0);
-    ui.text(daily, rect(switch.x + 10.0, switch.y, switch.w - 64.0, switch.h), 13.0, 400, c.text);
-    ui.toggle(switch, 10.0, 10.0, on, daily, act(Step::EveryDay));
     ui.text(xt("Wallpapers"), top, 18.0, 600, c.text);
     a.cut_top(GAP);
     let mut line = a.cut_top(LINE);
+    for (label, on, step) in [("Sources", w.manager, Step::Sources), (local("Favorites", "Favoris"), w.favorites, Step::Favorites)] {
+        ui.button(line.cut_right(92.), None, label, if on { Kind::Primary } else { Kind::Normal }, act(step));
+        line.cut_right(8.);
+    }
+    if w.manager {
+        ui.text(local("Wallpaper sources", "Banques de fonds d’écran"), line, 15., 600, c.dim);
+        a.cut_top(GAP);
+        return manager(ui, w, a);
+    }
     let any = ui.icon_button(line.cut_right(LINE).center(36.0, 36.0), SURPRISE, xt("Surprise me"), act(Step::Surprise));
     any.tip = Some(xt("Surprise me").into());
     line.cut_right(8.0);
     ui.field(line, SEARCH, xt("A place, an animal, a game, a series…"), Some(g::SEARCH), 14.5);
     a.cut_top(GAP);
-    let offered = |s: &Daily| (!sources::PAST.contains(s) || st.cfg.extras.daily == *s) && (*s != Daily::Engine || w.engine);
+
+    let offered = |s: &Daily| match s{
+ Daily::All|Daily::Photos=>true,Daily::Space=>w.mask&3!=0,Daily::Bing=>w.mask&4!=0,Daily::Art=>w.mask&8!=0,Daily::Engine=>w.mask&16!=0,_=>w.mask&1!=0
+ } && (!sources::PAST.contains(s) || st.cfg.extras.daily == *s) && (*s != Daily::Engine || w.engine);
     let chips: Vec<_> = sources::ALL.into_iter().filter(offered).map(|s| (name(s).to_string(), s == at.of, act(Step::Section(s)))).collect();
-    ui.segments(a.cut_top(CHIPS), &chips);
+    if !w.favorites {
+        ui.segments(a.cut_top(CHIPS), &chips);
+        a.cut_top(8.);
+    }
+    let mut bar = a.cut_top(31.);
+    let width = (bar.w - 24.) / 4.;
+    let labels = [
+        [local("All types", "Tous les types"), local("Still", "Images fixes"), local("Animated", "Animés")][w.filters[0]],
+        [local("Orientation", "Orientation"), local("Landscape", "Paysage"), local("Portrait", "Portrait"), "21:9 +"][w.filters[1]],
+        [local("Resolution", "Résolution"), "1080p +", "1440p +", "4K +"][w.filters[2]],
+        [local("Palette", "Palette"), local("Warm", "Chaud"), local("Green", "Vert"), local("Blue", "Bleu"), local("Neutral", "Neutre")][w.filters[3]],
+    ];
+    for (i, label) in labels.iter().enumerate() {
+        ui.button(bar.cut_left(width), None, label, if w.filters[i] > 0 { Kind::Primary } else { Kind::Normal }, act(Step::Filter(i)));
+        bar.cut_left(8.);
+    }
     a.cut_top(GAP);
     foot(ui, w, &at, a.cut_bottom(FOOT));
     a.cut_bottom(GAP);
     let shelf = w.shelves.get(&at);
-    if !w.pictures(&at).is_empty() {
+    if !w.favorites && w.mask == 0 {
+        ui.empty(a, g::GLOBE, local("No active sources", "Aucune source active"), local("Choose a bank in Sources", "Active une banque dans Sources"));
+    } else if !cells(w, &at).is_empty() {
         let (_, row, rows) = grid(a.w, cells(w, &at).len());
         ui.out.body = Some((a, rows as f32 * row - BETWEEN));
-    } else if shelf.is_none_or(|s| s.asking.is_some() || s.asked.is_none()) && w.trouble.is_none() {
+    } else if !w.favorites && shelf.is_none_or(|s| s.asking.is_some() || s.asked.is_none()) && w.trouble.is_none() {
         ui.empty(a, g::PICTURE, xt("Looking for pictures…"), "");
     } else {
         match w.trouble {
@@ -264,6 +401,15 @@ const SURPRISE: char = '\u{E8B1}';
 /// Below the pictures: what went wrong, or what is on the desktop.
 fn foot(ui: &mut Ui, w: &Walls, at: &Place, mut a: Rect) {
     let c = ui.c;
+    if w.favorites && w.trouble.is_none() && w.notice.is_none() {
+        return ui.text(&format!("{} · {}", local("Favorites", "Favoris"), w.visible(at).len()), a, 12.5, 400, c.dim);
+    }
+    if let Some(t) = w.notice {
+        return ui.text(t, a, 12.5, 400, c.dim);
+    }
+    if w.failed != 0 {
+        return ui.text(local("Some sources could not be reached. Check Sources.", "Certaines banques sont indisponibles. Voir Sources."), a, 12.5, 400, c.dim);
+    }
     if let Some(t) = w.trouble {
         let again = xt("Try again");
         let wide = ui.p.measure(again, 13.0, 600) + 32.0;
@@ -276,6 +422,10 @@ fn foot(ui: &mut Ui, w: &Walls, at: &Place, mut a: Rect) {
         return;
     }
     let Some(p) = w.now.as_ref().and_then(|p| if let Pick::Picture(id) = p { w.picture(id) } else { None }) else {
+        if matches!(at.of, Daily::All | Daily::Words) {
+            let names = gallery::NAMES.iter().enumerate().filter(|(i, _)| w.mask & (1 << i) != 0 && (*i != 4 || w.engine)).map(|(_, n)| *n).collect::<Vec<_>>().join("  ·  ");
+            return ui.text(&names, a, 12.5, 400, c.dim);
+        }
         let from = if at.of == Daily::Engine { sources::ENGINE_NAME } else { sources::service(at.of) };
         return ui.text(&xt("From {}. Your own wallpaper is kept.").replace("{}", from), a, 12.5, 400, c.dim);
     };
@@ -299,10 +449,10 @@ enum Cell<'a> {
     More,
 }
 fn cells<'a>(w: &'a Walls, at: &Place) -> Vec<Cell<'a>> {
-    let all = w.pictures(at);
-    let more = !matches!(at.of, Daily::Bing | Daily::Engine) && w.shelves.get(at).is_some_and(|s| !s.whole && s.pages < PAGES);
-    let own = (at.of != Daily::Words).then_some(Cell::Yours);
-    own.into_iter().chain(all.iter().map(Cell::One)).chain((more && !all.is_empty()).then_some(Cell::More)).collect()
+    let all = w.visible(at);
+    let more = !w.favorites && !matches!(at.of, Daily::Bing | Daily::Engine) && w.shelves.get(at).is_some_and(|s| !s.whole && s.pages < PAGES);
+    let own = (!w.favorites && !all.is_empty() && at.of != Daily::Words).then_some(Cell::Yours);
+    own.into_iter().chain(all.iter().copied().map(Cell::One)).chain((more && !w.pictures(at).is_empty()).then_some(Cell::More)).collect()
 }
 pub fn body(ui: &mut Ui) {
     let st = ui.st;
@@ -348,7 +498,7 @@ fn card(ui: &mut Ui, w: &Walls, pick: &Pick, about: &str, i: usize, r: Rect) {
             ui.text(about, rect(r.x + 12.0, r.bottom() - 28.0, r.w - 24.0, 20.0), 12.5, 600, Color::WHITE);
         }
         // Those move, and another program shows them.
-        if matches!(pick, Pick::Picture(id) if sources::bank(id) == sources::ENGINE_NAME) {
+        if matches!(pick, Pick::Picture(id) if animated(id)) {
             ui.p.circle(r.x + 20.0, r.bottom() - 20.0, 11.0, Color::BLACK.alpha(0.55));
             ui.p.icon(g::PLAY, rect(r.x + 10.0, r.bottom() - 30.0, 20.0, 20.0), 9.5, Color::WHITE);
         }
@@ -369,6 +519,28 @@ fn card(ui: &mut Ui, w: &Walls, pick: &Pick, about: &str, i: usize, r: Rect) {
     s.role = Role::Radio(on);
     // What it is called is written on that one already.
     s.tip = (*pick != Pick::Yours && !about.is_empty()).then_some(label);
+    if let Pick::Picture(id) = pick {
+        let favorite = w.stars.iter().any(|p| p.id == *id);
+        let heart = rect(r.x + 6., r.y + 6., 30., 30.);
+        ui.p.circle(heart.cx(), heart.cy(), 15., Color::BLACK.alpha(0.55));
+        ui.p.icon(if favorite { '\u{EB52}' } else { '\u{EB51}' }, heart, 15., Color::WHITE);
+        let title = if favorite { local("Remove from favorites", "Retirer des favoris") } else { local("Add to favorites", "Ajouter aux favoris") };
+        ui.spot(heart, title, 15., act(Step::Star(id.clone()))).tip = Some(title.into());
+        if w.favorites && favorite && !id.starts_with("sw-") {
+            let saved = ui.st.extras.kept.scenes.contains_key(id);
+            let button = rect(heart.right() + 4., heart.y, 30., 30.);
+            ui.p.circle(button.cx(), button.cy(), 15., if saved { c.accent } else { Color::BLACK.alpha(0.65) });
+            ui.p.icon(g::BRUSH, button, 14., if saved { c.on_accent } else { Color::WHITE });
+            let title = if saved { local("Unlink theme", "Dissocier le thème") } else { local("Save current theme with this wallpaper", "Associer le thème actuel à ce fond") };
+            ui.spot(button, title, 15., act(Step::Scene(id.clone()))).tip = Some(title.into());
+        }
+        if gallery::remote(id) {
+            let label = if id.starts_with("sw-") { "Steam ↗" } else { "Videos by Coverr" };
+            let badge = rect(r.x + 36., r.bottom() - 32., 126., 24.);
+            ui.p.fill(badge, 10., Color::BLACK.alpha(0.65));
+            ui.center(label, badge, 12., 600, Color::WHITE);
+        }
+    }
 }
 /// A small picture. Slow.
 pub fn picture(file: &str) -> Option<Pixels> {
@@ -401,6 +573,10 @@ impl App {
         let open = self.panel() == Some(&PANEL);
         let was = std::mem::replace(&mut self.extras.walls.open, open);
         if open && !was {
+            let w = &mut self.st.extras.walls;
+            w.mask = gallery::settings().mask;
+            w.stars = gallery::stars();
+            w.keys = [5, 6].map(gallery::has_key);
             // The search is where it was left, or what every day is about.
             if self.st.cfg.extras.daily == Daily::Words && self.st.extras.walls.at.is_none() && self.st.draft(SEARCH).is_empty() {
                 let words = self.st.cfg.extras.daily_words.clone();
@@ -411,7 +587,13 @@ impl App {
         }
         let at = place(&self.st);
         let w = &mut self.st.extras.walls;
-        for (p, shelf) in &w.shelves {
+        for (p, shelf) in &mut w.shelves {
+            if !open || *p != at {
+                if let Some(job) = shelf.orientation.take() {
+                    job.store(false, Relaxed);
+                    shelf.shapes = [0; 4];
+                }
+            }
             if let Some(asking) = &shelf.asking {
                 asking.store(open && *p == at, Relaxed);
             }
@@ -426,7 +608,13 @@ impl App {
                 w.trouble = None;
                 w.shelves.values_mut().filter(|s| s.asked.is_some_and(|a| !a.2)).for_each(|s| s.asked = None);
             }
-            self.ask_place(at);
+            if self.st.extras.walls.favorites {
+                if !was {
+                    gallery::favorites(self.post_walls(), self.st.extras.walls.stars.clone());
+                }
+            } else if !self.st.extras.walls.manager {
+                self.ask_place(at);
+            }
         } else if was {
             // By then it has faded away.
             self.later(Tick::Extra(Beat::Walls), 300);
@@ -436,7 +624,21 @@ impl App {
     fn ask_place(&mut self, at: Place) {
         let post = self.post_walls();
         let shelf = self.st.extras.walls.shelves.entry(at.clone()).or_default();
+        let shape = self.st.extras.walls.filters[1];
+        if shape > 0
+            && self.st.extras.walls.mask & 1 != 0
+            && !matches!(at.of, Daily::Art | Daily::Engine | Daily::Bing | Daily::Photos)
+            && shelf.asking.is_none()
+            && shelf.asked.is_some()
+            && shelf.shapes[shape] <= shelf.pages
+        {
+            let job = Arc::new(AtomicBool::new(true));
+            shelf.orientation = Some(job.clone());
+            shelf.shapes[shape] = shelf.pages + 1;
+            walls::oriented(post.clone(), at.clone(), shape, shelf.pages + 1, job);
+        }
         if shelf.old(Instant::now(), walls::today()) {
+            shelf.shapes = [0; 4];
             let asking = Arc::new(AtomicBool::new(true));
             shelf.asking = Some(asking.clone());
             (shelf.pages, shelf.whole) = (0, false);
@@ -456,6 +658,7 @@ impl App {
         let words = words::plain(self.st.draft(SEARCH));
         let w = &mut self.st.extras.walls;
         if w.words != words {
+            w.failed = 0;
             (w.words, w.trouble) = (words, None);
             self.dirty |= topic::VIEW;
         }
@@ -493,6 +696,81 @@ impl App {
         let at = place(&self.st);
         let w = &mut self.st.extras.walls;
         match s {
+            Step::Filter(i) => {
+                w.filters[i] = (w.filters[i] + 1) % [3, 4, 4, 5][i];
+            }
+            Step::Scene(id) => {
+                if !w.stars.iter().any(|p| p.id == id) || id.starts_with("sw-") {
+                    return;
+                }
+                let scenes = &mut self.st.extras.kept.scenes;
+                w.notice = Some(if scenes.remove(&id).is_some() {
+                    local("Theme unlinked", "Thème dissocié")
+                } else {
+                    scenes.insert(id, smooth_extras::kept::Yours::of(&self.st.cfg));
+                    local("Theme saved with wallpaper", "Thème associé au fond")
+                });
+                self.keep_extras();
+            }
+            Step::Star(id) => {
+                let mut stars = w.stars.clone();
+                if let Some(i) = stars.iter().position(|p| p.id == id) {
+                    stars.remove(i);
+                } else if let Some(p) = w.picture(&id) {
+                    let mut p = p.clone();
+                    if p.query.is_empty() {
+                        p.query = at.words.clone()
+                    }
+                    stars.insert(0, p);
+                }
+                if gallery::save(&stars) {
+                    w.stars = stars;
+                    w.notice = None;
+                    if !w.stars.iter().any(|p| p.id == id) && self.st.extras.kept.scenes.remove(&id).is_some() {
+                        self.keep_extras();
+                    }
+                } else {
+                    w.notice = Some(local("Cannot save favorites", "Enregistrement des favoris impossible"))
+                }
+            }
+            Step::Favorites => {
+                w.manager = false;
+                w.favorites = !w.favorites;
+                w.notice = None;
+                if w.favorites {
+                    let v = w.stars.clone();
+                    gallery::favorites(self.post_walls(), v);
+                }
+            }
+            Step::Sources => {
+                w.manager = !w.manager;
+                w.notice = None;
+            }
+            Step::Toggle(i) | Step::Key(i) => {
+                let mut on = w.mask & (1 << i) == 0;
+                let mut ok = true;
+                if matches!(s, Step::Key(_)) {
+                    on = !w.keys[i - 5];
+                    ok = if on { smooth_platform::clipboard::read_text(0).is_some_and(|key| gallery::store(i, &key)) } else { gallery::forget(i) };
+                    w.keys[i - 5] = gallery::has_key(i);
+                }
+                if ok && gallery::set(i, on) {
+                    w.mask = gallery::settings().mask;
+                    w.engine = false;
+                    w.failed = 0;
+                    w.notice = None;
+                    w.trouble = None;
+                    for shelf in w.shelves.values() {
+                        if let Some(a) = &shelf.asking {
+                            a.store(false, Relaxed);
+                        }
+                    }
+                    w.shelves.clear();
+                    w.at = Some(Daily::All);
+                } else {
+                    w.notice = Some(local("Check the API key or Windows settings.", "Vérifie la clé API ou les paramètres Windows."))
+                }
+            }
             Step::Section(s) => {
                 (w.at, w.trouble, w.words) = (Some(s), None, String::new());
                 self.cancel(Tick::Extra(Beat::Seek));
@@ -525,7 +803,7 @@ impl App {
                 walls::more(self.post_walls(), at, page, asking);
             }
             Step::Surprise => {
-                let there: Vec<&Picture> = w.pictures(&at).iter().filter(|p| w.now != Some(Pick::Picture(p.id.clone()))).collect();
+                let there: Vec<&Picture> = w.visible(&at).into_iter().filter(|p| !p.id.starts_with("sw-") && w.now != Some(Pick::Picture(p.id.clone()))).collect();
                 let any = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.subsec_nanos() as usize / 100);
                 if let Some(p) = there.get(any % there.len().max(1)) {
                     let pick = Pick::Picture(p.id.clone());
@@ -533,7 +811,26 @@ impl App {
                 }
             }
             Step::Choose(p) => {
+                if let Pick::Picture(id) = &p {
+                    if let Some(url) = gallery::workshop(id) {
+                        util::open(&url);
+                        return;
+                    }
+                    if id.starts_with("cv-") && !w.engine {
+                        if w.picture(id).is_some() {
+                            if let Some(slug) = id.strip_prefix("cv-").filter(|slug| gallery::bank(6).valid(slug)) {
+                                util::open(&gallery::bank(6).page(slug));
+                            }
+                        }
+                        return;
+                    }
+                }
                 w.trouble = None;
+                w.notice = None;
+                w.changes.scene = match &p {
+                    Pick::Picture(id) if w.favorites => self.st.extras.kept.scenes.get(id).cloned(),
+                    _ => None,
+                };
                 if let Some(p) = w.changes.click(p) {
                     walls::choose(self.post_walls(), p);
                 }
@@ -546,11 +843,28 @@ impl App {
         let w = &mut self.st.extras.walls;
         match n {
             // What nobody looks for any more has no shelf.
+            walls::News::FailedBank(i) => w.failed |= 1 << i,
+            walls::News::Metadata(id, size, tone) => {
+                w.meta.insert(id, (size, tone));
+            }
             walls::News::Pictures(p, v) => _ = w.shelves.get_mut(&p).map(|s| s.pictures = v),
+            walls::News::Oriented(p, v) => {
+                if let Some(s) = w.shelves.get_mut(&p) {
+                    for pic in v {
+                        if !s.pictures.iter().any(|a| a.id == pic.id) {
+                            s.pictures.push(pic)
+                        }
+                    }
+                }
+            }
             walls::News::More(p, v) => {
                 if let Some(s) = w.shelves.get_mut(&p) {
                     s.whole = v.is_empty();
-                    s.pictures.extend(v);
+                    for pic in v {
+                        if !s.pictures.iter().any(|a| a.id == pic.id) {
+                            s.pictures.push(pic)
+                        }
+                    }
                 }
             }
             walls::News::Engine => w.engine = true,
@@ -573,6 +887,9 @@ impl App {
                 w.trouble = done.err();
                 if let Some(p) = w.changes.done() {
                     walls::choose(self.post_walls(), p);
+                } else if let Some(scene) = w.changes.completed_scene(w.trouble.is_none()) {
+                    self.keep_yours();
+                    self.set(|c| scene.put(c));
                 }
             }
             walls::News::Day(done) => {
@@ -597,9 +914,18 @@ pub fn show(st: &mut State, what: &str) {
     st.drafts.insert(SEARCH, TextBox::new(words));
     let files = smooth_platform::wallpaper::choices(12);
     let w = &mut st.extras.walls;
+    w.mask = 31;
+    w.manager = what == "sources";
+    w.favorites = what == "favorites";
     (w.at, w.words, w.engine) = (Some(of), at.words.clone(), true);
     let pictures: Vec<Picture> = (0..files.len().max(6))
-        .map(|i| Picture { id: format!("{}-{i}", if i == 3 { "we" } else { "ps" }), title: "Un lac au matin, quelque part".into(), by: "Quelqu'un".into(), page: "https://unsplash.com/".into() })
+        .map(|i| Picture {
+            id: format!("{}-{i}", if i == 3 { "we" } else { "ps" }),
+            title: "Un lac au matin, quelque part".into(),
+            by: "Quelqu'un".into(),
+            page: "https://unsplash.com/".into(),
+            ..Default::default()
+        })
         .collect();
     for (p, f) in pictures.iter().zip(&files) {
         w.small.insert(Pick::Picture(p.id.clone()), f.clone());
@@ -607,6 +933,7 @@ pub fn show(st: &mut State, what: &str) {
     if let Some(f) = files.last() {
         w.small.insert(Pick::Yours, f.clone());
     }
+    w.stars = pictures.iter().take(4).cloned().collect();
     w.now = Some(Pick::Picture("ps-1".into()));
     w.shelves.insert(at, Shelf { pictures, ..Default::default() });
     if what == "off" {
@@ -619,6 +946,37 @@ mod tests {
     use super::*;
     use crate::ui::tests::{screen, state, Easel};
 
+    #[test]
+    fn filtered_favorites_keep_their_source_and_size() {
+        let mut w = Walls { favorites: true, ..Default::default() };
+        let mut p = Picture { id: "sw-123".into(), size: [3840, 2160], title: "Lac".into(), ..Default::default() };
+        w.meta.insert(p.id.clone(), ([32, 18], 3));
+        w.stars.push(p.clone());
+        p.id = "wh-x-jpg".into();
+        w.stars.push(p);
+        let at = Place::new(Daily::Words, "lac");
+        w.filters = [2, 1, 3, 3];
+        assert_eq!(w.visible(&at).len(), 1);
+        w.filters[1] = 2;
+        assert!(w.visible(&at).is_empty());
+        assert_eq!(gallery::workshop("sw-123").unwrap(), "https://steamcommunity.com/sharedfiles/filedetails/?id=123");
+        assert!(gallery::workshop("sw-12&x").is_none());
+    }
+    #[test]
+    fn failed_and_superseded_wallpapers_do_not_apply_scenes() {
+        let mut c = Changes::default();
+        c.click(Pick::Picture("first".into()));
+        c.click(Pick::Picture("last".into()));
+        c.scene = Some(Default::default());
+        assert!(c.done().is_some());
+        assert!(c.completed_scene(true).is_none());
+        assert!(c.done().is_none());
+        assert!(c.completed_scene(false).is_none());
+        assert!(c.scene.is_none());
+        c.scene = Some(Default::default());
+        assert!(c.completed_scene(true).is_some());
+        assert!(c.completed_scene(true).is_none());
+    }
     #[test]
     fn of_several_clicks_the_last_one_counts() {
         let p = |n: &str| Pick::Picture(n.into());
@@ -655,16 +1013,16 @@ mod tests {
         assert_eq!(out.spots.iter().filter(|s| matches!(&s.act, Act::Extra(Do::Walls(Step::Section(_))))).count(), sources::ALL.len() - sources::PAST.len());
         let out = easel.draw(&st, ctx, (area.w, high), body);
         // With the user's own before them, and more after them.
-        assert_eq!(out.spots.len(), n + 2);
+        assert_eq!(out.spots.len(), 2 * n + 2);
         assert!(out.spots.iter().all(|s| s.r.right() <= area.w + 0.5 && s.r.bottom() <= high + 0.5));
         let on: Vec<usize> = out.spots.iter().enumerate().filter(|(_, s)| s.role == Role::Radio(true)).map(|(i, _)| i).collect();
-        assert_eq!(on, [2]);
+        assert_eq!(on, [3]);
         // What was found is without the user's own.
         show(&mut st, "?forest");
         assert_eq!(place(&st), Place { of: Daily::Words, words: "forest".into() });
         let out = easel.draw(&st, ctx, (area.w, high), body);
-        assert_eq!(out.spots.len(), n + 1);
-        assert!(matches!(&out.spots[n].act, Act::Extra(Do::Walls(Step::More))));
+        assert_eq!(out.spots.len(), 2 * n + 1);
+        assert!(matches!(&out.spots[2 * n].act, Act::Extra(Do::Walls(Step::More))));
         // Without a network it says so, and offers to try again.
         show(&mut st, "off");
         let out = easel.draw(&st, ctx, size(ctx), draw);

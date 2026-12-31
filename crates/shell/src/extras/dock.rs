@@ -2,7 +2,7 @@
 //! The formulas are in `smooth_compose::swell`. This is a part of `overlay`, so that the original keeps its own file.
 use super::*;
 use smooth_compose::swell::Bed;
-use smooth_compose::water::{Berth, Moored, Neck, Rise, Side, MERGED};
+use smooth_compose::water::{Berth, DropGlass, Moored, Pool, Side, MERGED};
 use smooth_core::config::Bar;
 use views::bar::{H, SLOT};
 use windows::UI::Composition::ContainerVisual;
@@ -72,19 +72,34 @@ fn moorings(places: &[(Island, Rect)], apps: Rect, width: f32, margin: f32, clos
 pub struct Water {
     /// It is there at all, and since the last look at things.
     on: bool,
-    necks: Vec<(Between, Neck)>,
-    rise: Option<(ContainerVisual, [f32; 4], Rise)>,
+    pool: Option<(Row, Pool)>,
     over: Option<Island>,
+    pointer: Option<(f32, f32)>,
 }
-/// Two islands and how they lie. If one of these changes, the water between them is another.
 #[derive(PartialEq)]
-struct Between(ContainerVisual, ContainerVisual, [f32; 5]);
+struct Row {
+    islands: Vec<(ContainerVisual, f32, f32, bool)>,
+    screen: (f32, f32),
+    scale: f32,
+    up: f32,
+}
+impl Water {
+    pub(super) fn point(&mut self, at: Option<(f32, f32)>) {
+        self.pointer = at;
+        if let Some((_, pool)) = &self.pool {
+            let _ = pool.pointer(at);
+        }
+    }
+    pub(super) fn reset(&mut self) {
+        self.pool = None;
+    }
+}
 
 impl Overlay {
     /// Tell the wave how things are around the icons now.
-    pub(super) fn swell(&mut self, st: &State, motion: Motion) -> Result<()> {
+    pub(super) fn swell(&mut self, st: &State, motion: Motion, held: Option<Island>) -> Result<()> {
         let (bar, k) = (&st.cfg.bar, self.scale);
-        self.water.on = st.cfg.extras.wave && !motion.reduced && !bar.edge.upright() && !self.whole(st);
+        self.water.on = held.is_none() && st.pal.edge.is_none() && st.cfg.extras.wave && !motion.reduced && !bar.edge.upright() && !self.whole(st);
         if let Some((what, r)) = self.bar.iter().find(|b| b.0 == Island::Apps).map(|b| (&b.1.what, b.1.rect)) {
             let places: Vec<_> = self.bar.iter().map(|b| (b.0, b.1.rect)).collect();
             let on = bar.magnify && !motion.reduced && matches!(what, What::Island(_));
@@ -118,49 +133,46 @@ impl Overlay {
     fn close(a: Rect, b: Rect) -> bool {
         (b.x - a.right() - layout::GAP).abs() < 1.5
     }
-    /// Lay water between islands next to each other, and where the surface rises.
-    fn pour(&mut self, st: &State) -> Result<()> {
-        let (k, size) = (self.scale, self.whole_screen());
-        let mut old = std::mem::take(&mut self.water.necks);
-        let row = if self.water.on { self.row() } else { vec![] };
-        for w in row.windows(2).filter(|w| Self::close(w[0].1, w[1].1)) {
-            let ((i, a), (j, b)) = ((w[0].0, px(w[0].1, k)), (w[1].0, px(w[1].1, k)));
-            let (Some(p), Some(q)) = (self.berth(i), self.berth(j)) else { continue };
-            let key = Between(p.visual.clone(), q.visual.clone(), [a.h, b.h, a.cy(), k, size.0]);
-            let neck = match old.iter().position(|n| n.0 == key) {
-                Some(n) => old.swap_remove(n),
-                None => {
-                    let n = Neck::new(&self.gfx, size, (p, q), (a.h, b.h), a.cy(), layout::GAP * k, k)?;
-                    self.bars.Children()?.InsertAtTop(n.visual())?;
-                    (key, n)
-                }
-            };
-            if let Some(s) = self.surface(Slot::Bar(i)) {
-                neck.1.wear(&s.glass, &st.pal, (a.y, a.bottom()), k)?;
-            }
-            self.water.necks.push(neck);
+    /// The glass is shared behind the content. Panels, tall notifications
+    /// and islands being dragged retain their independent glass.
+    pub(super) fn pour(&mut self, st: &State) -> Result<()> {
+        let k = self.scale;
+        let row: Vec<_> = if self.water.on { self.row().into_iter().filter(|(_, r)| r.h <= views::bar::PILL_H).collect() } else { vec![] };
+        let drops: Vec<_> = row
+            .iter()
+            .filter_map(|(i, _)| {
+                let glass = &self.bar.iter().find(|b| b.0 == *i)?.1.glass;
+                let carrier = &self.carriers.iter().find(|c| c.0 == *i)?.1;
+                Some(DropGlass { glass, carrier, apps: *i == Island::Apps && self.lens.waves() })
+            })
+            .collect();
+        if !row.windows(2).any(|w| Self::close(w[0].1, w[1].1)) && !drops.iter().any(|d| d.apps) {
+            self.water.reset();
+            return Ok(());
         }
-        for (_, n) in old {
-            self.bars.Children()?.Remove(n.visual())?;
+        let key = Row {
+            islands: drops
+                .iter()
+                .map(|d| {
+                    let r = d.glass.target().rect;
+                    (d.glass.root.clone(), r.y, r.h, d.apps)
+                })
+                .collect(),
+            screen: self.whole_screen(),
+            scale: k,
+            up: self.edge.inward(1.0).1,
+        };
+        if self.water.pool.as_ref().is_some_and(|(current, _)| current == &key) {
+            return Ok(());
         }
-        let apps = self.surface(Slot::Bar(Island::Apps)).filter(|s| self.water.on && self.lens.waves() && matches!(s.what, What::Island(_)));
-        let wanted = apps.map(|s| {
-            let (r, up) = (px(s.rect, k), self.edge.inward(1.0).1);
-            (s.glass.root.clone(), [if up < 0.0 { r.y } else { r.bottom() }, up, k, size.0])
-        });
-        if self.water.rise.as_ref().map(|r| (&r.0, &r.1)) != wanted.as_ref().map(|w| (&w.0, &w.1)) {
-            if let Some((root, _, r)) = &self.water.rise {
-                root.Children()?.Remove(r.visual())?;
-            }
-            let made = match (wanted, apps) {
-                (Some((root, at)), Some(s)) => Some((root, at, Rise::new(&self.gfx, size, &self.lens, &s.glass, at[0], at[1], k)?)),
-                _ => None,
-            };
-            self.water.rise = made;
-        }
-        if let (Some((_, _, r)), Some(s)) = (&self.water.rise, self.surface(Slot::Bar(Island::Apps))) {
-            let at = px(s.rect, k);
-            r.wear(&s.glass, &st.pal, (at.y, at.bottom()), k)?;
+        // Release the old row before the next one takes ownership of its shadows.
+        self.water.reset();
+        let pool = Pool::new(&self.gfx, &drops, &self.lens, &self.style, &st.pal, key.up, k);
+        // Keep the ordinary islands usable if the compositor lacks visual surfaces.
+        if let Ok(mut pool) = pool {
+            pool.attach(&self.bars)?;
+            pool.pointer(self.water.pointer)?;
+            self.water.pool = Some((key, pool));
         }
         Ok(())
     }

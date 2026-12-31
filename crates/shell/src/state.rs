@@ -31,6 +31,8 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
     Island(Island),
+    /// A blocked panel with no underlying input fields or actions.
+    Private,
     Extra(crate::extras::Extra),
     Home,
     /// The music card of Home on its own.
@@ -117,6 +119,16 @@ pub enum Menu {
     Reset(Page),
     /// How much of the limits is on the bar.
     Limits,
+    Modes,
+    Privacy,
+    Mode(u8),
+    ModeApps(u8),
+    ModeAudio(u8),
+    Workspaces,
+    Workspace(u8),
+    WorkspaceConfirm(u8, bool),
+    SmartDrop(u64),
+    RetryFiles(Vec<String>),
     Stash(u64),
     /// Whoever sent a notification, or only flashed.
     Sender(String, bool),
@@ -314,6 +326,7 @@ pub enum Act {
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),
+    StashShare(u64),
     StashPin(u64),
     StashDelete(u64),
     StashClear,
@@ -984,6 +997,7 @@ impl State {
     }
     /// Whether things move, or are where they belong at once.
     pub fn moves(&self) -> bool {
+        if self.extras.modes.effects.calm { return false; }
         match self.cfg.look.animations {
             Animations::Windows => self.look.animations,
             Animations::On => true,
@@ -992,6 +1006,7 @@ impl State {
     }
     /// Whether to go easy on the battery: calm, with the wallpaper as glass, and nothing that keeps moving.
     pub fn saving(&self) -> bool {
+        if self.extras.modes.effects.calm { return true; }
         match self.cfg.look.saving {
             Saving::Windows => self.saver != 0,
             Saving::Always => true,
@@ -1043,7 +1058,7 @@ impl State {
     }
     /// Whether dots stand for what is typed here.
     pub fn masked(&self, f: Field) -> bool {
-        f == Field::WifiPassword && !self.wifi_show
+        f == Field::WifiPassword && (self.extras.modes.private || !self.wifi_show)
     }
     /// The time at `secs` as the bar shows it.
     pub fn bar_clock(&self, secs: i64) -> String {
@@ -1210,6 +1225,7 @@ impl State {
         self.choice().iter().find(|d| d.monitor == monitor).map_or("", |d| &d.key)
     }
     pub fn hide_on(&self, monitor: isize) -> Hide {
+        if self.extras.modes.effects.hide { return Hide::Always; }
         self.cfg.bar.hide_on(self.key(monitor))
     }
     /// The islands of a screen, from left to right.
@@ -1312,7 +1328,7 @@ impl State {
     }
     /// Is this a screen that tells about what is new?
     pub fn tells(&self, monitor: isize) -> bool {
-        self.told_on.is_none_or(|m| m == monitor)
+        !self.extras.modes.private && self.told_on.is_none_or(|m| m == monitor)
     }
     /// The corner of that screen that has a card for the newest notification now.
     pub fn card(&self, monitor: isize) -> Option<Corner> {
@@ -1328,6 +1344,8 @@ impl State {
             Pill::Light
         } else if self.keyboard_until.is_some_and(|t| t > now) && self.keyboard.layout().is_some() {
             Pill::Keyboard
+        } else if self.extras.modes.private {
+            Pill::Idle
         } else if self.hint.as_ref().is_some_and(|h| h.until > now) {
             Pill::Hint
         } else {
@@ -1336,6 +1354,7 @@ impl State {
     }
     /// What it shows when that moment is over.
     pub fn pill_below(&self, monitor: isize) -> Pill {
+        if self.extras.modes.private { return Pill::Idle; }
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && self.tells(monitor) && self.cfg.alerts.card == Corner::Off);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
@@ -1354,6 +1373,7 @@ impl State {
     }
     /// What it shows when nothing has just happened. That can last for hours.
     pub fn pill_rest(&self) -> Pill {
+        if self.extras.modes.private { return Pill::Idle; }
         if self.timer.is_some() {
             Pill::Timer
         } else if self.music().is_some_and(|t| t.playing || self.keys.is_some_and(|k| k.hold)) {
@@ -1438,7 +1458,7 @@ impl State {
     }
     /// What an app wears on its icon: the picture of its first window that has one, or else its number.
     pub fn badge(&self, t: &Task) -> Option<Badge> {
-        if !self.cfg.bar.badges {
+        if self.extras.modes.private || !self.cfg.bar.badges {
             return None;
         }
         let number = |id: &str| self.numbers.get(&id.to_lowercase()).cloned();
@@ -1646,17 +1666,37 @@ pub mod tests {
         st.cfg.general.second_calendar = Calendar::Persian;
         assert_eq!(st.second(st.day), None);
     }
+    fn note(id: u32) -> os::notify::Note {
+        os::notify::Note { id, app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), at: 0, face: None, click: None, source: None, tray: None, asks: false }
+    }
     #[test]
     fn a_stale_notification_click_cannot_open_a_different_toast() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
-        let note =
-            |id| os::notify::Note { id, app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), at: 0, face: None, click: None, source: None, tray: None, asks: false };
         st.notes.push(note(1));
         st.toast = Some(Toast { note: note(2), until: Instant::now(), to: To::Sender });
         assert_eq!(st.note(1), Some(&note(1)));
         assert_eq!(st.note(2), Some(&note(2)));
         st.notes.clear();
         assert_eq!(st.note(1), None);
+    }
+    #[test]
+    fn privacy_hides_codes_and_cards_across_screens() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let until = Instant::now() + Duration::from_secs(60);
+        st.code = Some(Code { digits: "123456".into(), from: "Test".into(), copied: false, until });
+        st.toast = Some(Toast { note: note(2), until, to: To::Sender });
+        st.cfg.alerts.card = Corner::TopRight;
+        assert_eq!(st.card(1), Some(Corner::TopRight));
+        assert_eq!(st.pill(2), Pill::Code);
+        st.extras.modes.private = true;
+        for monitor in [1, 2] {
+            assert_eq!(st.pill(monitor), Pill::Idle);
+            assert!(st.card(monitor).is_none());
+            assert!(!st.tells(monitor));
+        }
+        st.extras.modes.private = false;
+        assert_eq!(st.card(2), Some(Corner::TopRight));
+        assert_eq!(st.pill(1), Pill::Code);
     }
     #[test]
     fn news_is_told_on_one_screen_or_on_all() {
@@ -1834,6 +1874,10 @@ pub mod tests {
         // An app from the Store has a number instead, also without a window.
         st.numbers.insert("shop.chat_x!app".into(), "3".into());
         assert!(st.badge(&task("Shop.Chat_x!App", &[])) == Some(Badge::Number("3".into())));
+        st.extras.modes.private = true;
+        assert!(st.badge(&task("Shop.Chat_x!App", &[])).is_none() && st.badge(&task("a", &[11])).is_none());
+        st.extras.modes.private = false;
+        assert!(st.badge(&task("a", &[11])).is_some());
         st.cfg.bar.badges = false;
         assert!(st.badge(&task("Shop.Chat_x!App", &[])).is_none() && st.badge(&task("a", &[11])).is_none(), "switched off");
     }

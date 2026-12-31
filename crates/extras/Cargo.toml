@@ -10,6 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+prisme-gallery = { path = "../gallery" }
 smooth-compose.workspace = true
 smooth-core.workspace = true
 smooth-platform.workspace = true
@@ -19,12 +20,13 @@ miniz_oxide.workspace = true
 windows-core.workspace = true
 windows-future.workspace = true
 windows-numerics.workspace = true
+zip = { version = "4.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dependencies.windows]
 workspace = true
 features = [
   "Data_Pdf", "Media_Core", "Media_MediaProperties", "Media_Playback", "Media_Transcoding",
-  "Win32_System_Pipes", "Win32_System_Services",
+  "Win32_Security_Credentials", "Win32_System_Pipes", "Win32_System_Services",
 ]
 
 [build-dependencies]

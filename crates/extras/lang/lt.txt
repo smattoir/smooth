@@ -279,3 +279,4 @@ Paintings = Tapyba
 Search millions of pictures, or your Wallpaper Engine = Ieškokite tarp milijonų vaizdų arba savo Wallpaper Engine
 Surprise me = Nustebink mane
 Wallpaper Engine did not start = Wallpaper Engine nepasileido
+Share = Bendrinti

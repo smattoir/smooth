@@ -279,3 +279,4 @@ Paintings = 그림
 Search millions of pictures, or your Wallpaper Engine = 수백만 장의 사진이나 내 Wallpaper Engine에서 검색
 Surprise me = 아무거나
 Wallpaper Engine did not start = Wallpaper Engine이 시작되지 않았습니다
+Share = 공유

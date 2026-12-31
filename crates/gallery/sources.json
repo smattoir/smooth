@@ -1,0 +1,314 @@
+{
+  "coverr": {
+    "key": {
+      "in": "header",
+      "name": "x-api-key",
+      "page": "https://coverr.co/developers",
+      "why": "Gratuite, 50 demandes par heure, liée à ton compte Coverr."
+    },
+    "hosts": [
+      "api.coverr.co",
+      "storage.coverr.co",
+      "cdn.coverr.co"
+    ],
+    "search": {
+      "url": "https://api.coverr.co/videos",
+      "text": "query",
+      "imposed": {
+        "filter": "is_premium:false,is_ai_generated:false{and}"
+      },
+      "usual": {
+        "urls": "true",
+        "page_size": "20"
+      },
+      "page": {
+        "param": "page",
+        "first": 0,
+        "step": 1,
+        "size": 20
+      },
+      "sorts": {
+        "relevant": {
+          "sort": "popular"
+        },
+        "popular": {
+          "sort": "popular"
+        },
+        "month": {
+          "sort": "trending"
+        },
+        "new": {
+          "sort": "date"
+        }
+      },
+      "filters": {
+        "wide": {
+          "{and}": ",is_vertical:false"
+        },
+        "tall": {
+          "{and}": ",is_vertical:true"
+        }
+      }
+    },
+    "answer": {
+      "items": "/hits",
+      "total": "/total",
+      "last_page": "/pages",
+      "keep_if": [
+        {
+          "at": "/is_premium",
+          "is_not": true
+        },
+        {
+          "at": "/is_ai_generated",
+          "is_not": true
+        }
+      ],
+      "fields": {
+        "id": "/id",
+        "title": "/title",
+        "thumb": "/thumbnail",
+        "preview": "/urls/mp4_preview",
+        "file": "/urls/mp4_download",
+        "width": "/max_width",
+        "height": "/max_height",
+        "seconds": "/duration",
+        "date": "/published_at",
+        "about": "/description",
+        "tags": "/tags/*",
+        "likes": "/downloads"
+      },
+      "fixed": {
+        "mime": "video/mp4"
+      },
+      "file_height_max": 1080
+    },
+    "page": "https://coverr.co/videos/{id}"
+  },
+  "steam-atelier": {
+    "key": {
+      "in": "header",
+      "name": "x-webapi-key",
+      "length": 32,
+      "page": "https://steamcommunity.com/dev/apikey",
+      "why": "Gratuite, liée à ton compte Steam. Elle reste chiffrée sur cet ordinateur."
+    },
+    "hosts": [
+      "api.steampowered.com",
+      "images.steamusercontent.com",
+      "steamuserimages-a.akamaihd.net"
+    ],
+    "search": {
+      "url": "https://api.steampowered.com/IPublishedFileService/QueryFiles/v1/",
+      "wrap": "input_json",
+      "text": "search_text",
+      "imposed": {
+        "appid": 431960,
+        "creator_appid": 431960,
+        "filetype": 0,
+        "match_all_tags": true,
+        "requiredtags": [
+          "Everyone"
+        ],
+        "excludedtags": [
+          "Questionable",
+          "Mature",
+          "Application",
+          "Preset",
+          "Asset"
+        ],
+        "excluded_content_descriptors": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "usual": {
+        "numperpage": 30,
+        "language": 0,
+        "return_tags": true,
+        "return_vote_data": true,
+        "return_short_description": true,
+        "strip_description_bbcode": true,
+        "cache_max_age_seconds": 600,
+        "excludedtags": [
+          "Girls"
+        ]
+      },
+      "page": {
+        "param": "cursor",
+        "first": "*",
+        "next": "/response/next_cursor",
+        "size": 30
+      },
+      "sorts": {
+        "relevant": {
+          "query_type": 12
+        },
+        "popular": {
+          "query_type": 9
+        },
+        "month": {
+          "query_type": 3,
+          "days": 7
+        },
+        "new": {
+          "query_type": 1
+        }
+      },
+      "filters": {
+        "min_size": {
+          "taggroups": [
+            {
+              "tags": "{sizes}"
+            }
+          ]
+        },
+        "wide": {
+          "taggroups": [
+            {
+              "tags": [
+                "1920 x 1080",
+                "2560 x 1440",
+                "3840 x 2160",
+                "Dynamic resolution"
+              ]
+            }
+          ]
+        },
+        "ultrawide": {
+          "taggroups": [
+            {
+              "tags": [
+                "Ultrawide 2560 x 1080",
+                "Ultrawide 3440 x 1440",
+                "Dual 3840 x 1080",
+                "Dual 5120 x 1440",
+                "Dynamic resolution"
+              ]
+            }
+          ]
+        },
+        "tall": {
+          "taggroups": [
+            {
+              "tags": [
+                "Portrait 1080 x 1920",
+                "Portrait 1440 x 2560",
+                "Portrait 2160 x 3840",
+                "Dynamic resolution"
+              ]
+            }
+          ]
+        },
+        "genre": {
+          "requiredtags": [
+            "{genre}"
+          ]
+        },
+        "picked": {
+          "requiredtags": [
+            "Approved"
+          ]
+        },
+        "music": {
+          "requiredtags": [
+            "Audio responsive"
+          ]
+        }
+      }
+    },
+    "answer": {
+      "items": "/response/publishedfiledetails",
+      "total": "/response/total",
+      "keep_if": [
+        {
+          "at": "/result",
+          "is": 1
+        },
+        {
+          "at": [
+            "/consumer_appid",
+            "/consumer_app_id"
+          ],
+          "is": 431960
+        },
+        {
+          "at": "/tags/*/tag",
+          "has": "Everyone"
+        },
+        {
+          "at": "/tags/*/tag",
+          "none_of": [
+            "Questionable",
+            "Mature",
+            "Application",
+            "Preset",
+            "Asset"
+          ]
+        },
+        {
+          "at": "/banned",
+          "is_not": true
+        },
+        {
+          "at": "/content_descriptorids",
+          "empty": true
+        },
+        {
+          "at": "/maybe_inappropriate_sex",
+          "is_not": true
+        },
+        {
+          "at": "/maybe_inappropriate_violence",
+          "is_not": true
+        }
+      ],
+      "fields": {
+        "id": "/publishedfileid",
+        "title": "/title",
+        "thumb": {
+          "at": "/preview_url",
+          "add": "?ima=fit&impolicy=Letterbox&imcolor=%23000000&imw=322&imh=322&letterbox=false"
+        },
+        "preview": "/preview_url",
+        "bytes": "/file_size",
+        "date": "/time_created",
+        "changed": "/time_updated",
+        "tags": "/tags/*/tag",
+        "about": [
+          "/short_description",
+          "/file_description",
+          "/description"
+        ],
+        "sender_id": "/creator"
+      },
+      "size_from_tags": true,
+      "medium_from_tags": {
+        "Scene": "scene",
+        "Video": "video",
+        "Web": "web"
+      }
+    },
+    "page": "https://steamcommunity.com/sharedfiles/filedetails/?id={id}"
+  },
+  "never": [
+    "nsfw",
+    "nude",
+    "nudes",
+    "nudity",
+    "naked",
+    "topless",
+    "erotic",
+    "erotica",
+    "hentai",
+    "ecchi",
+    "porn",
+    "xxx",
+    "lingerie",
+    "striptease",
+    "fetish"
+  ]
+}

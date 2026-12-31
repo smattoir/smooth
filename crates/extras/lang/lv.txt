@@ -279,3 +279,4 @@ Paintings = Gleznas
 Search millions of pictures, or your Wallpaper Engine = Meklējiet miljonos attēlu vai savā Wallpaper Engine
 Surprise me = Pārsteidz mani
 Wallpaper Engine did not start = Wallpaper Engine nestartējās
+Share = Kopīgot

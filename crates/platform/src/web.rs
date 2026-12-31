@@ -40,7 +40,18 @@ fn status(code: u32) -> HRESULT {
 }
 
 /// What is longer than `limit` bytes is an error: a part of it could be taken for the whole. `so_far` hears how many there are.
-pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+pub fn fetch(url: &str, limit: usize, so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+    download(url, limit, so_far, None)
+}
+
+/// Credentials are sent only on the initial HTTPS request.
+pub fn authenticated(url: &str, header: &str) -> Result<Vec<u8>> {
+    if header.contains(['\r', '\n', '\0']) {
+        return Err(E_INVALIDARG.into());
+    }
+    download(url, LIMIT, |_| {}, Some(header))
+}
+fn download(url: &str, limit: usize, mut so_far: impl FnMut(usize), header: Option<&str>) -> Result<Vec<u8>> {
     unsafe {
         let wide: Vec<u16> = url.encode_utf16().collect();
         // A length of 0 tells WinHTTP to look for a terminating NUL, which wide does not have.
@@ -63,7 +74,12 @@ pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<V
         // No compression: with it, reading fails on some machines, and the documents are small.
         let c = Handle::new(WinHttpConnect(s.0, &host, u.nPort, 0))?;
         let r = Handle::new(WinHttpOpenRequest(c.0, w!("GET"), &path, None, None, std::ptr::null(), WINHTTP_FLAG_SECURE))?;
-        WinHttpSendRequest(r.0, None, None, 0, 0, 0)?;
+        let header = header.map(|h| h.encode_utf16().collect::<Vec<_>>());
+        if header.is_some() {
+            let policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+            WinHttpSetOption(Some(r.0), WINHTTP_OPTION_REDIRECT_POLICY, Some(&policy.to_ne_bytes()))?;
+        }
+        WinHttpSendRequest(r.0, header.as_deref(), None, 0, 0, 0)?;
         WinHttpReceiveResponse(r.0, std::ptr::null_mut())?;
         let (mut code, mut n) = (0u32, 4u32);
         WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut code as *mut _ as _), &mut n, std::ptr::null_mut())?;

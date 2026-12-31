@@ -343,6 +343,31 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
+        Menu::RetryFiles(files) => files.iter().filter_map(|file| {
+            let (glyph, _, act) = crate::extras::convert::entry(std::slice::from_ref(file))?;
+            let name = std::path::Path::new(file).file_name()?.to_string_lossy();
+            Some(i(glyph, &name, act))
+        }).collect(),
+        Menu::Modes | Menu::Privacy | Menu::Mode(_) | Menu::ModeApps(_) | Menu::ModeAudio(_) => {
+            crate::extras::modes::rows(st,m).into_iter().map(|(glyph,label,act)| i(glyph,&label,act)).collect()
+        }
+        Menu::Workspaces | Menu::Workspace(_) | Menu::WorkspaceConfirm(..) => {
+            crate::extras::workspace::rows(st,m).into_iter().map(|(glyph,label,act)| i(glyph,&label,act)).collect()
+        }
+        Menu::SmartDrop(id) => {
+            let Some(StashKind::Files(files)) = st.stash.get(*id).map(|item| &item.kind) else { return vec![] };
+            let mut v = vec![i(QUESTION, &format!("Smart Drop · {}", files.len()), Act::None)];
+            v.extend(crate::extras::convert::drop_actions(files).into_iter().map(|(glyph, label, act)| i(glyph, &label, act)));
+            v.push(None);
+            if !files.is_empty() {
+                v.push(i('\u{E72D}', &format!("{} ({})", crate::extras::convert::share_label(), files.len()), Act::StashShare(*id)));
+            }
+            v.push(i(g::COPY, tr("Copy"), Act::StashCopy(*id)));
+            if let Some(first) = files.first() {
+                v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(first.clone())));
+            }
+            v
+        }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
             let mut v = vec![
@@ -357,6 +382,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                         v.push(i(g::WINDOW, tr("Open"), Act::Url(f.clone())));
                         v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())));
                     }
+                    v.push(i(g::STASH, "Smart Drop", Act::Open(What::Menu(Menu::SmartDrop(*id)))));
                     v.extend(crate::extras::convert::entry(f).map(|(glyph, name, act)| i(glyph, name, act)));
                 }
                 StashKind::Text(_) if x.color().is_some() => v.extend(x.color().into_iter().flat_map(|c| [c.css_rgb(), c.css_hsl()]).map(|t| i(g::COPY, &t, Act::Copy(t.clone())))),
@@ -398,7 +424,7 @@ fn letters(ui: &mut Ui) {
 /// So much of a list without end is seen at once. The half row says that there is more.
 const SEEN: f32 = 10.5 * ROW;
 fn scrolls(m: &Menu) -> bool {
-    *m == Menu::Fonts
+    matches!(m, Menu::Fonts | Menu::Modes | Menu::Privacy | Menu::ModeApps(_) | Menu::ModeAudio(_) | Menu::Mode(_) | Menu::RetryFiles(_) | Menu::Workspace(_))
 }
 /// The languages are read down one column after the other, so that all of them are seen at once.
 fn columns(m: &Menu) -> usize {
@@ -494,6 +520,21 @@ fn rows(ui: &mut Ui, mut a: Rect, items: Vec<Option<Item>>, row: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn smart_drop_keeps_the_right_batch_and_retries_individually() {
+        let mut st = crate::ui::tests::state();
+        let ctx = crate::ui::tests::screen(800.0);
+        let files = ["one.png", "two.jpg", "three.png"].map(String::from).to_vec();
+        st.stash.push(StashKind::Files(files.clone()), 1, None);
+        let id = st.stash.items[0].id;
+        st.stash.push(StashKind::Text("newer".into()), 2, None);
+        let menu = items(&st, ctx, &Menu::SmartDrop(id));
+        assert!(menu.iter().flatten().any(|i| i.label == "ZIP (3)"));
+        assert!(menu.iter().flatten().any(|i| matches!(i.act, Act::StashCopy(n) if n == id)));
+        assert!(menu.iter().flatten().any(|i| matches!(i.act, Act::StashShare(n) if n == id)));
+        let retry = items(&st, ctx, &Menu::RetryFiles(files.clone()));
+        assert_eq!(retry.into_iter().flatten().map(|i| i.label).collect::<Vec<_>>(), files);
+    }
     #[test]
     fn the_typeface_in_use_comes_first_and_only_once() {
         let mut st = crate::ui::tests::state();

@@ -279,3 +279,4 @@ Paintings = Картиналар
 Search millions of pictures, or your Wallpaper Engine = Миллиондаған суреттен немесе өз Wallpaper Engine-іңізден іздеңіз
 Surprise me = Таңғалдыр
 Wallpaper Engine did not start = Wallpaper Engine іске қосылмады
+Share = Бөлісу

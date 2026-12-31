@@ -279,3 +279,4 @@ Paintings = Πίνακες
 Search millions of pictures, or your Wallpaper Engine = Αναζήτηση σε εκατομμύρια εικόνες ή στο Wallpaper Engine σας
 Surprise me = Έκπληξη
 Wallpaper Engine did not start = Το Wallpaper Engine δεν ξεκίνησε
+Share = Κοινή χρήση

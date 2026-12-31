@@ -279,3 +279,4 @@ Paintings = 繪畫
 Search millions of pictures, or your Wallpaper Engine = 在數百萬張圖片或您的 Wallpaper Engine 中搜尋
 Surprise me = 隨機一張
 Wallpaper Engine did not start = Wallpaper Engine 未能啟動
+Share = 分享

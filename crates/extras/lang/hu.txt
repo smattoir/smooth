@@ -279,3 +279,4 @@ Paintings = Festmények
 Search millions of pictures, or your Wallpaper Engine = Keress képek millióiban vagy a saját Wallpaper Engine-edben
 Surprise me = Lepj meg
 Wallpaper Engine did not start = A Wallpaper Engine nem indult el
+Share = Megosztás

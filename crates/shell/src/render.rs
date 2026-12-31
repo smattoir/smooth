@@ -400,7 +400,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.net.scanning = name == "wifi-refreshing";
             What::Quick(Quick::Wifi)
         }
-        "wifi-password" => {
+        "wifi-password" | "private-wifi" => {
+            st.extras.modes.private = name == "private-wifi";
             st.drafts.insert(Field::WifiPassword, TextBox::new("correct horse battery"));
             (st.field, st.wifi_show) = (Some(Field::WifiPassword), true);
             What::Quick(Quick::Wifi)
@@ -484,6 +485,28 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-fonts" => What::Menu(Menu::Fonts),
         "menu-screens" => What::Menu(Menu::Screens),
         "menu-power" => What::Menu(Menu::Power),
+        "privacy" => {
+            st.extras.modes.manual_privacy = true;
+            st.extras.modes.private = true;
+            What::Menu(Menu::Privacy)
+        }
+        "private-home" => {
+            st.extras.modes.private = true;
+            What::Home
+        }
+        "modes" => What::Menu(Menu::Modes),
+        "mode" => What::Menu(Menu::Mode(1)),
+        "mode-audio" => What::Menu(Menu::ModeAudio(1)),
+        "workspaces" | "workspace" => {
+            let slots = ["Studio", "Terminal", "Photos", "Studio"].map(|app| smooth_extras::kept::WindowSlot {app:app.into(),..Default::default()});
+            st.extras.kept.workspaces.insert(0, slots.into());
+            What::Menu(if name == "workspace" {Menu::Workspace(0)} else {Menu::Workspaces})
+        }
+        "smart-drop" => {
+            let files = ["Rivage.png", "Forêt.jpg", "Lac.png", "Balade.mp3"].map(String::from).to_vec();
+            st.stash.push(StashKind::Files(files), 0, None);
+            What::Menu(Menu::SmartDrop(st.stash.items[0].id))
+        }
         "menu-bar" => What::Menu(Menu::Bar),
         "menu-date" => What::Menu(Menu::Date),
         "menu-keyboard" => What::Menu(Menu::Keyboard),
@@ -540,6 +563,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 let soon = Instant::now() + Duration::from_secs(60);
                 match mode {
+                    "private" => st.extras.modes.private = true,
                     "over" => st.toast = Some(over(st)),
                     "soon" => {
                         let note = os::notify::Note { title: "Design review".into(), body: format!("{}  Small room", st.clock(990)), ..over(st).note };
@@ -1064,6 +1088,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         muted: false,
         quiet: Some(false),
         device: "a".into(),
+        microphone: Some(dev("mic", "Micro USB", false)),
         devices: vec![dev("a", "Headphones", true), dev("b", "Desk speakers", false)],
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
         stepped: None,

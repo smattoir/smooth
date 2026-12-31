@@ -10,25 +10,39 @@ use windows::Win32::System::WinRT::Graphics::Direct2D::*;
 pub enum Value {
     F32(f32),
     U32(u32),
+    Matrix([f32; 20]),
+    Bool(bool),
 }
 
 #[implement(IGraphicsEffect, IGraphicsEffectSource, IGraphicsEffectD2D1Interop)]
 pub struct Effect {
     id: GUID,
     values: Vec<Value>,
-    source: IGraphicsEffectSource,
+    sources: Vec<IGraphicsEffectSource>,
 }
 
 impl Effect {
+    /// A narrow antialiased contour of a blurred alpha field. Clamp each channel before
+    /// combining two contours, otherwise there is colour left inside the glass.
+    pub(crate) fn threshold(source: IGraphicsEffectSource, level: f32, width: f32) -> IGraphicsEffect {
+        let mut m = [0.0; 20];
+        m[12..16].fill(1.0 / width);
+        m[16..20].fill(0.5 - level / width);
+        Effect { id: CLSID_D2D1ColorMatrix, values: vec![Value::Matrix(m), Value::U32(Common::D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED.0 as u32), Value::Bool(true)], sources: vec![source] }.into()
+    }
+    pub(crate) fn outside(outer: IGraphicsEffectSource, inner: IGraphicsEffectSource) -> IGraphicsEffect {
+        Effect { id: CLSID_D2D1Composite, values: vec![Value::U32(Common::D2D1_COMPOSITE_MODE_DESTINATION_OUT.0 as u32)], sources: vec![outer, inner] }.into()
+    }
+
     pub fn saturation(source: IGraphicsEffectSource, amount: f32) -> IGraphicsEffect {
-        Effect { id: CLSID_D2D1Saturation, values: vec![Value::F32(amount)], source }.into()
+        Effect { id: CLSID_D2D1Saturation, values: vec![Value::F32(amount)], sources: vec![source] }.into()
     }
     pub fn blur(source: IGraphicsEffectSource, sigma: f32) -> IGraphicsEffect {
         // Deviation, optimisation (balanced), border (hard: no transparent edge creeping in).
-        Effect { id: CLSID_D2D1GaussianBlur, values: vec![Value::F32(sigma), Value::U32(1), Value::U32(1)], source }.into()
+        Effect { id: CLSID_D2D1GaussianBlur, values: vec![Value::F32(sigma), Value::U32(1), Value::U32(1)], sources: vec![source] }.into()
     }
     pub fn exposure(source: IGraphicsEffectSource, value: f32) -> IGraphicsEffect {
-        Effect { id: CLSID_D2D1Exposure, values: vec![Value::F32(value)], source }.into()
+        Effect { id: CLSID_D2D1Exposure, values: vec![Value::F32(value)], sources: vec![source] }.into()
     }
 }
 
@@ -55,13 +69,15 @@ impl IGraphicsEffectD2D1Interop_Impl for Effect_Impl {
         match self.values.get(i as usize) {
             Some(Value::F32(v)) => PropertyValue::CreateSingle(*v)?.cast(),
             Some(Value::U32(v)) => PropertyValue::CreateUInt32(*v)?.cast(),
+            Some(Value::Matrix(m)) => PropertyValue::CreateSingleArray(m)?.cast(),
+            Some(Value::Bool(v)) => PropertyValue::CreateBoolean(*v)?.cast(),
             None => Err(E_INVALIDARG.into()),
         }
     }
-    fn GetSource(&self, _: u32) -> Result<IGraphicsEffectSource> {
-        Ok(self.source.clone())
+    fn GetSource(&self, i: u32) -> Result<IGraphicsEffectSource> {
+        self.sources.get(i as usize).cloned().ok_or_else(|| E_INVALIDARG.into())
     }
     fn GetSourceCount(&self) -> Result<u32> {
-        Ok(1)
+        Ok(self.sources.len() as u32)
     }
 }

@@ -372,6 +372,15 @@ impl App {
             }
             Act::Paste(id) => self.paste(id),
             Act::StashCopy(id) => self.copy_item(id),
+            Act::StashShare(id) => {
+                let Some(StashKind::Files(files)) = self.st.stash.get(id).map(|item| &item.kind) else { return };
+                let Some(owner) = self.screen(at.monitor).map(|s| s.input) else { return };
+                let files = files.clone();
+                self.close(false);
+                if crate::share::show(owner, files).is_err() {
+                    self.say(crate::extras::convert::share_label(), tr("Not available"));
+                }
+            }
             Act::Words(path) => {
                 self.close(true);
                 jobs::words(&self.link, path);
@@ -583,7 +592,7 @@ impl App {
                 let _ = self.to.net.send(net::Cmd::Disconnect);
             }
             Act::ShowPassword => {
-                self.st.wifi_show ^= true;
+                self.st.wifi_show = !self.st.extras.modes.private && !self.st.wifi_show;
                 self.dirty |= topic::VIEW | topic::EDIT;
             }
             Act::AskForget(ssid) => {
@@ -877,7 +886,7 @@ impl App {
         self.poke(&self.st.icon_of(id, w), Poke::Hop(STEP));
         wins::activate(w);
     }
-    fn launch(&mut self, id: String, admin: bool) {
+    pub(crate) fn launch(&mut self, id: String, admin: bool) {
         self.expect();
         self.close(false);
         self.starts(&id);

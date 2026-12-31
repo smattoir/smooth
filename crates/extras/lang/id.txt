@@ -279,3 +279,4 @@ Paintings = Lukisan
 Search millions of pictures, or your Wallpaper Engine = Cari di jutaan gambar atau di Wallpaper Engine Anda
 Surprise me = Kejutkan saya
 Wallpaper Engine did not start = Wallpaper Engine tidak berjalan
+Share = Bagikan

@@ -279,3 +279,4 @@ Paintings = 絵画
 Search millions of pictures, or your Wallpaper Engine = 数百万の画像や、お使いの Wallpaper Engine から検索
 Surprise me = おまかせ
 Wallpaper Engine did not start = Wallpaper Engine が起動しませんでした
+Share = 共有

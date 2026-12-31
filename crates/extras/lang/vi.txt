@@ -279,3 +279,4 @@ Paintings = Tranh vẽ
 Search millions of pictures, or your Wallpaper Engine = Tìm trong hàng triệu hình ảnh hoặc trong Wallpaper Engine của bạn
 Surprise me = Làm tôi bất ngờ
 Wallpaper Engine did not start = Wallpaper Engine không khởi động
+Share = Chia sẻ

@@ -29,6 +29,7 @@ pub fn tray_row(l: &mut List) {
 }
 /// What starts over with this page.
 pub const KEYS: &[&str] = &[
+    "extras.material",
     "extras.outline",
     "extras.blend",
     "extras.second",

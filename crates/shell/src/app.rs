@@ -57,6 +57,7 @@ fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    Privacy,
     Minute,
     Extra(crate::extras::Beat),
     Second,
@@ -578,10 +579,16 @@ impl App {
         crate::clips::sweep(&a.st.stash);
         a.look();
         a.windows();
+        a.load_extras();
+        a.sync_privacy(true);
         a.build()?;
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
         a.take_over();
+        // Resolve privacy profiles against the initial windows before the first paint.
+        if a.st.extras.kept.modes.values().any(|mode| mode.privacy) {
+            a.look_around();
+        }
         // Everything else arrives while the bar is already there.
         a.banners();
         wins::watch(a.link.post(Msg::Windows));
@@ -720,8 +727,9 @@ impl App {
     fn refresh(&mut self, dirty: u32) {
         let mut failed = false;
         let mut whole = dirty == topic::ALL;
+        let motion = if self.st.extras.modes.redact_frame { Motion { reduced: true, ..self.motion } } else { self.motion };
         for s in &mut self.screens {
-            failed |= s.refresh(&self.st, self.motion, &self.shown, dirty).is_err();
+            failed |= s.refresh(&self.st, motion, &self.shown, dirty).is_err();
         }
         // The graphics device can be taken away at any time: a driver update, a crash, sleep.
         if failed && self.gfx.recover() {
@@ -731,10 +739,11 @@ impl App {
             self.restyle();
             (failed, whole) = (false, true);
             for s in &mut self.screens {
-                failed |= s.refresh(&self.st, self.motion, &self.shown, topic::ALL).is_err();
+                failed |= s.refresh(&self.st, motion, &self.shown, topic::ALL).is_err();
             }
         }
         if !failed {
+            self.st.extras.modes.redact_frame = false;
             // Others may have been painted while the one that failed was not asked.
             if whole {
                 self.unpainted = 0;
@@ -899,6 +908,7 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::Privacy => self.sync_privacy(true),
             Tick::Extra(b) => self.extra_beat(b),
             Tick::StartGroup => self.arm_start_group(),
             Tick::Minute => {
@@ -1667,6 +1677,9 @@ impl App {
                 }
             }
             Msg::InUse(v) => {
+                if st.extras.modes.effects.focus_audio {
+                    let _ = self.to.audio.send(audio::Cmd::Focus(audio::call_active(&v.microphone)));
+                }
                 st.in_use = v;
                 self.dirty |= topic::PRIVACY;
             }
@@ -2086,6 +2099,7 @@ impl App {
         for s in &self.screens {
             crate::drop::accept(s.input);
         }
+        if self.st.extras.modes.private { self.apply_affinity(true); }
         self.st.monitor = self.screens.first().map_or(0, |s| s.m.id);
         self.st.main = self.st.monitor;
         self.st.bars = self.screens.iter().map(|s| s.m.id).collect();
@@ -2241,7 +2255,7 @@ impl App {
     }
     /// Show for a moment that something small has changed.
     pub fn hint(&mut self, glyph: char, what: &str, how: &'static str) {
-        if self.st.cfg.pill.changes {
+        if self.st.cfg.pill.changes && !self.st.extras.modes.private {
             self.st.hush();
             self.st.hint = Some(Hint { glyph, what: what.into(), how, until: Instant::now() + Duration::from_millis(1800) });
             self.dirty |= topic::PILL;
@@ -2305,7 +2319,7 @@ impl App {
         self.reserve();
     }
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
-    fn reserve(&mut self) {
+    pub(crate) fn reserve(&mut self) {
         let c = &self.st.cfg;
         // Nothing else tells that a window was maximised by its button. A hidden bar at the top or the right has to know it
         // too, to leave the window in front its buttons.
@@ -2482,6 +2496,79 @@ impl App {
         }
     }
 
+    fn apply_affinity(&mut self, private: bool) {
+        let mut failed = false;
+        for screen in &self.screens {
+            failed |= !win::capture_privacy(screen.show, private);
+        }
+        self.st.extras.modes.affinity_failed = failed;
+    }
+
+    pub fn sync_privacy(&mut self, detect: bool) {
+        let automatic = self.st.extras.kept.privacy_on_share;
+        if detect {
+            self.st.extras.modes.share_detected = automatic && os::privacy::shared();
+            self.cancel(Tick::Privacy);
+            if automatic { self.after(Tick::Privacy, 1500); }
+        }
+        let private = self.st.extras.modes.privacy_requested(automatic);
+        if self.st.extras.modes.private == private { return; }
+        self.st.extras.modes.private = private;
+        self.apply_affinity(private);
+        if private {
+            self.st.toast = None;
+            self.st.code = None;
+            self.st.hint = None;
+            self.st.wifi_show = false;
+            self.st.extras.modes.redact_frame = true;
+            self.drop_shot();
+            for screen in &mut self.screens {
+                screen.clear_drag_previews();
+            }
+            self.shown.tip = None;
+            self.st.jumps.clear();
+            jobs::DOCUMENTS.next();
+            if self.shown.menu.as_ref().is_some_and(|p| crate::views::sensitive(&p.what)) {
+                self.leave_menu();
+            }
+            if self.panel().is_some_and(crate::views::sensitive) {
+                self.close(!self.soft);
+            }
+        } else if self.panel() == Some(&What::Private) {
+            self.close(true);
+        }
+        self.dirty = topic::ALL;
+    }
+
+    fn sync_modes(&mut self, game: bool) {
+        let x = &mut self.st.extras;
+        let old = &x.modes.effects;
+        let (active, effects) = x.modes.resolve(&x.kept.modes, game, |id| self.st.owner.values().any(|v| v == id));
+        if x.modes.active == active && old == &effects { return; }
+        let calm = old.calm != effects.calm;
+        let hide = old.hide != effects.hide;
+        if effects.quiet {
+            self.st.toast = None;
+            self.st.code = None;
+        }
+        if old.output != effects.output || old.microphone != effects.microphone {
+            let _ = self.to.audio.send(audio::Cmd::Profile(effects.output.clone(), effects.microphone.clone()));
+        }
+        if old.focus_audio != effects.focus_audio {
+            let _ = self.to.audio.send(audio::Cmd::Focus(effects.focus_audio && audio::call_active(&self.st.in_use.microphone)));
+        }
+        x.modes.active = active;
+        x.modes.effects = effects;
+        self.sync_privacy(false);
+        self.dirty = topic::ALL;
+        if calm {
+            self.look();
+            self.restyle();
+            self.wallpaper();
+        }
+        if hide { self.reserve(); }
+    }
+
     /// Step aside on screens where something covers everything; respect the Start and switcher preferences in games.
     pub fn look_around(&mut self) {
         let foreground = wins::foreground();
@@ -2518,6 +2605,7 @@ impl App {
             let large = || wins::fullscreen(front).is_some() || scaled.contains(&wins::monitor_of(front));
             self.xbox || known && large() || wins::game_running()
         };
+        self.sync_modes(front_is_game);
         let front_is_shell_overlay = self.game && !front_is_game && wins::shell_overlay(front);
         let game = step_aside_game(self.st.cfg.games.step_aside, self.game, !covered.is_empty(), front_is_game, front_is_shell_overlay);
         let changed = game != self.game;
@@ -2688,6 +2776,7 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        let what = if self.st.extras.modes.private && crate::views::sensitive(&what) { What::Private } else { what };
         let what = self.back(what);
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
@@ -2768,6 +2857,7 @@ impl App {
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
+        if self.st.extras.modes.private && crate::views::sensitive(&what) { return; }
         self.shown.panel = Some(Panel { what, monitor, from });
         self.shown.tip = None;
         self.soft = true;
@@ -2955,11 +3045,15 @@ impl App {
     }
     pub fn open_menu(&mut self, what: What, monitor: isize, x: f32, y: f32) {
         self.clear_tray_menu();
+        if self.st.extras.modes.private && crate::views::sensitive(&what) {
+            return self.open(What::Private, Some(monitor), None);
+        }
         // What was asked for another menu does not belong into this one.
         jobs::DOCUMENTS.next();
         if let What::Menu(Menu::App(id) | Menu::One(id, _)) = &what {
-            self.st.jumps = if self.st.cfg.bar.jumps { smooth_platform::jumps::read(id) } else { vec![] };
-            if self.st.cfg.bar.jumps && !has_recent(&self.st.jumps) && self.st.app(id).is_some() && smooth_platform::apps::opens_files(id) {
+            let show_recent = self.st.cfg.bar.jumps && !self.st.extras.modes.private;
+            self.st.jumps = if show_recent { smooth_platform::jumps::read(id) } else { vec![] };
+            if show_recent && !has_recent(&self.st.jumps) && self.st.app(id).is_some() && smooth_platform::apps::opens_files(id) {
                 jobs::documents(&self.link, id.clone());
             }
         }
@@ -3039,10 +3133,10 @@ impl App {
     }
     /// Do others see the screen? Asked when there is something to tell, so nobody has to watch for it.
     fn shared(&self) -> bool {
-        self.st.cfg.alerts.quiet_shared && os::privacy::shared()
+        self.st.extras.modes.private || (self.st.cfg.alerts.quiet_shared && os::privacy::shared())
     }
     pub fn quiet(&self) -> bool {
-        self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none()) || self.shared()
+        self.st.extras.modes.effects.quiet || self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none()) || self.shared()
     }
     /// Let the pill say something.
     pub fn toast(&mut self, n: notify::Note) {
@@ -3067,7 +3161,7 @@ impl App {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
                 let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
                 self.keep(StashKind::Code { code: d.clone(), from: from.clone() });
-                if self.shared() {
+                if self.shared() || self.st.extras.modes.effects.quiet {
                     return;
                 }
                 self.st.code = Some(Code { digits: d, from, copied: false, until: Instant::now() + CODE });
@@ -3139,6 +3233,7 @@ impl App {
     }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
+        if self.st.extras.modes.private { return; }
         let n = notify::Note {
             id: 0,
             app: smooth_core::APP.into(),
@@ -3732,6 +3827,10 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        let (done, restored) = std::sync::mpsc::channel();
+        if self.to.audio.send(audio::Cmd::Restore(done)).is_ok() {
+            let _ = restored.recv_timeout(Duration::from_secs(2));
+        }
         self.end_peek();
         self.leave_extras();
         wins::let_banner();

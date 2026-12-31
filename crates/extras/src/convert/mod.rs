@@ -1,6 +1,8 @@
 //! Files into other formats. The new ones come next to the originals, which stay as they are.
 //!
 //! From PixelPerch, Copyright (c) 2026 Rover1218, see `LICENSE-PIXELPERCH`.
+mod archive;
+pub use archive::compress;
 mod choose;
 mod documents;
 mod libre;
@@ -10,6 +12,7 @@ pub(crate) mod office;
 mod pages;
 mod pdf;
 mod place;
+pub use place::rename as rename_without_replace;
 
 pub use choose::choose;
 pub use documents::{engine, Engine};
@@ -252,6 +255,7 @@ pub enum News {
     /// How far it is, from 0 to 1.
     Part(f32),
     Done(Outcome),
+    Archive(Result<String, String>),
 }
 /// The job that is going on, to stop it.
 static RUNNING: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
@@ -373,6 +377,12 @@ mod tests {
         let made = turn(&files, To::Jpg).made;
         assert_eq!(made.len(), 2);
         assert!(std::fs::read(&made[0]).unwrap().starts_with(&[0xFF, 0xD8]));
+        let three = [files[0].clone(), files[1].clone(), file("c.png", &png)];
+        let batch = turn(&three, To::Jpg);
+        assert_eq!(batch.made.len(), 3);
+        assert!(batch.failed.is_empty());
+        assert!(batch.made.iter().all(|f| std::fs::read(f).unwrap().starts_with(&[0xFF, 0xD8])));
+        assert!(three.iter().all(|f| std::fs::read(f).unwrap() == png));
         let one = turn(&files, To::Pdf).made;
         assert_eq!(one.len(), 1);
         assert!(std::fs::read(&one[0]).unwrap().windows(8).any(|w| w == b"/Count 2"));

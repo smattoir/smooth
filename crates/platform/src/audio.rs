@@ -1,5 +1,7 @@
 //! Volume, outputs, per-app volume, and the live levels behind the music animation.
 #![allow(non_snake_case)] // for `IPolicyConfig`, whose names are not ours
+mod profiles;
+pub use profiles::call_active;
 use crate::outputs::{everywhere, hosts};
 use crate::util::{process_path, take};
 use crate::Post;
@@ -36,6 +38,7 @@ pub struct Sound {
     pub quiet: Option<bool>,
     /// Id of the output in use; empty when there is none.
     pub device: String,
+    pub microphone: Option<Device>,
     pub devices: Vec<Device>,
     pub sessions: Vec<Session>,
     /// Programs that are heard through another one, and which.
@@ -45,6 +48,9 @@ pub struct Sound {
 }
 #[derive(Clone, Debug)]
 pub enum Cmd {
+    Profile(Option<(String, u8)>, Option<String>),
+    Focus(bool),
+    Restore(Sender<()>),
     Refresh,
     Volume(f32),
     /// Change by hundredths.
@@ -310,11 +316,24 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         let mut watch = false;
         let mut listen = false;
         let mut inputs: Vec<(String, IAudioEndpointVolume)> = vec![];
+        let mut profile = profiles::Overrides::default();
         let mut hush = Hush::default();
         let mut next = Cmd::Refresh;
         // Taken from the queue, but not yet its turn.
         let mut kept = None;
         loop {
+            match &next {
+                Cmd::Profile(output, mic) => profile.apply(&e, output.as_ref(), mic.as_deref()),
+                Cmd::Focus(on) => profile.focus = *on,
+                Cmd::Restore(done) => {
+                    profile.apply(&e, None, None);
+                    profile.focus = false;
+                    profile.mix(&e);
+                    let _ = done.send(());
+                    break;
+                }
+                _ => {}
+            }
             let current = e.GetDefaultAudioEndpoint(eRender, eMultimedia).ok();
             let id = current.as_ref().and_then(|d| d.GetId().ok()).map(take).unwrap_or_default();
             if open.as_ref().map_or("", |o| o.2.as_str()) != id {
@@ -400,7 +419,8 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 }
             }
             let quiet = if listen { out(&muted()) } else { last.quiet };
-            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), quiet, stepped, ..Default::default() };
+            profile.mix(&e);
+            let mut now = Sound { microphone: profiles::microphone(&e).ok(), device: id, devices: devices(&e).unwrap_or_default(), quiet, stepped, ..Default::default() };
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
@@ -416,7 +436,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
             }
             next = match kept.take() {
                 Some(c) => c,
-                None => match if watch { rx.recv_timeout(Duration::from_millis(900)) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } {
+                None => match if watch || profile.focus { rx.recv_timeout(Duration::from_millis(900)) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } {
                     Ok(c) => c,
                     Err(RecvTimeoutError::Timeout) => Cmd::Refresh,
                     Err(_) => break,

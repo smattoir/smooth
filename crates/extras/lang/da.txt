@@ -279,3 +279,4 @@ Paintings = Malerier
 Search millions of pictures, or your Wallpaper Engine = Søg i millioner af billeder eller i din Wallpaper Engine
 Surprise me = Overrask mig
 Wallpaper Engine did not start = Wallpaper Engine startede ikke
+Share = Del

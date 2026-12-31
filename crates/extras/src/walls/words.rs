@@ -88,6 +88,9 @@ fn list(at: usize) -> &'static HashMap<String, &'static str> {
     })
 }
 fn word(code: &str, own: &str) -> Option<&'static str> {
+    if code == "fr" && matches!(own, "nebuleuse" | "nebuleuses") {
+        return Some("nebula");
+    }
     if SMALL.contains(&own) {
         return None;
     }
@@ -141,6 +144,7 @@ mod tests {
         let fr = |t: &str| english_from("fr", &plain(t));
         for (own, is) in [
             ("Montagne", "mountain"),
+            ("nébuleuse", "nebula"),
             ("forêt", "forest"),
             ("chats", "cat"),
             ("Coucher de soleil sur la mer", "sunset sea"),

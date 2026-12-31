@@ -279,3 +279,4 @@ Paintings = Maalaukset
 Search millions of pictures, or your Wallpaper Engine = Etsi miljoonista kuvista tai omasta Wallpaper Enginestä
 Surprise me = Yllätä minut
 Wallpaper Engine did not start = Wallpaper Engine ei käynnistynyt
+Share = Jaa

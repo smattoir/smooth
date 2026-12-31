@@ -225,6 +225,7 @@ fn detail(st: &State, i: Island, monitor: isize) -> String {
             all.join(comma())
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Pill if st.extras.modes.private => resting(st),
         Island::Pill if st.pill(monitor) == Pill::Idle => match &st.weather {
             Some(w) if st.cfg.pill.at_rest == AtRest::Weather => degrees(st, w.temp) + comma() + super::widgets::sky_name(w.sky),
             _ => resting(st),
@@ -238,6 +239,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
         Island::Pill => Some(match st.pill(monitor) {
+            Pill::Idle if st.extras.modes.private => (resting(st), Act::Open(What::Menu(Menu::Privacy))),
             Pill::Toast => super::note::whole(st.toast.as_ref()?),
             Pill::Agents => match st.busy_agents()[..] {
                 [a] => (pair(&a.title, doing(a.phase)), Act::Agent(a.id.clone())),
@@ -1009,7 +1011,7 @@ pub struct AppButton {
 pub fn button(st: &State, t: &smooth_core::tasks::Task) -> AppButton {
     let id = t.id.clone();
     match st.one(t) {
-        Some(w) => AppButton { name: w.title.clone(), act: Act::One(id.clone(), w.hwnd), key: st.icon_of(&id, w.hwnd), menu: Act::Open(What::Menu(Menu::One(id, w.hwnd))) },
+        Some(w) => AppButton { name: if st.extras.modes.private { st.app_name(&id) } else { w.title.clone() }, act: Act::One(id.clone(), w.hwnd), key: st.icon_of(&id, w.hwnd), menu: Act::Open(What::Menu(Menu::One(id, w.hwnd))) },
         None => AppButton { name: st.app_name(&id), act: Act::App(id.clone()), key: id.clone(), menu: Act::Open(What::Menu(Menu::App(id))) },
     }
 }
@@ -1017,7 +1019,7 @@ pub fn button(st: &State, t: &smooth_core::tasks::Task) -> AppButton {
 /// How wide the title next to an icon is, and all of them together. They share what the icons leave of a good part of the
 /// screen, and go when that is too little to read.
 pub fn titles(st: &State, ctx: Ctx) -> (f32, f32) {
-    if !st.cfg.bar.titles || st.cfg.bar.several != Several::Apart || st.cfg.bar.edge.upright() {
+    if st.extras.modes.private || !st.cfg.bar.titles || st.cfg.bar.several != Several::Apart || st.cfg.bar.edge.upright() {
         return (0.0, 0.0);
     }
     let all = st.tasks_on(ctx.monitor);
@@ -1182,6 +1184,7 @@ pub fn greeting(st: &State) -> String {
 }
 /// What the pill says while nothing is going on.
 fn resting(st: &State) -> String {
+    if st.extras.modes.private { return crate::extras::modes::privacy_title().into(); }
     match st.cfg.pill.at_rest {
         AtRest::Date | AtRest::Weather => smooth_core::i18n::capital(&st.long_date(Date::of(st.now))),
         AtRest::Words if !st.cfg.pill.words.trim().is_empty() => st.cfg.pill.words.trim().into(),
@@ -1254,6 +1257,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
     let c = f.c;
     match what {
         Pill::Idle => match (st.cfg.pill.at_rest, &st.weather) {
+            _ if st.extras.modes.private => f.add(PILL_H, |ui, r| ui.p.icon(g::LOCK, r, 15.0, c.text)),
             // As round as it gets.
             (AtRest::Dot, _) => f.add(PILL_H, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent)),
             (AtRest::Weather, Some(w)) => {
@@ -1534,6 +1538,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
     let sign = |f: &mut Flow, glyph: char| f.add(PILL_H, |ui, r| ui.p.icon(glyph, r, 17.0, c.dim));
     match what {
         Pill::Idle => match (st.cfg.pill.at_rest, &st.weather) {
+            _ if st.extras.modes.private => sign(f, g::LOCK),
             (AtRest::Weather, Some(w)) => {
                 f.gap(8.0);
                 f.text(sky_glyph(w.sky, w.day), 16.0, 400, c.text);
@@ -1721,6 +1726,18 @@ pub fn code(ui: &mut Ui) {
 mod tests {
     fn plain() -> smooth_platform::util::SystemLook {
         smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None }
+    }
+    #[test]
+    fn privacy_replaces_personal_words_and_links_to_controls() {
+        use super::*;
+        let mut st = State::new(Default::default(), plain());
+        st.cfg.pill.at_rest = AtRest::Words;
+        st.cfg.pill.words = "Personal".into();
+        st.extras.modes.private = true;
+        assert_eq!(resting(&st), crate::extras::modes::privacy_title());
+        assert!(matches!(whole(&st, Island::Pill, 0), Some((_, Act::Open(What::Menu(Menu::Privacy))))));
+        st.extras.modes.private = false;
+        assert_eq!(resting(&st), "Personal");
     }
     #[test]
     fn show_desktop_is_a_button_without_a_panel() {

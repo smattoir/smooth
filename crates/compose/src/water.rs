@@ -1,24 +1,17 @@
-//! The islands of the bar behave like drops of water. What the wave of the icons pushes comes closer, runs together with its
-//! neighbour, and is squeezed when the edge of the screen is reached; the surface rises under the pointer. Only this fork has it.
-//!
-//! Where two drops meet lies a small piece of the same glass. It covers the rims there, so both look like one. Its outline is made
-//! for a few distances beforehand, and the compositor goes from one to the next as the islands move.
+//! The springs move the islands. A shared alpha field gives them one continuous glass surface.
+use crate::effect::Effect;
 use crate::gfx::Gfx;
-use crate::glass::{go, put, ui_color, Glass};
+use crate::glass::{go, put, ui_color, Backdrop, Glass, GlassStyle};
 use crate::parts::Lens;
+use crate::play::Carrier;
 use crate::swell::formula;
 use smooth_motion::Spring;
-use smooth_shapes::color::{Color, Palette};
+use smooth_shapes::color::{rgb, Color, Palette};
 use std::cell::Cell;
 use std::time::Duration;
 use windows::core::*;
-use windows::Graphics::{IGeometrySource2D, IGeometrySource2D_Impl};
-use windows::Win32::Foundation::E_NOTIMPL;
-use windows::Win32::Graphics::Direct2D::Common::*;
-use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::System::WinRT::Graphics::Direct2D::*;
 use windows::UI::Composition::*;
-use windows_numerics::Vector2;
+use windows_numerics::{Vector2, Vector3};
 
 type P = (f32, f32);
 
@@ -149,255 +142,260 @@ impl Berth {
     }
 }
 
-#[implement(IGeometrySource2D, IGeometrySource2DInterop)]
-struct Outline(ID2D1Geometry);
-impl IGeometrySource2D_Impl for Outline_Impl {}
-impl IGeometrySource2DInterop_Impl for Outline_Impl {
-    fn GetGeometry(&self) -> Result<ID2D1Geometry> {
-        Ok(self.0.clone())
-    }
-    fn TryGetGeometryUsingFactory(&self, _: Ref<ID2D1Factory>) -> Result<ID2D1Geometry> {
-        Err(E_NOTIMPL.into())
-    }
-}
-
-/// A start, and curves from there on.
-type Figure = (P, Vec<[P; 3]>);
-/// A straight line, as a curve.
-fn straight(a: P, b: P) -> [P; 3] {
-    let at = |k: f32| (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k);
-    [at(1.0 / 3.0), at(2.0 / 3.0), b]
-}
-fn path(gfx: &Gfx, figures: &[Figure], filled: bool) -> Result<CompositionPath> {
-    let p = |p: P| Vector2 { X: p.0, Y: p.1 };
-    unsafe {
-        let g = gfx.factory.CreatePathGeometry()?;
-        let s = g.Open()?;
-        for (start, curves) in figures {
-            s.BeginFigure(p(*start), if filled { D2D1_FIGURE_BEGIN_FILLED } else { D2D1_FIGURE_BEGIN_HOLLOW });
-            for c in curves {
-                s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: p(c[0]), point2: p(c[1]), point3: p(c[2]) });
-            }
-            s.EndFigure(if filled { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
-        }
-        s.Close()?;
-        CompositionPath::Create(&IGeometrySource2D::from(Outline(g.cast()?)))
-    }
-}
-
-/// How far the water of one island reaches into the other when they are this close: 0 apart, 1 as one.
+/// The gap left between the contents when their glass has run together.
 pub const MERGED: f32 = 1.5;
-/// How much of each end is covered where they meet.
-const COVER: f32 = 3.0;
 
-/// The water between two round ends of the radii `a` and `b`, `t` of the way from apart to one: all of it, and what is seen as
-/// its edge. The middle of the gap is at 0, 0. `rest`: the gap at which they let go of each other.
-fn neck(t: f32, a: f32, b: f32, rest: f32, k: f32) -> (Figure, [Figure; 2]) {
-    let gap = rest + (MERGED * k - rest) * t;
-    let turn = t * 70f32.to_radians();
-    let (sin, cos) = turn.sin_cos();
-    // On the end of the left one and of the right one. `w`: -1 or 1.
-    let on = |r: f32, w: f32, r2: f32| -> P { (w * (gap / 2.0 + r - r2 * cos), -r2 * sin) };
-    let flip = |p: P| (p.0, -p.1);
-    let (p, q) = (on(a, -1.0, a), on(b, 1.0, b));
-    // A thin one does not reach past its own middle.
-    let hold = ((q.0 - p.0).hypot(q.1 - p.1) * 0.42).min(0.8 * a.min(b) * sin / cos);
-    let top = [(p.0 + sin * hold, p.1 + cos * hold), (q.0 - sin * hold, q.1 + cos * hold), q];
-    let under = [flip(top[1]), flip(top[0]), flip(p)];
-    // Back along the inside of an end.
-    let inside = |r: f32, w: f32| {
-        let r2 = (r - COVER * k).max(1.0);
-        let (u, h) = (on(r, w, r2), 4.0 / 3.0 * (turn / 2.0).tan() * r2);
-        let c = (u.0 - w * sin * h, u.1 + cos * h);
-        (u, c)
-    };
-    let ((ua, ca), (ub, cb)) = (inside(a, -1.0), inside(b, 1.0));
-    let fill = vec![top, straight(q, ub), [cb, flip(cb), flip(ub)], straight(flip(ub), flip(q)), under, straight(flip(p), flip(ua)), [flip(ca), ca, ua], straight(ua, p)];
-    ((p, fill), [(p, vec![top]), (flip(q), vec![under])])
+// Blur the union once. At the normal eight-pixel gap the valley is below HALF.
+// As the ends approach, the same contour first pinches, then opens into a neck.
+// One physical pixel of antialiasing even on a scaled desktop.
+const SIGMA: f32 = 4.6;
+const HALF: f32 = 0.48;
+
+/// Render only the strip the bar occupies, even on a 4K monitor.
+fn sample(c: &Compositor, visual: &Visual, size: Vector2, y: f32) -> Result<CompositionSurfaceBrush> {
+    let surface = c.CreateVisualSurface()?;
+    surface.SetSourceVisual(visual)?;
+    surface.SetSourceOffset(Vector2 { X: 0.0, Y: y })?;
+    surface.SetSourceSize(size)?;
+    c.CreateSurfaceBrushWithSurface(&surface)
 }
 
-/// The surface where it rises by `h`, `w` to both sides. `up`: -1 when that is upwards.
-fn swelling(h: f32, w: f32, deep: f32, up: f32) -> (Figure, [Figure; 1]) {
-    let hill = |h: f32| [[(-0.42 * w, 0.0), (-0.5 * w, h), (0.0, h)], [(0.5 * w, h), (0.42 * w, 0.0), (w, 0.0)]];
-    let (top, low) = (hill(h * up), hill(-deep * up));
-    let back = [[low[1][1], low[1][0], low[0][2]], [low[0][1], low[0][0], (-w, 0.0)]];
-    let start = (-w, 0.0);
-    ((start, vec![top[0], top[1], back[0], back[1]]), [(start, top.to_vec())])
+fn sprite(c: &Compositor, size: Vector2, brush: &CompositionBrush) -> Result<SpriteVisual> {
+    let v = c.CreateSpriteVisual()?;
+    v.SetSize(size)?;
+    v.SetBrush(brush)?;
+    Ok(v)
 }
 
-/// A piece of the same glass as an island, in a shape that changes.
-struct Patch {
-    root: ContainerVisual,
-    body: ContainerVisual,
-    backdrop: SpriteVisual,
-    tint: SpriteVisual,
-    rim: ShapeVisual,
-    /// The usual rim, the light of liquid glass, and what shines near the pointer.
-    lines: [CompositionSpriteShape; 3],
-    worn: std::cell::RefCell<Option<CompositionBrush>>,
-}
-const STEPS: usize = 12;
-impl Patch {
-    fn new(gfx: &Gfx, size: P, outline: impl Fn(f32) -> (Figure, Vec<Figure>), place: &ExpressionAnimation, way: &ExpressionAnimation, seen: &ExpressionAnimation) -> Result<Patch> {
-        let c = &gfx.compositor;
-        let (even, over) = (c.CreateLinearEasingFunction()?, Vector2 { X: size.0, Y: size.1 });
-        let moving = |line: bool| -> Result<CompositionPathGeometry> {
-            let a = c.CreatePathKeyFrameAnimation()?;
-            let mut first = None;
-            for i in 0..=STEPS {
-                let t = i as f32 / STEPS as f32;
-                let (fill, lines) = outline(t);
-                let p = if line { path(gfx, &lines, false)? } else { path(gfx, &[fill], true)? };
-                a.InsertKeyFrameWithEasingFunction(t, &p, &even)?;
-                first.get_or_insert(p);
-            }
-            a.SetDuration(crate::glass::span(Duration::from_secs(1)))?;
-            let g = c.CreatePathGeometryWithPath(first.as_ref())?;
-            g.StartAnimation(h!("Path"), &a)?;
-            let run = g.TryGetAnimationController(h!("Path"))?;
-            run.Pause()?;
-            run.StartAnimation(h!("Progress"), way)?;
-            Ok(g)
-        };
-        let (root, body) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
-        body.SetSize(over)?;
-        let clip = c.CreateGeometricClipWithGeometry(&moving(false)?)?;
-        clip.StartAnimation(h!("Offset"), place)?;
-        body.SetClip(&clip)?;
-        let (backdrop, tint) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
-        for v in [&backdrop, &tint] {
-            v.SetSize(over)?;
-            body.Children()?.InsertAtTop(v)?;
-        }
-        let rim = c.CreateShapeVisual()?;
-        rim.SetSize(over)?;
-        let line = moving(true)?;
-        let shape = || -> Result<CompositionSpriteShape> {
-            let s = c.CreateSpriteShapeWithGeometry(&line)?;
-            s.StartAnimation(h!("Offset"), place)?;
-            rim.Shapes()?.Append(&s)?;
-            Ok(s)
-        };
-        let lines = [shape()?, shape()?, shape()?];
-        root.Children()?.InsertAtTop(&body)?;
-        root.Children()?.InsertAtTop(&rim)?;
-        root.StartAnimation(h!("Opacity"), seen)?;
-        Ok(Patch { root, body, backdrop, tint, rim, lines, worn: Default::default() })
+// Mirror the real transforms, including presses and the entrance/exit of the bar.
+// Text, icons and their hit targets stay in the original visual tree.
+fn mirror(c: &Compositor, from: &ContainerVisual, parent: &ContainerVisual) -> Result<ContainerVisual> {
+    let v = c.CreateContainerVisual()?;
+    for name in ["Offset", "Scale", "CenterPoint", "Opacity", "IsVisible"] {
+        let x = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("v.{name}")))?;
+        x.SetReferenceParameter(h!("v"), from)?;
+        v.StartAnimation(&HSTRING::from(name), &x)?;
     }
-    /// Look like that island, which is `top` to `bottom` on the screen.
-    fn wear(&self, g: &Glass, p: &Palette, (top, bottom): (f32, f32), k: f32) -> Result<()> {
-        let b = g.backdrop.Brush()?;
-        if self.worn.borrow().as_ref() == Some(&b) {
-            return Ok(());
+    parent.Children()?.InsertAtTop(&v)?;
+    Ok(v)
+}
+
+/// Stretch only the two facing ends, never the content. The gap comes from
+/// the same animated positions that drive the icon wave and edge compression.
+fn outline(c: &Compositor, row: &[DropGlass<'_>], i: usize, k: f32) -> Result<CompositionGeometricClip> {
+    let g = row[i].glass;
+    let props = |j: usize| row.get(j)?.carrier.berth.as_ref().map(|b| &b.props);
+    let this = props(i).ok_or(windows::Win32::Foundation::E_INVALIDARG)?;
+    let (left, right) = (i.checked_sub(1).and_then(props), props(i + 1));
+    let stretch = |gap: &str| {
+        let t = format!("Clamp(({} - ({gap})) / {}, 0, 1)", 6.5 * k, 5.0 * k);
+        format!("({} * {t} * {t} / Max(0.5, b.q * (1 + b.z)))", 5.0 * k)
+    };
+    let (l, r) = (stretch("b.a - prev.b"), stretch("next.a - b.b"));
+    let expr = |e: String| -> Result<ExpressionAnimation> {
+        let x = g.expr(&HSTRING::from(e))?;
+        x.SetReferenceParameter(h!("b"), this)?;
+        x.SetReferenceParameter(h!("prev"), left.unwrap_or(this))?;
+        x.SetReferenceParameter(h!("next"), right.unwrap_or(this))?;
+        Ok(x)
+    };
+    let (l, r) = (if left.is_some() { l.as_str() } else { "0" }, if right.is_some() { r.as_str() } else { "0" });
+    let geo = c.CreateRoundedRectangleGeometry()?;
+    geo.StartAnimation(h!("Offset"), &expr(format!("Vector2(g.px - g.w * g.ax - {l}, g.py - g.h * g.ay)"))?)?;
+    geo.StartAnimation(h!("Size"), &expr(format!("Vector2(g.w + {l} + {r}, g.h)"))?)?;
+    geo.StartAnimation(h!("CornerRadius"), &g.expr(h!("Vector2(Min(g.r, Min(g.w, g.h) / 2), Min(g.r, Min(g.w, g.h) / 2))"))?)?;
+    c.CreateGeometricClipWithGeometry(&geo)
+}
+
+/// A small rise in the same alpha field under the pointer. The ellipse overlaps
+/// the island on the inside, so it can never leave a second horizontal rim.
+fn rise(c: &Compositor, lens: &Lens, parent: &ContainerVisual, y: f32, up: f32, k: f32) -> Result<()> {
+    let hill = c.CreateShapeVisual()?;
+    let (w, h) = (100.0 * k, 6.0 * k);
+    hill.SetSize(Vector2 { X: 2.0 * w, Y: 2.0 * h })?;
+    let geo = c.CreateEllipseGeometry()?;
+    geo.SetCenter(Vector2 { X: w, Y: h })?;
+    geo.SetRadius(Vector2 { X: w, Y: h })?;
+    let shape = c.CreateSpriteShapeWithGeometry(&geo)?;
+    shape.SetFillBrush(&c.CreateColorBrushWithColor(ui_color(Color::WHITE))?)?;
+    hill.Shapes()?.Append(&shape)?;
+    let way = format!("Clamp(l.k * Min(1, l.d * 2) * Clamp((Min(l.x, l.w - l.x) - {}) / {}, 0, 1), 0, 1)", 112.0 * k, 60.0 * k);
+    let offset = format!("Vector3(l.o + l.x - {w}, {} + ({up}) * {h} * {way}, 0)", y - h - up * h);
+    let x = c.CreateExpressionAnimationWithExpression(&HSTRING::from(offset))?;
+    x.SetReferenceParameter(h!("l"), &lens.props)?;
+    hill.StartAnimation(h!("Offset"), &x)?;
+    let active = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("{way} > 0")))?;
+    active.SetReferenceParameter(h!("l"), &lens.props)?;
+    hill.StartAnimation(h!("IsVisible"), &active)?;
+    parent.Children()?.InsertAtTop(&hill)
+}
+
+pub struct DropGlass<'a> {
+    pub glass: &'a Glass,
+    pub carrier: &'a Carrier,
+    pub apps: bool,
+}
+
+/// A single sheet of glass behind the row. Its shape, rim, bevel, reflections
+/// and shadow all come from the same field, including during separation.
+pub struct Pool {
+    root: ContainerVisual,
+    skins: Vec<Visual>,
+    attached: bool,
+    lights: Vec<(SpriteVisual, CompositionRadialGradientBrush)>,
+    y: f32,
+}
+
+impl Pool {
+    pub fn new(gfx: &Gfx, row: &[DropGlass<'_>], lens: &Lens, style: &GlassStyle, p: &Palette, up: f32, k: f32) -> Result<Self> {
+        let c = &gfx.compositor;
+        let g = row.first().ok_or(windows::Win32::Foundation::E_INVALIDARG)?.glass;
+        let screen = g.rim.Size()?;
+        let mut top = f32::MAX;
+        let mut bottom = f32::MIN;
+        let field = c.CreateContainerVisual()?;
+        field.SetSize(screen)?;
+        let white = c.CreateColorBrushWithColor(ui_color(Color::WHITE))?;
+        for (i, d) in row.iter().enumerate() {
+            let r = d.glass.target().rect;
+            top = top.min(r.y);
+            bottom = bottom.max(r.bottom());
+            let mut plane = mirror(c, &d.carrier.visual, &field)?;
+            if let Some(b) = &d.carrier.berth {
+                plane = mirror(c, &b.visual, &plane)?;
+            }
+            let plane = mirror(c, &d.glass.root, &plane)?;
+            let v = sprite(c, screen, &white.cast()?)?;
+            v.SetClip(&outline(c, row, i, k)?)?;
+            plane.Children()?.InsertAtTop(&v)?;
+            if d.apps && lens.waves() {
+                rise(c, lens, &plane, if up < 0.0 { r.y } else { r.bottom() }, up, k)?;
+            }
         }
-        let c = &g.gfx.compositor;
-        self.backdrop.SetBrush(&b)?;
-        let tint = c.CreateLinearGradientBrush()?;
-        tint.SetMappingMode(CompositionMappingMode::Absolute)?;
-        tint.SetStartPoint(Vector2 { X: 0.0, Y: top })?;
-        tint.SetEndPoint(Vector2 { X: 0.0, Y: bottom })?;
-        for (at, col) in [(0.0, p.tint.0), (1.0, p.tint.1)] {
-            tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(col))?)?;
+        let y = (top - 30.0 * k).floor();
+        let size = Vector2 { X: screen.X, Y: (bottom + 30.0 * k).ceil() - y };
+        let root = c.CreateContainerVisual()?;
+        root.SetOffset(Vector3 { X: 0.0, Y: y, Z: 0.0 })?;
+        root.SetSize(size)?;
+        let raw = sample(c, &field.cast()?, size, y)?;
+        let source = CompositionEffectSourceParameter::Create(h!("drops"))?;
+        let blur = Effect::blur(source.cast()?, SIGMA * k);
+        let blurred = c.CreateEffectFactory(&blur)?.CreateBrush()?;
+        blurred.SetSourceParameter(h!("drops"), &raw)?;
+        let field = sample(c, &sprite(c, size, &blurred.cast()?)?.cast()?, size, 0.0)?;
+        let pixel = 0.399 / (SIGMA * k);
+        let mask = |input: &CompositionSurfaceBrush, fx: windows::Graphics::Effects::IGraphicsEffect| -> Result<CompositionSurfaceBrush> {
+            let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
+            brush.SetSourceParameter(h!("drops"), input)?;
+            sample(c, &sprite(c, size, &brush.cast()?)?.cast()?, size, 0.0)
+        };
+        let body = mask(&field, Effect::threshold(source.cast()?, HALF, pixel))?;
+        // At first contact the field is nearly flat. Measure the rim from the
+        // resulting silhouette so it cannot spread across the joining surfaces.
+        let band = |sigma: f32, level: f32, width: f32| -> Result<CompositionSurfaceBrush> {
+            let soft = Effect::blur(source.cast()?, sigma);
+            let inside = Effect::threshold(soft.cast()?, level, width);
+            mask(&body, Effect::outside(source.cast()?, inside.cast()?))
+        };
+        let rim = band(1.3, 0.80, 0.24)?;
+        let paint = |mask: &CompositionSurfaceBrush, brush: &CompositionBrush| -> Result<SpriteVisual> {
+            let masked = c.CreateMaskBrush()?;
+            masked.SetSource(brush)?;
+            masked.SetMask(mask)?;
+            let v = sprite(c, size, &masked.cast()?)?;
+            root.Children()?.InsertAtTop(&v)?;
+            Ok(v)
+        };
+        let gradient = |a: Color, b: Color| -> Result<CompositionBrush> {
+            let t = c.CreateLinearGradientBrush()?;
+            t.SetMappingMode(CompositionMappingMode::Absolute)?;
+            t.SetStartPoint(Vector2 { X: 0.0, Y: top - y })?;
+            t.SetEndPoint(Vector2 { X: 0.0, Y: bottom - y })?;
+            for (at, col) in [(0.0, a), (1.0, b)] {
+                t.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(col))?)?;
+            }
+            t.cast()
+        };
+        let mut backdrop = g.backdrop.Brush()?;
+        if matches!(style.backdrop, Backdrop::Wallpaper(_)) {
+            backdrop = sample(c, &sprite(c, screen, &backdrop)?.cast()?, size, y)?.cast()?;
         }
-        self.tint.SetBrush(&tint)?;
-        let line = g.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
-        self.lines[0].SetStrokeBrush(&line.StrokeBrush()?)?;
-        self.lines[0].SetStrokeThickness(line.StrokeThickness()?)?;
-        let (light, flare) = g.shines();
-        self.lines[1].SetStrokeBrush(&c.CreateColorBrushWithColor(ui_color(Color::WHITE.alpha(light)))?)?;
-        self.lines[1].SetStrokeThickness(1.4 * k)?;
-        self.lines[2].SetStrokeBrush(flare.as_ref())?;
-        self.lines[2].SetStrokeThickness(1.8 * k)?;
-        self.worn.replace(Some(b));
+        let glass = paint(&body, &backdrop)?;
+        if style.shadow_strength > 0.0 {
+            let shadow = c.CreateDropShadow()?;
+            shadow.SetMask(&body)?;
+            shadow.SetBlurRadius(16.0 * k)?;
+            shadow.SetOpacity((0.68 * style.shadow_strength).clamp(0.0, 1.0))?;
+            shadow.SetOffset(Vector3 { X: style.shadow_drop.0, Y: style.shadow_drop.1, Z: 0.0 })?;
+            glass.SetShadow(&shadow)?;
+        }
+        let liquid = style.liquid.active() && p.edge.is_none();
+        let o = style.liquid.optics;
+        let mut lights = vec![];
+        let bevel = if liquid { Some(band(4.0 * k, 0.76, 0.44)?) } else { None };
+        if let (Some(b), Some(src)) = (&bevel, g.refraction()) {
+            paint(b, &src)?.SetOpacity(0.75 * o.refract.clamp(0.0, 1.0))?;
+        }
+        paint(&body, &gradient(p.tint.0, p.tint.1)?)?;
+        if let Some(b) = &bevel {
+            let light = o.shine.clamp(0.0, 1.0);
+            let strength = o.refract.clamp(0.0, 1.0);
+            paint(b, &gradient(Color::WHITE.alpha((0.11 + 0.29 * light) * strength), rgb(0x99ccff).alpha(0.08 * strength))?)?;
+        }
+        paint(&rim, &gradient(p.rim.0, p.rim.1)?)?;
+        if liquid {
+            let shine = o.refract.clamp(0.0, 1.0) * (0.25 + 0.45 * o.shine.clamp(0.0, 1.0));
+            paint(&rim, &gradient(Color::WHITE.alpha(shine), rgb(0x9edaff).alpha(0.54 * shine))?)?;
+        }
+        if liquid && o.glow > 0.01 {
+            for (m, r, a) in [(&body, 115.0, 0.2), (&rim, 135.0, 0.85)] {
+                let t = c.CreateRadialGradientBrush()?;
+                t.SetMappingMode(CompositionMappingMode::Absolute)?;
+                t.SetEllipseRadius(Vector2 { X: r * k, Y: r * k })?;
+                let hue = o.tint.unwrap_or(p.accent);
+                for (at, col, f) in [(0.0, Color::WHITE, 1.0), (0.45, hue, 0.31), (1.0, hue, 0.0)] {
+                    t.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(col.alpha((a * o.glow * f).min(1.0))))?)?;
+                }
+                let v = paint(m, &t.cast()?)?;
+                v.SetOpacity(0.0)?;
+                lights.push((v, t));
+            }
+        }
+        let mut skins = vec![];
+        for d in row {
+            skins.push(d.glass.skin.cast()?);
+            skins.push(d.glass.edges.cast()?);
+            if d.glass.shadow.IsVisible()? {
+                skins.push(d.glass.shadow.cast()?);
+            }
+        }
+        Ok(Self { root, skins, lights, y, attached: false })
+    }
+    pub fn attach(&mut self, parent: &ContainerVisual) -> Result<()> {
+        parent.Children()?.InsertAtBottom(&self.root)?;
+        self.attached = true;
+        self.skins.iter().try_for_each(|s| s.SetIsVisible(false))
+    }
+    pub fn pointer(&self, at: Option<P>) -> Result<()> {
+        for (v, t) in &self.lights {
+            if let Some((x, y)) = at {
+                t.SetEllipseCenter(Vector2 { X: x, Y: y - self.y })?;
+            }
+            v.SetOpacity(if at.is_some() { 1.0 } else { 0.0 })?;
+        }
         Ok(())
     }
-    fn resize(&self, size: P) -> Result<()> {
-        let over = Vector2 { X: size.0, Y: size.1 };
-        [&self.backdrop, &self.tint].iter().try_for_each(|v| v.SetSize(over))?;
-        self.body.SetSize(over)?;
-        self.rim.SetSize(over)
-    }
 }
-
-/// The water between two islands next to each other.
-pub struct Neck {
-    patch: Patch,
-    _props: CompositionPropertySet,
-}
-impl Neck {
-    /// `heights`: of the left one and the right one. `rest`: the gap between them while nothing happens.
-    pub fn new(gfx: &Gfx, size: P, (a, b): (&Berth, &Berth), heights: P, y: f32, rest: f32, k: f32) -> Result<Neck> {
-        let c = &gfx.compositor;
-        let props = c.CreatePropertySet()?;
-        props.InsertScalar(h!("t"), 0.0)?;
-        let expr = |e: &str| -> Result<ExpressionAnimation> {
-            let x = c.CreateExpressionAnimationWithExpression(&HSTRING::from(e))?;
-            x.SetReferenceParameter(h!("a"), &a.props)?;
-            x.SetReferenceParameter(h!("b"), &b.props)?;
-            x.SetReferenceParameter(h!("n"), &props)?;
-            Ok(x)
-        };
-        // Squeezed islands are a little closer to each other, which is not yet a reason to touch.
-        let rest = rest * 0.86;
-        props.StartAnimation(h!("t"), &expr(&format!("Clamp(({rest} - (b.a - a.b)) / {}, 0, 1)", rest - MERGED * k))?)?;
-        let patch = Patch::new(
-            gfx,
-            size,
-            |t| {
-                let (fill, lines) = neck(t, heights.0 / 2.0, heights.1 / 2.0, rest, k);
-                (fill, lines.to_vec())
-            },
-            &expr(&format!("Vector2((a.b + b.a) / 2, {y})"))?,
-            &expr("n.t")?,
-            &expr("Min(1, n.t * 12)")?,
-        )?;
-        Ok(Neck { patch, _props: props })
-    }
-    pub fn visual(&self) -> &ContainerVisual {
-        &self.patch.root
-    }
-    pub fn wear(&self, g: &Glass, p: &Palette, ends: P, k: f32) -> Result<()> {
-        self.patch.wear(g, p, ends, k)
-    }
-}
-
-/// The surface of the island with the icons, where the pointer is.
-pub struct Rise {
-    patch: Patch,
-}
-impl Rise {
-    /// `y`: where the surface is on the screen. `up`: -1 when it rises upwards.
-    pub fn new(gfx: &Gfx, size: P, lens: &Lens, glass: &Glass, y: f32, up: f32, k: f32) -> Result<Rise> {
-        let c = &gfx.compositor;
-        let expr = |e: &str| -> Result<ExpressionAnimation> {
-            let x = c.CreateExpressionAnimationWithExpression(&HSTRING::from(e))?;
-            x.SetReferenceParameter(h!("l"), &lens.props)?;
-            Ok(x)
-        };
-        // It is lower towards the round ends, where there is no room for it.
-        let way = format!("Clamp(l.k * Min(1, l.d * 2) * Clamp((Min(l.x, l.w - l.x) - {}) / {}, 0, 1), 0, 1)", 92.0 * k, 80.0 * k);
-        let patch = Patch::new(
-            gfx,
-            size,
-            |t| {
-                let (fill, lines) = swelling(6.0 * k * t, 124.0 * k, COVER * k * t, up);
-                (fill, lines.to_vec())
-            },
-            &expr(&format!("Vector2(l.o + l.x, {y})"))?,
-            &expr(&way)?,
-            &expr(&format!("Min(1, 12 * {way})"))?,
-        )?;
-        glass.root.Children()?.InsertBelow(&patch.root, &glass.above)?;
-        Ok(Rise { patch })
-    }
-    pub fn wear(&self, g: &Glass, p: &Palette, ends: P, k: f32) -> Result<()> {
-        self.patch.wear(g, p, ends, k)
-    }
-    pub fn visual(&self) -> &ContainerVisual {
-        &self.patch.root
-    }
-    pub fn resize(&self, size: P) -> Result<()> {
-        self.patch.resize(size)
+impl Drop for Pool {
+    fn drop(&mut self) {
+        if let Ok(kids) = self.root.Parent().and_then(|p| p.Children()) {
+            let _ = kids.Remove(&self.root);
+        }
+        if self.attached {
+            for s in &self.skins {
+                let _ = s.SetIsVisible(true);
+            }
+        }
     }
 }
 
@@ -421,17 +419,53 @@ mod tests {
     }
 
     #[test]
-    fn water_is_thin_when_it_tears_and_thick_when_two_are_one() {
-        let thick = |t: f32| {
-            let c = neck(t, 20.0, 23.0, 7.0, 1.0).0;
-            let (p, [a, b, q]) = (c.0, c.1[0]);
-            -(p.1 + 3.0 * a.1 + 3.0 * b.1 + q.1) / 4.0
+    fn both_joins_share_one_skin_and_restore_their_own_afterwards() -> Result<()> {
+        use crate::{liquid::LiquidOptics, Shape};
+        use smooth_shapes::rect;
+        use windows::Win32::System::WinRT::*;
+        let _queue = unsafe {
+            let _ = RoInitialize(RO_INIT_SINGLETHREADED);
+            CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?
         };
-        assert!(thick(0.0).abs() < 0.01);
-        assert!((1..=10).all(|i| thick(i as f32 / 10.0) > thick((i - 1) as f32 / 10.0)));
-        assert!(thick(1.0) > 24.0 && thick(1.0) < 40.0, "{}", thick(1.0));
-        // Closed: it ends where it begins.
-        let (start, curves) = neck(0.6, 20.0, 23.0, 7.0, 1.0).0;
-        assert_eq!(curves.last().unwrap()[2], start);
+        let gfx = Gfx::new()?;
+        let lens = Lens::new(&gfx)?;
+        lens.bed(crate::swell::Bed { at: 185.0, len: 380.0, reach: 157.5, grow: 1.0, spread: 0.4 }, None)?;
+        let bars = gfx.compositor.CreateContainerVisual()?;
+        let pal = Palette::new(true, rgb(0x82aaff), 0.32);
+        let style = GlassStyle::new(&gfx, Backdrop::Live, 1.25, (0.6, 1.0), (0.0, 1.0))?.with_liquid(&gfx, 1.25, true, LiquidOptics { refract: 0.9, glow: 1.0, ..Default::default() })?;
+        let mut pieces = vec![];
+        for (x, w, h, way) in [(25.0, 150.0, 57.5, -1.0), (185.0, 380.0, 50.0, 0.0), (575.0, 50.0, 50.0, 1.0)] {
+            let g = Glass::new(&gfx, (720.0, 200.0))?;
+            if way == 0.0 {
+                g.ride(&lens, crate::swell::Part::Row)?;
+            }
+            g.style(&style, &pal)?;
+            g.move_to(Shape { rect: rect(x, 120.0 - h / 2.0, w, h), radius: h / 2.0 }, None)?;
+            g.show()?;
+            let carrier = Carrier::new(&gfx, &g)?.moored(&gfx, &g, &lens)?;
+            carrier.berth.as_ref().unwrap().moor(Moored { way, room: 8.125, left: x, right: x + w, middle: 120.0 })?;
+            bars.Children()?.InsertAtTop(&carrier.visual)?;
+            pieces.push((g, carrier));
+        }
+        let row: Vec<_> = pieces.iter().enumerate().map(|(i, (glass, carrier))| DropGlass { glass, carrier, apps: i == 1 }).collect();
+        for up in [-1.0, 1.0] {
+            let mut pool = Pool::new(&gfx, &row, &lens, &style, &pal, up, 1.25)?;
+            pool.attach(&bars)?;
+            pool.pointer(Some((365.0, 105.0)))?;
+            assert_eq!(bars.Children()?.Count()?, 4);
+            for (d, dx) in row.iter().zip([8.125, 0.0, -8.125]) {
+                d.carrier.berth.as_ref().unwrap().swim(dx, 0.0, None)?;
+                assert!(d.glass.content.IsVisible()? && d.glass.above.IsVisible()?);
+                assert!(!d.glass.skin.IsVisible()? && !d.glass.edges.IsVisible()? && !d.glass.shadow.IsVisible()?);
+            }
+            lens.enter(Some(190.0), None)?;
+            lens.enter(None, None)?;
+            drop(pool);
+            assert_eq!(bars.Children()?.Count()?, 3);
+            for d in &row {
+                assert!(d.glass.skin.IsVisible()? && d.glass.edges.IsVisible()? && d.glass.shadow.IsVisible()?);
+            }
+        }
+        Ok(())
     }
 }

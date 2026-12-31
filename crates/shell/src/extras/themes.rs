@@ -8,7 +8,7 @@ use crate::ui::{g, Ctx, Kind, Role, Ui};
 use crate::views::topic;
 use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::config::{Border, Config, Glass, Theme};
-use smooth_core::extras::{Bars, Corners, Outline};
+use smooth_core::extras::{Bars, Corners, Material, Outline};
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_extras::kept::Yours;
@@ -32,6 +32,7 @@ const PANEL: What = What::Extra(Extra::Themes);
 /// A theme that is there already.
 #[derive(Debug, PartialEq)]
 pub struct Ready {
+    material: Material,
     name: &'static str,
     theme: Theme,
     glass: Glass,
@@ -61,6 +62,7 @@ const fn ready(
     (sheer, glass_all, glass_shine, glass_vivid, line_width, liquid_refract): (u8, bool, u8, u8, u8, u8),
 ) -> Ready {
     Ready {
+        material: Material::Classic,
         name,
         theme,
         glass,
@@ -81,8 +83,24 @@ const fn ready(
         tint,
     }
 }
-pub static ALL: [Ready; 11] = [
+pub static ALL: [Ready; 15] = [
     ready("Liquid Glass", (Theme::Auto, Glass::Live, Border::Clear, 0.30), ("", ""), (Outline::Glass, Bars::Glass, Corners::Round), (14, true, 78, 170, 2, 82)),
+    Ready {
+        material: Material::Clay,
+        ..ready("Soft Clay", (Theme::Light, Glass::Solid, Border::Normal, 0.90), ("#94523f", "#c89073"), (Outline::Thin, Bars::Colour, Corners::Round), (0, false, 0, 100, 1, 0))
+    },
+    Ready {
+        material: Material::Aurora,
+        ..ready("Aurora", (Theme::Dark, Glass::Live, Border::Normal, 0.84), ("#62f2ce", "#b594ff"), (Outline::Thick, Bars::Colour, Corners::Round), (0, false, 0, 100, 2, 0))
+    },
+    Ready {
+        material: Material::Obsidian,
+        ..ready("Obsidian", (Theme::Dark, Glass::Solid, Border::Normal, 0.95), ("#b1bfce", "#66758a"), (Outline::Thin, Bars::Windows, Corners::Small), (0, false, 0, 100, 1, 0))
+    },
+    Ready {
+        material: Material::Cyberpunk,
+        ..ready("Cyberpunk", (Theme::Dark, Glass::Solid, Border::Normal, 0.95), ("#2afaff", "#ff37a9"), (Outline::Thick, Bars::Colour, Corners::Square), (0, false, 0, 100, 3, 0))
+    },
     ready("Wallpaper", (Theme::Auto, Glass::Live, Border::Normal, 0.62), ("", ""), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3, 0)),
     ready("Neon", (Theme::Dark, Glass::Live, Border::Normal, 0.7), ("#ff4fd8", "#27e0ff"), (Outline::Thick, Bars::Colour, Corners::Windows), (8, false, 65, 155, 3, 0)),
     ready("Night", (Theme::Dark, Glass::Live, Border::Normal, 0.75), ("#6c8cff", "#a56cff"), (Outline::Thick, Bars::Colour, Corners::Windows), (0, false, 65, 155, 3, 0)),
@@ -101,6 +119,7 @@ impl Ready {
     fn put(&self, c: &mut Config) {
         (c.look.theme, c.look.glass, c.look.border, c.look.accent, c.look.tint) = (self.theme, self.glass, self.border, self.accent.into(), self.tint);
         let x = &mut c.extras;
+        x.material = self.material;
         (x.outline, x.blend, x.second, x.bars, x.corners, x.sheer, x.glass_all, x.glass_shine, x.glass_vivid, x.line_width, x.liquid_tint, x.liquid_tint_strength, x.liquid_refract) = (
             self.outline,
             true,
@@ -127,6 +146,10 @@ impl Ready {
         };
         let mut target = c.clone();
         self.put(&mut target);
+        if self.material != Material::Classic && c.look.accent.is_empty() && c.extras.second.is_empty() {
+            target.look.accent.clear();
+            target.extras.second.clear();
+        }
         norm(c.clone()) == norm(target)
     }
 }
@@ -147,6 +170,7 @@ fn name(t: &Ready) -> &'static str {
 pub enum Step {
     /// To the themes, or to the pointers.
     Side(bool),
+    MatchWallpaper,
     /// One of those above. `None`: how it was before.
     Wear(Option<usize>),
     /// The code of how it looks now goes to the clipboard.
@@ -172,6 +196,7 @@ enum Share {
 /// What there is to see. A part of the state.
 #[derive(Default)]
 pub struct Themes {
+    preview: Option<usize>,
     pointers: bool,
     sets: Vec<cursors::Set>,
     now: Option<cursors::Before>,
@@ -227,6 +252,14 @@ pub fn draw(ui: &mut Ui) {
     ui.icon_button(top.cut_right(32.0).center(32.0, 32.0), g::CLOSE, xt("Close"), Act::Close);
     top.cut_right(10.0);
     ui.segments(top.cut_right(260.0), &[(xt("Themes").into(), !t.pointers, act(Step::Side(false))), (xt("Mouse pointers").into(), t.pointers, act(Step::Side(true)))]);
+    if !t.pointers && top.w >= 240.0 {
+        let label = if smooth_core::i18n::language_code() == "fr" { "Couleurs du fond" } else { "Match wallpaper colors" };
+        let width = (ui.p.measure(label, 13.0, 600) + 32.0).min(top.w - 100.0);
+        top.cut_right(10.0);
+        let kind = if st.cfg.look.accent.is_empty() && st.cfg.extras.second.is_empty() { Kind::Primary } else { Kind::Normal };
+        ui.button(top.cut_right(width), None, label, kind, act(Step::MatchWallpaper));
+        top.cut_right(8.0);
+    }
     ui.text(if t.pointers { xt("Mouse pointers") } else { xt("Themes") }, top, 18.0, 600, c.text);
     a.cut_top(GAP);
     let mut foot = a.cut_bottom(LINE);
@@ -240,7 +273,30 @@ pub fn draw(ui: &mut Ui) {
     let wide = ui.p.measure(label, 13.0, 600) + 32.0;
     ui.button(foot.cut_right(wide), None, label, Kind::Normal, to);
     foot.cut_right(12.0);
-    ui.text(says, foot, 12.5, 400, c.dim);
+    if let Some(preset) = t.preview.and_then(|i| ALL.get(i)).filter(|_| !t.pointers && st.contrast.is_none()) {
+        // A live strip stays inside the picker. Never apply Windows settings on hover.
+        let mut cfg = st.cfg.clone();
+        preset.put(&mut cfg);
+        let dark = match preset.theme {
+            Theme::Auto => c.dark,
+            Theme::Dark => true,
+            Theme::Light => false,
+        };
+        let mut sample = Palette::new(dark, Color::parse(preset.accent).unwrap_or(st.accent), preset.tint);
+        shine(&cfg, &mut sample);
+        let radius = 16.0 * preset.material.rounding();
+        ui.p.fill(foot, radius, sample.solid);
+        ui.p.fill_gradient(foot, radius, &[(0.0, sample.tint.0), (1.0, sample.tint.1)], false);
+        ui.p.stroke(foot, radius, 1.0, sample.rim.0);
+        let mut row = foot.inset(12.0, 0.0);
+        for icon in [g::BRUSH, g::PICTURE, g::LINK] {
+            ui.p.icon(icon, row.cut_left(28.0), 15.0, sample.accent);
+        }
+        row.cut_left(10.0);
+        ui.text(name(preset), row, 13.0, 600, sample.text);
+    } else {
+        ui.text(says, foot, 12.5, 400, c.dim);
+    }
     if !t.pointers {
         share(ui, a.cut_bottom(SHARE));
         a.cut_bottom(8.0);
@@ -380,7 +436,7 @@ pub fn tint_now(cfg: &Config) -> &str {
 /// Everything of the fork's settings that the glass of the bar and the panels is drawn with.
 pub fn drawn(c: &Config) -> impl PartialEq + use<> {
     let x = &c.extras;
-    ((x.outline, x.blend, x.second.clone()), (x.glass_shine, x.glass_vivid, x.liquid_refract), (x.liquid_tint.clone(), x.liquid_tint_strength), (x.glow, x.glow_strength))
+    ((x.material, x.outline, x.blend, x.second.clone()), (x.glass_shine, x.glass_vivid, x.liquid_refract), (x.liquid_tint.clone(), x.liquid_tint_strength), (x.glow, x.glow_strength))
 }
 pub fn body(ui: &mut Ui) {
     let st = ui.st;
@@ -445,11 +501,21 @@ fn theme(ui: &mut Ui, i: Option<usize>, r: Rect) {
                 Theme::Auto => st.pal.dark,
             };
             let first = Color::parse(&l.accent).unwrap_or(st.accent);
-            let p = Palette::new(dark, first, l.tint);
+            let mut p = Palette::new(dark, first, l.tint);
+            shine(cfg, &mut p);
             let x = smooth_core::extras::Extras { outline: t.outline, bars: t.bars, second: t.second.clone(), ..Default::default() };
             let want = Want::new(&x, &p);
             let ground = |k: Color| if dark { k.mix(Color::BLACK, 0.58) } else { k.mix(Color::WHITE, 0.52) };
-            if t.outline == Outline::Glass {
+            if t.material != Material::Classic {
+                let radius = 10.0 * t.material.rounding();
+                ui.p.fill_gradient(q, ROUND - 1.0, &[(0.0, ground(first)), (1.0, ground(want.line.1))], true);
+                ui.p.fill(rect(w.x, w.y + 3.0, w.w, w.h), radius, Color::BLACK.alpha(0.24));
+                ui.p.fill_gradient(w.inset(-1.5, -1.5), radius + 1.5, &[(0.0, p.rim.0), (1.0, p.rim.1)], true);
+                ui.p.fill_gradient(w, radius, &[(0.0, p.tint.0), (1.0, p.tint.1)], true);
+                for k in 0..3 {
+                    ui.p.circle(w.x + 10.0 + k as f32 * 7.0, w.y + 9.0, 2.0, p.accent);
+                }
+            } else if t.outline == Outline::Glass {
                 let custom = smooth_extras::panes::dress::liquid_color(t, &p);
                 let ts = if custom.is_some() { liquid_strength(t) } else { 0.0 };
                 let sky = custom.unwrap_or_else(|| if dark { first.mix(rgb(0x1f3a5f), 0.45) } else { first.mix(rgb(0xdbeafe), 0.55) });
@@ -541,6 +607,37 @@ pub fn optics(cfg: &Config, pal: &Palette) -> smooth_compose::LiquidOptics {
 /// Adapt Smooth's own bar, panels and menus to the active fork theme (Liquid Glass or coloured outline).
 pub fn shine(cfg: &Config, pal: &mut Palette) {
     let x = &cfg.extras;
+    if pal.edge.is_some() {
+        return;
+    }
+    if x.material != Material::Classic {
+        let a = pal.accent;
+        let b = Want::new(x, pal).line.1;
+        let (top, bottom, highlight, shade) = match x.material {
+            Material::Clay => (rgb(0xfffaf3).mix(a, 0.04), rgb(0xeedcd2).mix(a, 0.08), Color::WHITE, rgb(0xb78d78)),
+            Material::Aurora => (rgb(0x06252c).mix(a, 0.16), rgb(0x1a1038).mix(b, 0.22), a, b),
+            Material::Obsidian => (rgb(0x23252a), rgb(0x0d0e10), rgb(0x62666e), rgb(0x34383e)),
+            Material::Cyberpunk => (rgb(0x071626), rgb(0x190b23), a, b),
+            Material::Classic => unreachable!(),
+        };
+        // Changing light/dark manually must not leave light text on a light surface.
+        if pal.dark == (x.material != Material::Clay) {
+            let opacity = if cfg.look.glass == Glass::Solid { 1.0 } else { cfg.look.tint };
+            pal.tint = (top.alpha(opacity), bottom.alpha(opacity));
+            pal.solid = top.mix(bottom, 0.5);
+            pal.card = match x.material {
+                Material::Clay => rgb(0xfffcf8).alpha(0.8),
+                Material::Obsidian => Color::WHITE.alpha(0.055),
+                _ => a.alpha(0.09),
+            };
+            pal.glow = a.alpha(0.19);
+            pal.line = shade.alpha(0.38);
+        }
+        if cfg.look.border != Border::Off {
+            pal.rim = (highlight, shade);
+        }
+        return;
+    }
     let s = x.glass_shine.min(100) as f32 / 100.0;
     if x.outline == Outline::Glass || (cfg.look.glass == Glass::Live && cfg.look.border == Border::Clear && s > 0.0) {
         let custom = smooth_extras::panes::dress::liquid_color(x, pal);
@@ -617,6 +714,7 @@ impl App {
         if open && !std::mem::replace(&mut self.extras.themes.open, open) {
             cursors::look(self.post_pointers());
         } else if !open && self.extras.themes.open {
+            self.st.extras.themes.preview = None;
             self.extras.themes.open = false;
             self.st.icons.borrow_mut().retain(|k, _| !k.starts_with(PICTURES));
         }
@@ -671,7 +769,16 @@ impl App {
             system::give_back(c, true);
         }
     }
-    fn keep_yours(&mut self) {
+    pub fn preview_theme(&mut self, action: Option<&Act>) {
+        let over = match action {
+            Some(Act::Extra(Do::Themes(Step::Wear(Some(i))))) => Some(*i),
+            _ => None,
+        };
+        if std::mem::replace(&mut self.st.extras.themes.preview, over) != over {
+            self.dirty |= topic::VIEW;
+        }
+    }
+    pub(super) fn keep_yours(&mut self) {
         if self.st.extras.kept.yours.is_none() {
             self.st.extras.kept.yours = Some(Yours::of(&self.st.cfg));
             self.keep_extras();
@@ -699,6 +806,13 @@ impl App {
                     self.keep_yours();
                     self.set(|c| y.put(c));
                 }
+            }
+            Step::MatchWallpaper => {
+                self.keep_yours();
+                self.set(|c| {
+                    c.look.accent.clear();
+                    c.extras.second.clear();
+                });
             }
             Step::Side(pointers) => (self.st.extras.themes.pointers, self.st.extras.themes.trouble) = (pointers, false),
             Step::Wear(Some(i)) => {
@@ -804,6 +918,24 @@ impl App {
 mod tests {
     use super::*;
 
+    #[test]
+    fn materials_travel_with_codes_and_keep_text_readable() {
+        for preset in &ALL {
+            let mut c = Config::default();
+            preset.put(&mut c);
+            let mut p = Palette::new(c.look.theme != Theme::Light, Color::parse(&c.look.accent).unwrap_or(rgb(0x67aaff)), c.look.tint);
+            shine(&c, &mut p);
+            let code = Yours::of(&c).code(p.accent);
+            let mut restored = Config::default();
+            Yours::from_code(&code).unwrap().put(&mut restored);
+            assert_eq!(restored.extras.material, preset.material);
+            if preset.material != Material::Classic {
+                for base in [p.tint.0, p.tint.1, p.solid] {
+                    assert!(p.text.contrast(base) >= 4.5, "{}", preset.name);
+                }
+            }
+        }
+    }
     #[test]
     fn a_theme_can_be_taken_off_again() {
         let mut c = Config::default();

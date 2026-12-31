@@ -279,3 +279,4 @@ Paintings = ภาพวาด
 Search millions of pictures, or your Wallpaper Engine = ค้นหาจากภาพนับล้าน หรือใน Wallpaper Engine ของคุณ
 Surprise me = สุ่มให้ฉัน
 Wallpaper Engine did not start = Wallpaper Engine ไม่เริ่มทำงาน
+Share = แชร์

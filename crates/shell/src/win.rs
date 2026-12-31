@@ -550,6 +550,11 @@ fn let_click_take_front(h: HWND) {
         unsafe { SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) ^ WS_EX_NOACTIVATE.0 as i32) };
     }
 }
+/// Only the visual overlay carries pixels. Some capture paths ignore display affinity.
+pub fn capture_privacy(show: isize, private: bool) -> bool {
+    unsafe { SetWindowDisplayAffinity(hwnd(show), if private { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }).is_ok() }
+}
+
 /// Move and resize a window without activating or redrawing it.
 pub fn place(h: isize, x: i32, y: i32, w: i32, h_px: i32) {
     unsafe {
@@ -754,6 +759,16 @@ pub fn call(c: Call) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn capture_privacy_round_trip_on_hidden_window() {
+        unsafe {
+            let w = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW, w!("STATIC"), None, WS_POPUP, 0, 0, 20, 20, None, None, None, None).unwrap();
+            let on = capture_privacy(id(w), true);
+            let off = capture_privacy(id(w), false);
+            let _ = DestroyWindow(w);
+            assert!(on && off);
+        }
+    }
     #[test]
     fn a_window_goes_to_its_icon() {
         let icon = [-640, 50, -610, 80];

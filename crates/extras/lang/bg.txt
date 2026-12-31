@@ -279,3 +279,4 @@ Paintings = Картини
 Search millions of pictures, or your Wallpaper Engine = Търсете в милиони изображения или във вашия Wallpaper Engine
 Surprise me = Изненадай ме
 Wallpaper Engine did not start = Wallpaper Engine не стартира
+Share = Споделяне

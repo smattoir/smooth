@@ -279,3 +279,4 @@ Paintings = Tablolar
 Search millions of pictures, or your Wallpaper Engine = Milyonlarca resimde ya da kendi Wallpaper Engine'inizde arayın
 Surprise me = Şaşırt beni
 Wallpaper Engine did not start = Wallpaper Engine başlamadı
+Share = Paylaş

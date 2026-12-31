@@ -32,7 +32,7 @@ fn until_free<T>(dir: &Path, stem: &str, ending: &str, make: impl Fn(&Path) -> R
     Err(last)
 }
 /// Does not replace what is there.
-fn rename(from: &Path, to: &Path) -> Result<()> {
+pub fn rename(from: &Path, to: &Path) -> Result<()> {
     // Only the number at its end tells the standard library what went wrong.
     unsafe { MoveFileExW(&HSTRING::from(from), &HSTRING::from(to), MOVE_FILE_FLAGS(0)) }.map_err(|e| Error::from_raw_os_error(e.code().0 & 0xFFFF))
 }

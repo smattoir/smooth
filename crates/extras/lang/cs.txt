@@ -279,3 +279,4 @@ Paintings = Obrazy
 Search millions of pictures, or your Wallpaper Engine = Hledejte v milionech obrázků nebo ve svém Wallpaper Engine
 Surprise me = Překvap mě
 Wallpaper Engine did not start = Wallpaper Engine se nespustil
+Share = Sdílet

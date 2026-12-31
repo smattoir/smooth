@@ -78,7 +78,7 @@ pub fn floats(st: &State, w: &What) -> bool {
 /// The island that normally expands, even when the panel is set to float.
 pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
-        What::Home | What::Player | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
+        What::Private | What::Home | What::Player | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
         What::Quick(_) | What::Extra(crate::extras::Extra::SoundBar) => Some(Island::Status),
         _ => layout::widget_owner(w),
     }
@@ -390,7 +390,7 @@ impl Overlay {
     }
     /// How strong the shadows are, and how round.
     fn shadow(st: &State) -> (f32, f32) {
-        (if st.pal.edge.is_some() { 0.0 } else { st.cfg.look.shadows / 100.0 } * if st.pal.dark { 1.0 } else { 0.55 }, st.cfg.look.corners / 100.0)
+        (if st.pal.edge.is_some() { 0.0 } else { st.cfg.look.shadows / 100.0 } * if st.pal.dark { 1.0 } else { 0.55 }, st.cfg.look.corners * st.cfg.extras.material.rounding() / 100.0)
     }
     fn glow(st: &State) -> Color {
         st.pal.accent.alpha(0.55)
@@ -465,6 +465,8 @@ impl Overlay {
         if let Some((l, _)) = self.line.take() {
             self.bars.Children()?.Remove(&l.visual)?;
         }
+        self.water.reset();
+        self.pour(st)?;
         done.and(self.touch.tint(Self::glow(st)))
     }
 
@@ -738,7 +740,7 @@ impl Overlay {
             self.leaving.push((s, c));
         }
 
-        self.swell(st, motion)?;
+        self.swell(st, motion, held.map(|h| h.0))?;
         self.unite(st, motion, held.map(|h| h.0))?;
         self.trace(st, motion)?;
         self.feel(st)?;
@@ -1220,8 +1222,9 @@ impl Overlay {
         self.mask(st);
     }
     /// Update cursor-reactive Liquid Glass specular highlight and rim flare on all visible surfaces.
-    pub fn point_liquid(&self, at: Option<(f32, f32)>) {
+    pub fn point_liquid(&mut self, at: Option<(f32, f32)>) {
         let phys = at.map(|(x, y)| (x * self.scale, y * self.scale));
+        self.water.point(phys);
         for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu, &self.note].into_iter().flatten()) {
             s.glass.pointer(phys);
         }
@@ -1410,6 +1413,15 @@ impl Overlay {
             let _ = v.leave(motion.retreat(), time);
         }
         self.fading_drags.push((v.root, Instant::now() + time));
+    }
+    /// Hide the preview immediately while leaving the native drag operation alone.
+    pub fn clear_drag_previews(&mut self) {
+        if let Some(v) = self.held.take() {
+            let _ = self.panels.Children().and_then(|c| c.Remove(&v.root));
+        }
+        for (root, _) in self.fading_drags.drain(..) {
+            let _ = self.panels.Children().and_then(|c| c.Remove(&root));
+        }
     }
     pub fn end_flight(&mut self) -> bool {
         let Some(v) = self.shot_flight.take() else { return false };

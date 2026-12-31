@@ -58,7 +58,9 @@ pub mod topic {
 /// What a surface is called, for those who cannot see it.
 pub fn title(st: &State, w: &What) -> String {
     use smooth_core::i18n::tr;
+    if st.extras.modes.private && sensitive(w) { return crate::extras::modes::privacy_title().into(); }
     match w {
+        What::Private => crate::extras::modes::privacy_title().into(),
         What::Extra(e) => crate::extras::title(st, *e),
         What::Home => tr("Home").into(),
         What::Player => tr("Music").into(),
@@ -127,6 +129,7 @@ pub fn topics(w: &What) -> u32 {
         What::Menu(Menu::Desktops) => VIEW | APPS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
+        What::Private => VIEW,
         What::Note => NOTES | ICONS,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE | PLAYERS,
     }
@@ -163,6 +166,7 @@ pub fn change(old: &Key, new: &Key) -> Change {
 
 pub fn key(st: &State, w: &What, monitor: isize) -> Key {
     use smooth_core::config::Island as I;
+    if st.extras.modes.private && sensitive(w) { return Key { shell: "privacy".into(), content: String::new() }; }
     let (shell, content) = match w {
         What::Extra(e) => crate::extras::key(st, *e),
         What::Clips if st.extras.signs.open => crate::extras::signs::key(st),
@@ -172,6 +176,7 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
                 Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
                 Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
                 Pill::Hint => st.hint.as_ref().map_or(String::new(), |h| format!("h{}{}", h.what, h.how)),
+                Pill::Idle if st.extras.modes.private => "private".into(),
                 Pill::Idle => format!("{:?}", st.cfg.pill.at_rest),
                 p => format!("{p:?}"),
             },
@@ -203,11 +208,21 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
     Key { shell, content }
 }
 
+/// Panels replaced by a neutral card while privacy is active.
+pub fn sensitive(w: &What) -> bool {
+    use crate::extras::Extra;
+    matches!(w, What::Home | What::Player | What::Calendar | What::Clips | What::Shot | What::Code | What::Note
+        | What::Windows(_) | What::Carried(_) | What::Extra(Extra::Look | Extra::Convert)
+        | What::Menu(Menu::File(_) | Menu::Stash(_) | Menu::SmartDrop(_) | Menu::RetryFiles(_) | Menu::Sender(..)))
+}
+
 /// Size in units of the interface, before scaling.
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
+    if st.extras.modes.private && sensitive(w) { return (280.0, 100.0); }
     match w {
         What::Extra(e) => crate::extras::size(st, ctx, *e),
         What::Island(i) => bar::size(st, sh, ctx, *i),
+        What::Private => (280.0, 100.0),
         What::Home => home::size(st, ctx),
         What::Player => home::player_size(st),
         What::Calendar => home::month_size(st, ctx),
@@ -249,13 +264,17 @@ pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
         What::Widget(_) | What::Weather | What::Calendar | What::Windows(_) | What::Note => 24.0,
         _ => 28.0,
     };
-    round * st.cfg.look.corners / 100.0
+    round * st.cfg.look.corners * st.cfg.extras.material.rounding() / 100.0
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
+    if ui.st.extras.modes.private && sensitive(w) {
+        return draw(ui, &What::Private);
+    }
     match w {
         What::Extra(e) => crate::extras::draw(ui, *e),
         What::Island(i) => bar::draw(ui, *i),
+        What::Private => ui.empty(ui.p.area(), crate::ui::g::LOCK, crate::extras::modes::privacy_title(), ""),
         What::Home => home::draw(ui),
         What::Player => home::draw_player(ui),
         What::Calendar => home::month(ui),
@@ -288,6 +307,7 @@ pub use home::ago;
 pub use home::{crowded_out, day, day_row};
 /// The scrolled part, if `draw` declared one. The area is as wide as the window onto it.
 pub fn body(ui: &mut Ui, w: &What) {
+    if ui.st.extras.modes.private && sensitive(w) { return; }
     match w {
         What::Extra(e) => crate::extras::body(ui, *e),
         What::Home | What::Player => home::body(ui),

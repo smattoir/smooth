@@ -279,3 +279,4 @@ Paintings = Malarstwo
 Search millions of pictures, or your Wallpaper Engine = Szukaj wśród milionów obrazów lub w swoim Wallpaper Engine
 Surprise me = Zaskocz mnie
 Wallpaper Engine did not start = Wallpaper Engine nie uruchomił się
+Share = Udostępnij

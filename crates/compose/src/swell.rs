@@ -241,12 +241,7 @@ mod tests {
         lens.banks([Side { at: 492.0, first: 6.0, all: 12.0, wall: 8.0, any: true }, Side::default()]).unwrap();
         let (a, b) = (berth(-1.0, 392.0), berth(0.0, 500.0));
         a.swim(2.0, 0.05, None).unwrap();
-        let g = Glass::new(&gfx, (1920.0, 1080.0)).unwrap();
-        let style = crate::glass::GlassStyle::new(&gfx, crate::glass::Backdrop::Live, 1.0, (1.0, 1.0), (0.0, 1.0)).unwrap();
-        let pal = smooth_shapes::color::Palette::new(true, smooth_shapes::color::rgb(0x7aa2f7), 0.5);
-        g.style(&style, &pal).unwrap();
-        Neck::new(&gfx, (1920.0, 1080.0), (&a, &b), (46.0, 40.0), 1020.0, 8.0, 1.0).unwrap().wear(&g, &pal, (1000.0, 1040.0), 1.0).unwrap();
-        Rise::new(&gfx, (1920.0, 1080.0), &lens, &g, 1000.0, -1.0, 1.0).unwrap().wear(&g, &pal, (1000.0, 1040.0), 1.0).unwrap();
+        b.swim(-2.0, 0.02, None).unwrap();
         let (v, holder) = (gfx.compositor.CreateContainerVisual().unwrap(), gfx.compositor.CreateContainerVisual().unwrap());
         lens.carry(&v, &holder, false).unwrap();
         lens.carry(&v, &holder, true).unwrap();

@@ -4,7 +4,7 @@
 //! account or is told anything about the user; whoever searches tells them the words.
 //!
 //! From PixelPerch, Copyright (c) 2026 Rover1218, see `LICENSE-PIXELPERCH`.
-use super::words;
+use super::{gallery::enabled, words};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use smooth_core::extras::Daily;
@@ -95,17 +95,22 @@ pub struct Picture {
     pub by: String,
     /// The page about it, for whoever wants to know more.
     pub page: String,
+    pub size: [u32; 2],
+    #[serde(skip)]
+    pub thumb: String,
+    pub query: String,
+    pub rank: i64,
 }
 
 /// Only plain names: they become a part of paths and of addresses.
 pub fn plain(id: &str) -> bool {
-    let known = ["OHR.", "wh-", "ps-", "na-", "cl-", "we-"].iter().any(|p| id.starts_with(p));
+    let known = ["OHR.", "wh-", "ps-", "na-", "cl-", "we-", "cv-", "sw-"].iter().any(|p| id.starts_with(p));
     known && id.len() <= 120 && !id.contains("..") && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 /// `page` counts only if it is on that `host`.
 fn picture(id: String, title: &str, by: &str, page: &str, host: &str) -> Option<Picture> {
     let page = if page.starts_with(host) && !page.contains(char::is_whitespace) { page } else { "" };
-    plain(&id).then(|| Picture { id, title: title.trim().into(), by: by.trim().into(), page: page.into() })
+    plain(&id).then(|| Picture { id, title: title.trim().into(), by: by.trim().into(), page: page.into(), ..Default::default() })
 }
 fn list<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     v.get(key).and_then(Value::as_array).into_iter().flatten()
@@ -124,6 +129,11 @@ fn bing(v: &Value) -> Vec<Picture> {
     list(v, "images").filter_map(one).collect()
 }
 /// Only those that everybody may see, and how many pages there are.
+fn sized(mut p: Picture, v: &Value) -> Picture {
+    let (w, h) = if v.get("dimension_x").is_some() { ("dimension_x", "dimension_y") } else { ("width", "height") };
+    p.size = [number(v, w) as u32, number(v, h) as u32];
+    p
+}
 fn wallhaven(v: &Value) -> (Vec<Picture>, i64) {
     let one = |i: &Value| {
         let ending = match text(i, "file_type") {
@@ -133,7 +143,7 @@ fn wallhaven(v: &Value) -> (Vec<Picture>, i64) {
         };
         let id = text(i, "id");
         let good = id.len() >= 4 && id.chars().all(|c| c.is_ascii_alphanumeric()) && text(i, "purity") == "sfw";
-        good.then(|| picture(format!("wh-{id}-{ending}"), "", "", &format!("{WALLHAVEN}/w/{id}"), WALLHAVEN)).flatten()
+        good.then(|| picture(format!("wh-{id}-{ending}"), "", "", &format!("{WALLHAVEN}/w/{id}"), WALLHAVEN)).flatten().map(|p| sized(p, i))
     };
     let pages = v.pointer("/meta/last_page").and_then(Value::as_i64).unwrap_or(1);
     (list(v, "data").filter_map(one).collect(), pages.clamp(1, DAYS))
@@ -162,7 +172,7 @@ fn nasa(v: &Value) -> Vec<Picture> {
         let file = list(i, "links").find(|l| text(l, "href") == whole)?;
         let good = wide(number(file, "width"), number(file, "height"), 1900.0) && number(file, "size") < 30e6;
         let by = Some(text(about, "secondary_creator")).filter(|b| !b.is_empty() && b.len() < 60).unwrap_or("NASA");
-        good.then(|| picture(format!("na-{id}"), text(about, "title"), by, &format!("https://images.nasa.gov/details/{id}"), "https://images.nasa.gov/")).flatten()
+        good.then(|| picture(format!("na-{id}"), text(about, "title"), by, &format!("https://images.nasa.gov/details/{id}"), "https://images.nasa.gov/")).flatten().map(|p| sized(p, file))
     };
     v.get("collection").map(|c| list(c, "items").filter_map(one).collect()).unwrap_or_default()
 }
@@ -173,7 +183,7 @@ fn museum(v: &Value) -> Vec<Picture> {
         let id = text(file, "url").strip_prefix(MUSEUM_FILES)?.split('/').nth(1)?;
         let good = text(i, "share_license_status") == "CC0" && wide(number(file, "width"), number(file, "height"), 1900.0) && text(file, "url") == format!("{MUSEUM_FILES}/{id}/{id}_print.jpg");
         let by = list(i, "creators").next().map_or("", |c| text(c, "description")).split(" (").next().unwrap_or("");
-        good.then(|| picture(format!("cl-{id}"), text(i, "title"), by, text(i, "url"), "https://clevelandart.org/")).flatten()
+        good.then(|| picture(format!("cl-{id}"), text(i, "title"), by, text(i, "url"), "https://clevelandart.org/")).flatten().map(|p| sized(p, file))
     };
     list(v, "data").filter_map(one).collect()
 }
@@ -227,8 +237,11 @@ fn ask_museum(words: &str, page: i64) -> String {
 fn search_wallhaven(words: &str, page: i64, screen: (u32, u32), strict: bool) -> String {
     let (w, h, shape) = (screen.0.min(2560), screen.1.min(1440), if strict { shape(screen) } else { "landscape" });
     let (w, h) = if strict { (w, h) } else { (w.min(1920), h.min(1080)) };
+    wallhaven_query(words, page, &format!("atleast={w}x{h}&ratios={shape}"))
+}
+fn wallhaven_query(words: &str, page: i64, filters: &str) -> String {
     let without: String = ["bikini", "cleavage", "ecchi", "boobs", "swimwear", "lingerie", "underwear"].iter().map(|t| format!("%20-{t}")).collect();
-    format!("{WALLHAVEN}/api/v1/search?q={}{without}&categories=110&purity=100&sorting=favorites&atleast={w}x{h}&ratios={shape}&page={page}", address_of(words))
+    format!("{WALLHAVEN}/api/v1/search?q={}{without}&categories=110&purity=100&sorting=favorites&{filters}&page={page}", address_of(words))
 }
 /// What NASA has pictures of. Asked for a cat it shows a crater.
 const HEAVENS: &[&str] = &[
@@ -281,14 +294,23 @@ fn json(url: &str) -> Result<Value> {
     Ok(serde_json::from_str(&web::get(url)?).unwrap_or_default())
 }
 fn museum_on(day: i64) -> Result<Vec<Picture>> {
+    if !enabled(3) {
+        return Ok(vec![]);
+    }
     Ok(museum(&json(&ask_museum("landscape", page_of(day, WEEK).0))?))
 }
 fn nasa_on(day: i64) -> Result<Vec<Picture>> {
+    if !enabled(1) {
+        return Ok(vec![]);
+    }
     const OF: [&str; 6] = ["nebula", "galaxy", "earth from space", "jupiter", "star cluster", "saturn"];
     let (of, page) = (OF[day.rem_euclid(OF.len() as i64) as usize], 1);
     Ok(nasa(&json(&ask_nasa(of, page))?))
 }
 fn bing_now() -> Result<Vec<Picture>> {
+    if !enabled(2) {
+        return Ok(vec![]);
+    }
     let mut all = vec![];
     for page in BING_PAGES {
         all.extend(bing(&json(&format!("{BING}/HPImageArchive.aspx?format=js&{page}&mkt={}", country(smooth_core::i18n::language_code())))?));
@@ -309,6 +331,9 @@ pub fn find(plain: &str, page: i64, screen: (u32, u32)) -> Result<(Vec<Picture>,
     let ask = |q: &str, strict| Ok::<_, smooth_platform::Error>(wallhaven(&json(&search_wallhaven(q, page, screen, strict))?));
     std::thread::scope(|s| {
         let large = s.spawn(|| {
+            if !enabled(0) {
+                return Ok((vec![], 1));
+            }
             let mut got = ask(&english, true)?;
             // Of what is rare the smaller ones too, and by the name it was typed with.
             for q in [Some(&*english), (english != plain).then_some(plain)].into_iter().flatten() {
@@ -319,8 +344,8 @@ pub fn find(plain: &str, page: i64, screen: (u32, u32)) -> Result<(Vec<Picture>,
             }
             Ok::<_, smooth_platform::Error>(got)
         });
-        let art = s.spawn(|| Ok::<_, smooth_platform::Error>(museum(&json(&ask_museum(&english, page))?)));
-        let sky = s.spawn(|| if heavens { Ok::<_, smooth_platform::Error>(nasa(&json(&ask_nasa(&english, page))?)) } else { Ok(vec![]) });
+        let art = s.spawn(|| if !enabled(3) { Ok(vec![]) } else { Ok::<_, smooth_platform::Error>(museum(&json(&ask_museum(&english, page))?)) });
+        let sky = s.spawn(|| if heavens && enabled(1) { Ok::<_, smooth_platform::Error>(nasa(&json(&ask_nasa(&english, page))?)) } else { Ok(vec![]) });
         let day = s.spawn(|| if page == 1 { bing_now() } else { Ok(vec![]) });
         let (large, art, sky, day) = (end(large), end(art), end(sky), end(day));
         if let (Err(e), Err(_), Err(_)) = (&large, &art, &day) {
@@ -369,6 +394,9 @@ const PLACES: &[&str] = &[
 /// The pictures of a section on that day, the one for the day itself first. Nothing if there was no useful answer.
 pub fn fetch(of: Daily, day: i64, screen: (u32, u32)) -> Result<Vec<Picture>> {
     if let Some((kind, what)) = search(of) {
+        if !enabled(0) {
+            return if of == Daily::Space { nasa_on(day) } else { Ok(vec![]) };
+        }
         let ask = |page| Ok::<_, smooth_platform::Error>(wallhaven(&json(&ask_wallhaven(kind, what, page, screen))?));
         let (page, mut round) = page_of(day, DAYS);
         let (mut all, pages) = ask(page)?;
@@ -399,10 +427,27 @@ pub fn fetch(of: Daily, day: i64, screen: (u32, u32)) -> Result<Vec<Picture>> {
     bing_now()
 }
 /// A bit of every bank. Those that do not answer are left out.
+/// Fetch a page for a different display without changing the daily rotation.
+pub(super) fn oriented(at: &super::Place, ratio: &str, page: i64) -> Result<Vec<Picture>> {
+    if !enabled(0) {
+        return Ok(vec![]);
+    }
+    let url = if at.of == Daily::Words {
+        let english = words::english(&at.words);
+        if !words::decent(&at.words) || !words::decent(&english) {
+            return Ok(vec![]);
+        }
+        wallhaven_query(&english, page, &format!("ratios={ratio}"))
+    } else {
+        let (kind, what) = search(at.of).unwrap_or(("110", "-women"));
+        format!("{WALLHAVEN}/api/v1/search?q={}&categories={kind}&purity=100&sorting=favorites&ratios={ratio}&page={page}", what.replace(' ', "%20"))
+    };
+    Ok(wallhaven(&json(&url)?).0)
+}
 fn everything(day: i64, screen: (u32, u32)) -> Result<Vec<Picture>> {
     let best = format!("{WALLHAVEN}/api/v1/search?q=-women&categories=110&purity=100&sorting=toplist&topRange=1M&ratios={}&page={}", shape(screen), page_of(day, 5).0);
     std::thread::scope(|s| {
-        let large = s.spawn(|| Ok::<_, smooth_platform::Error>(wallhaven(&json(&best)?).0));
+        let large = s.spawn(|| if enabled(0) { Ok::<_, smooth_platform::Error>(wallhaven(&json(&best)?).0) } else { Ok(vec![]) });
         let (day_of, art, sky) = (s.spawn(bing_now), s.spawn(|| museum_on(day)), s.spawn(|| nasa_on(day)));
         let few = |v: Option<Vec<Picture>>, n: usize| v.unwrap_or_default().into_iter().take(n).collect::<Vec<_>>();
         let large = few(large.join().ok().and_then(|r| r.ok()), 24);
@@ -431,7 +476,7 @@ pub fn address(id: &str, screen: (u32, u32), small: bool) -> Option<String> {
     if let Some(n) = id.strip_prefix("cl-") {
         return Some(format!("{MUSEUM_FILES}/{n}/{n}_{}.jpg", if small { "web" } else { "print" }));
     }
-    if id.starts_with(super::engine::OURS) {
+    if id.starts_with(super::engine::OURS) || id.starts_with("cv-") || id.starts_with("sw-") {
         return None;
     }
     if let Some(n) = id.strip_prefix("ps-") {
@@ -457,6 +502,8 @@ pub fn bank(id: &str) -> &'static str {
     match id.get(..3) {
         Some("OHR") => "Bing",
         Some("wh-") => "Wallhaven",
+        Some("sw-") => "Steam Workshop",
+        Some("cv-") => "Coverr",
         Some("ps-") => "Unsplash",
         Some("na-") => "NASA",
         Some("cl-") => MUSEUM_NAME,
@@ -484,7 +531,7 @@ mod tests {
 
     const HD: (u32, u32) = (1920, 1080);
     fn one(id: &str, title: &str, by: &str, page: &str) -> Picture {
-        Picture { id: id.into(), title: title.into(), by: by.into(), page: page.into() }
+        Picture { id: id.into(), title: title.into(), by: by.into(), page: page.into(), ..Default::default() }
     }
 
     #[test]
@@ -531,16 +578,26 @@ mod tests {
             ]})
         };
         let got = nasa(&json!({ "collection": { "items": [sky("PIA1", 2800, 1400, 1000), sky("PIA2", 1000, 3000, 1000), sky("PIA3", 9000, 5000, 80_000_000), sky("a/../b", 2800, 1400, 9)] } }));
-        assert_eq!(got, [one("na-PIA1", "A nebula", "NASA/JPL", "https://images.nasa.gov/details/PIA1")]);
+        assert_eq!(got, [Picture { size: [2800, 1400], ..one("na-PIA1", "A nebula", "NASA/JPL", "https://images.nasa.gov/details/PIA1") }]);
         assert_eq!(address("na-PIA1", HD, false).unwrap(), "https://images-assets.nasa.gov/image/PIA1/PIA1~orig.jpg");
         let art = |id: &str, w: &str, right: &str| {
             json!({ "title": "A lake", "url": format!("https://clevelandart.org/art/{id}"), "share_license_status": right, "creators": [{ "description": "Some Body (British, 1727-1788)" }],
             "images": { "print": { "url": format!("https://openaccess-cdn.clevelandart.org/{id}/{id}_print.jpg"), "width": w, "height": "2000" } } })
         };
         let got = museum(&json!({ "data": [art("1984.59", "3400", "CC0"), art("1", "1500", "CC0"), art("2", "3400", "Copyrighted"), json!({ "images": {} })] }));
-        assert_eq!(got, [one("cl-1984.59", "A lake", "Some Body", "https://clevelandart.org/art/1984.59")]);
+        assert_eq!(got, [Picture { size: [3400, 2000], ..one("cl-1984.59", "A lake", "Some Body", "https://clevelandart.org/art/1984.59") }]);
         assert_eq!(address("cl-1984.59", HD, true).unwrap(), "https://openaccess-cdn.clevelandart.org/1984.59/1984.59_web.jpg");
         assert_eq!((address("we-123", HD, false), bank("we-123"), bank("cl-1")), (None, "Wallpaper Engine", "Cleveland Museum of Art"));
+    }
+    #[test]
+    fn oriented_results_use_original_dimensions() {
+        let v = serde_json::json!({"data":[{"id":"abcd","file_type":"image/jpeg","purity":"sfw","dimension_x":2160,"dimension_y":3840}]});
+        assert_eq!(wallhaven(&v).0[0].size, [2160, 3840]);
+        for ratio in ["portrait", "21x9"] {
+            let url = wallhaven_query("blue sea", 3, &format!("ratios={ratio}"));
+            assert!(url.ends_with(&format!("&ratios={ratio}&page=3")));
+            assert!(url.contains("blue%20sea") && url.contains("purity=100") && !url.contains("atleast="));
+        }
     }
     #[test]
     fn a_search_asks_for_words_only_and_mixes_the_banks() {

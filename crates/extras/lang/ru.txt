@@ -279,3 +279,4 @@ Paintings = Живопись
 Search millions of pictures, or your Wallpaper Engine = Поиск среди миллионов изображений или в вашем Wallpaper Engine
 Surprise me = Удиви меня
 Wallpaper Engine did not start = Wallpaper Engine не запустился
+Share = Поделиться

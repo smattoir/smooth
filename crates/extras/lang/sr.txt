@@ -279,3 +279,4 @@ Paintings = Уметничке слике
 Search millions of pictures, or your Wallpaper Engine = Претражите милионе слика или свој Wallpaper Engine
 Surprise me = Изненади ме
 Wallpaper Engine did not start = Wallpaper Engine се није покренуо
+Share = Дели

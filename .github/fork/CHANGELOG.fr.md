@@ -2,6 +2,22 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.126
+
+### Corrigé
+
+- Quand deux bulles voisines se touchent sur la barre horizontale, elles forment une seule surface de verre. Les contours, reflets et ombres suivent le bord extérieur jusqu'à ce que les bulles se séparent.
+
+### Ajouté
+
+- Smart Drop propose des actions dès le dépôt de fichiers sur la barre. Convertissez les fichiers par type, relancez les échecs, créez un ZIP ou partagez le lot avec Windows. Power Rename montre les nouveaux noms et bloque les conflits avant le renommage.
+- Les espaces de travail mémorisent la disposition des fenêtres sur plusieurs écrans. Vous pouvez aussi rouvrir les applications reconnues. Si un écran manque, ses fenêtres reviennent sur l'écran principal.
+- Les modes Jeu, Travail, Cinéma et Streaming adaptent les animations, la barre et les alertes d'Opaline. Activez-les à la main ou associez-les à une application.
+- Chaque mode peut choisir une sortie audio, son volume et un micro. Focus Audio peut réduire les autres applications à 30 % de leur volume quand Discord, Teams, Zoom ou Skype utilisent le micro, même hors appel.
+- Le mode confidentiel masque les titres, les aperçus et les alertes d'Opaline. La détection du partage est partielle. Avant un partage sensible, activez-le manuellement et vérifiez l'aperçu. Les notifications Windows et les autres applications restent visibles.
+- La galerie propose sept sources, des filtres et des favoris. Steam Workshop et Coverr nécessitent vos propres clés. Associez un thème à un favori ou reprenez les couleurs du fond d'écran.
+- Quatre styles rejoignent Liquid Glass. Les codes de thème conservent aussi le choix entre Soft Clay, Aurora, Obsidian, Cyberpunk et Liquid Glass.
+
 ## 0.7.125
 
 ### Ajouté

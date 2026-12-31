@@ -19,6 +19,7 @@ smooth-platform.workspace = true
 smooth-extras.workspace = true
 serde_json.workspace = true
 windows.workspace = true
+windows-collections.workspace = true
 windows-core.workspace = true
 windows-numerics.workspace = true
 

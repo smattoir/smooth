@@ -279,3 +279,4 @@ Paintings = Målningar
 Search millions of pictures, or your Wallpaper Engine = Sök bland miljontals bilder, eller i din Wallpaper Engine
 Surprise me = Överraska mig
 Wallpaper Engine did not start = Wallpaper Engine startade inte
+Share = Dela

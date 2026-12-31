@@ -3,7 +3,7 @@
 use super::Yours;
 use smooth_core::color::Color;
 use smooth_core::config::{Border, Glass, Theme};
-use smooth_core::extras::{Bars, Corners, Outline};
+use smooth_core::extras::{Bars, Corners, Material, Outline};
 
 const BEGIN: &str = "opaline-";
 /// Another number is for another order of what follows.
@@ -11,6 +11,8 @@ const FORM: u8 = 1;
 const LONG: usize = 30;
 const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 // The place in these lists is in the codes that are out there: only add at the end.
+// Byte 27 was reserved and always zero in earlier Opaline codes.
+const MATERIALS: [Material; 5] = [Material::Classic, Material::Clay, Material::Aurora, Material::Obsidian, Material::Cyberpunk];
 const THEMES: [Theme; 3] = [Theme::Auto, Theme::Dark, Theme::Light];
 const GLASSES: [Glass; 3] = [Glass::Live, Glass::Wallpaper, Glass::Solid];
 const BORDERS: [Border; 3] = [Border::Normal, Border::Clear, Border::Off];
@@ -79,7 +81,7 @@ impl Yours {
         for c in [accent, colour(&self.second), colour(&self.liquid_tint)] {
             b.extend(c);
         }
-        b.push(0);
+        b.push(place(&MATERIALS, &self.material));
         b.extend(sum(&b));
         debug_assert_eq!(b.len(), LONG);
         write(&b)
@@ -105,6 +107,8 @@ impl Yours {
             _ => String::new(),
         };
         Some(Yours {
+            // Unknown future surfaces fall back to the original rendering.
+            material: MATERIALS.get(all[27] as usize).copied().unwrap_or_default(),
             theme: *THEMES.get(all[1] as usize)?,
             glass: *GLASSES.get(all[2] as usize)?,
             border: *BORDERS.get(all[3] as usize)?,
@@ -179,6 +183,7 @@ mod tests {
         b[..9].copy_from_slice(&[FORM, 0, 0, 0, 255, 0, 0, 0, 255]);
         b.extend(sum(&b));
         let y = Yours::from_bytes(&b).unwrap();
+        assert_eq!(y.material, Material::Classic);
         assert_eq!((y.tint, y.sheer, y.glass_vivid, y.line_width, y.accent.as_str()), (0.95, 40, 200, 6, ""));
         b[1] = 9;
         let n = sum(&b[..LONG - 2]);

@@ -67,6 +67,28 @@ pub enum Outline {
     /// A luminous liquid-glass specular rim drawn below the window.
     Glass,
 }
+/// The surface of Opaline panels, independent of the window outline.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Material {
+    #[default]
+    Classic,
+    Clay,
+    Aurora,
+    Obsidian,
+    Cyberpunk,
+}
+impl Material {
+    pub fn rounding(self) -> f32 {
+        match self {
+            Self::Cyberpunk => 0.12,
+            Self::Obsidian => 0.38,
+            Self::Aurora => 0.8,
+            _ => 1.0,
+        }
+    }
+}
+
 /// The title bars that Windows draws.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -117,6 +139,7 @@ pub struct Extras {
     pub drift: bool,
     /// Minutes without anybody there after which the bar fades; 0 for never.
     pub fade: u32,
+    pub material: Material,
     pub outline: Outline,
     /// Two colours in a thick line.
     pub blend: bool,
@@ -194,6 +217,7 @@ impl Default for Extras {
             convert_menu: true,
             drift: false,
             fade: 0,
+            material: Material::Classic,
             outline: Outline::Off,
             blend: true,
             second: String::new(),

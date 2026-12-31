@@ -101,6 +101,7 @@ enum Goal {
     Bin,
     /// The panel that makes other files of them.
     Convert,
+    SmartDrop,
 }
 
 /// A finger, and what it came down on.
@@ -441,6 +442,7 @@ impl App {
             }
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
+        self.preview_theme(spot.as_ref().map(|s| &s.act));
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
         // Pointing chooses in the switcher only after the cursor has moved.
         if self.panel() == Some(&What::Switcher) && self.switch_cursor.is_none() {
@@ -624,7 +626,7 @@ impl App {
         if matches!(slot, Slot::Bar(i) if own != Some(i)) && !self.soft && self.shown.panel.is_some() {
             return;
         }
-        if let Some(t) = s.tip.filter(|t| !t.is_empty()) {
+        if let Some(t) = s.tip.filter(|t| !self.st.extras.modes.private && !t.is_empty()) {
             // One inside it leaves it open, or nobody could reach its buttons.
             if self.soft && slot != Slot::Pop {
                 self.close(false);
@@ -2220,6 +2222,7 @@ impl App {
                 self.dropping = true;
                 self.point(n, Some((x, y)));
                 drop::hint(self.goal(n, x, y, load).map(|g| match g {
+                    Goal::SmartDrop => Hint { does: Does::Copy, text: "Smart Drop".into() },
                     Goal::Convert => Hint { does: Does::Copy, text: smooth_extras::lang::xt("Convert").into() },
                     Goal::Bin => Hint { does: Does::Move, text: tr("Recycle Bin").into() },
                     Goal::Pin(_) => Hint { does: Does::Link, text: tr("Pin to the bar").into() },
@@ -2258,7 +2261,11 @@ impl App {
             let mut before = s.page.out.spots.iter().filter(|p| along(p.r.center_point()) < at).filter_map(|p| p.act.app().cloned());
             return Some(Goal::Pin(before.next_back()));
         }
-        on?.app().filter(|id| files && apps::opens_files(id)).map(|id| Goal::Open(id.clone()))
+        if let Some(id) = on.and_then(Act::app).filter(|id| files && apps::opens_files(id)) {
+            return Some(Goal::Open(id.clone()));
+        }
+        let stash = self.st.tab == Tab::Stash && self.screens[n].surface(slot).is_some_and(|s| s.what == What::Home);
+        (files && (matches!(slot, Slot::Bar(_)) || stash)).then_some(Goal::SmartDrop)
     }
     fn recycle(&self, files: Vec<String>) {
         let name = std::path::Path::new(&files[0]).file_name().map_or(files[0].clone(), |n| n.to_string_lossy().into());
@@ -2278,6 +2285,16 @@ impl App {
         });
         self.dragged(h, load, None);
         match goal.filter(|_| !files.is_empty()) {
+            Some(Goal::SmartDrop) => {
+                self.keep(StashKind::Files(files));
+                if let (Some(n), Some(item)) = (self.index(h), self.st.stash.items.first()) {
+                    let (x, y) = self.screens[n].desktop_point(at.0, at.1);
+                    let menu = What::Menu(Menu::SmartDrop(item.id));
+                    self.cancel(Tick::Unhover);
+                    self.open_menu(menu, self.screens[n].m.id, x, y);
+                }
+                return;
+            }
             Some(Goal::Bin) => return self.recycle(files),
             Some(Goal::Convert) => return self.convert_these(None, &files),
             Some(Goal::Open(id)) => return self.open_files(id, files),

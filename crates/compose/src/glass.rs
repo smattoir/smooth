@@ -43,7 +43,8 @@ pub struct GlassStyle {
     shadow: Option<CompositionNineGridBrush>,
     shadow_reach: f32,
     /// How far it falls, and which way.
-    shadow_drop: (f32, f32),
+    pub(crate) shadow_drop: (f32, f32),
+    pub(crate) shadow_strength: f32,
     pub(crate) liquid: crate::liquid::LiquidStyle,
 }
 
@@ -65,7 +66,7 @@ impl GlassStyle {
         };
         let shadow = if strength > 0.0 { Some(make()?) } else { None };
         let drop = (reach * 0.18).round();
-        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop), liquid: Default::default() })
+        Ok(GlassStyle { backdrop, shadow_strength: strength, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop), liquid: Default::default() })
     }
 }
 
@@ -99,6 +100,10 @@ pub struct Shape {
 pub struct Glass {
     pub(crate) gfx: Rc<Gfx>,
     pub root: ContainerVisual,
+    /// Glass alone, without the icons and text. A row can share one surface.
+    pub(crate) skin: ContainerVisual,
+    pub(crate) edges: ContainerVisual,
+    pub(crate) shadow: SpriteVisual,
     pub(crate) props: CompositionPropertySet,
     pub(crate) source: crate::swell::Source,
     pub(crate) rider: Cell<bool>,
@@ -106,7 +111,6 @@ pub struct Glass {
     pub(crate) tint: SpriteVisual,
     /// Hardly a trace of white, and only while the glass is drawn anew.
     veil: SpriteVisual,
-    shadow: SpriteVisual,
     pub(crate) rim: ShapeVisual,
     pub(crate) line_geo: CompositionRoundedRectangleGeometry,
     pub(crate) overlay: (f32, f32),
@@ -160,10 +164,12 @@ impl Glass {
         let (backdrop, tint, veil) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
         veil.SetBrush(&c.CreateColorBrushWithColor(windows::UI::Color { A: 1, R: 255, G: 255, B: 255 })?)?;
         veil.SetOpacity(0.0)?;
+        let skin = c.CreateContainerVisual()?;
+        body.Children()?.InsertAtTop(&skin)?;
         for v in [&backdrop, &tint, &veil] {
             v.StartAnimation(h!("Offset"), &pos3)?;
             v.StartAnimation(h!("Size"), &size)?;
-            body.Children()?.InsertAtTop(v)?;
+            skin.Children()?.InsertAtTop(v)?;
         }
         let content = c.CreateContainerVisual()?;
         body.Children()?.InsertAtTop(&content)?;
@@ -179,15 +185,19 @@ impl Glass {
         shape.SetStrokeThickness(1.0)?;
         rim.Shapes()?.Append(&shape)?;
 
+        let edges = c.CreateContainerVisual()?;
+        edges.Children()?.InsertAtTop(&rim)?;
         let kids = root.Children()?;
         kids.InsertAtTop(&shadow)?;
         kids.InsertAtTop(&body)?;
-        kids.InsertAtTop(&rim)?;
+        kids.InsertAtTop(&edges)?;
         kids.InsertAtTop(&above)?;
         root.SetIsVisible(false)?;
         Ok(Glass {
             gfx: gfx.clone(),
             root,
+            skin,
+            edges,
             props,
             source: crate::swell::Source::new(),
             rider: Cell::new(false),

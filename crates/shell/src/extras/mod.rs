@@ -10,6 +10,8 @@ pub mod sound;
 pub mod themes;
 pub mod tray;
 pub mod walls;
+pub mod workspace;
+pub mod modes;
 
 use crate::acts::At;
 use crate::app::{file, App, Tick};
@@ -59,6 +61,8 @@ pub enum Do {
     Pad(pad::Step),
     Sign(signs::Pick),
     Walls(walls::Step),
+    Workspace(workspace::Step),
+    Mode(modes::Step),
     Convert(convert::Step),
     Themes(themes::Step),
     Sound(sound::Step),
@@ -74,6 +78,7 @@ pub enum Text {
     SoundSearch,
     /// The name of a sound.
     SoundName,
+    RenamePattern,
     /// What wallpapers are to be about.
     WallSearch,
 }
@@ -126,6 +131,8 @@ pub enum Beat {
     Files,
     /// Nobody has typed for a moment, so wallpapers are looked for.
     Seek,
+    Workspace,
+    Rename,
     /// Windows is to take over other colours.
     Colours,
     /// Poll live WASAPI VU-meters while a sound panel is visible.
@@ -148,6 +155,7 @@ pub enum News {
     Painted(smooth_extras::brush::Done),
     Walls(smooth_extras::walls::News),
     Convert(smooth_extras::convert::News),
+    Names(convert::rename::Report),
     Pointers(smooth_extras::panes::cursors::News),
     Windhawk(smooth_extras::panes::windhawk::Done),
     Sound(sound::Event),
@@ -168,6 +176,8 @@ pub struct Shows {
     pub signs: signs::Signs,
     pub pad: pad::Pad,
     pub walls: walls::Walls,
+    pub modes: modes::Session,
+    pub restoring: Option<workspace::Restore>,
     pub convert: convert::Convert,
     pub themes: themes::Themes,
     pub sound: sound::Sound,
@@ -187,8 +197,7 @@ pub struct Own {
     themes: themes::Own,
     sound: sound::Own,
     pub still: crate::overlay::still::Own,
-    /// Whether what was kept has been read, and whether it has changed since.
-    read: bool,
+    /// Whether the stored preferences have changed since loading.
     changed: bool,
     /// User clicked "Check for updates" in the bar menu; only open the popup if a newer release is found.
     asked_update: bool,
@@ -344,6 +353,8 @@ pub fn bar_menu(st: &State) -> Vec<(char, &'static str, Act)> {
         (g::BRUSH, xt("Themes"), Act::Open(What::Extra(Extra::Themes))),
         (g::MIC, xt("Soundboard"), Act::Open(What::Extra(Extra::Sound))),
         (g::PICTURE, xt("Wallpapers"), Act::Open(What::Extra(Extra::Walls))),
+        (g::SETTINGS, modes::title(), Act::Open(What::Menu(crate::state::Menu::Modes))),
+        (g::WINDOW, workspace::title(), Act::Open(What::Menu(crate::state::Menu::Workspaces))),
         (convert::SIGN, xt("Convert files"), Act::Extra(Do::Convert(convert::Step::Open))),
         ('\u{EA86}', xt("Extras"), Act::Open(What::Settings(Page::Extras))),
     ];
@@ -397,12 +408,13 @@ pub fn picture(key: &str) -> Option<Option<smooth_platform::image::Pixels>> {
 }
 
 impl App {
+    /// Privacy preferences must be available before the first overlay is painted.
+    pub fn load_extras(&mut self) {
+        self.st.extras.kept = store::load(&file(KEPT));
+        self.st.extras.pad.notes = store::load(&file(NOTES));
+    }
     /// Start and stop whatever costs something. After every painting. `lit`: the screens are on.
     pub fn mind_extras(&mut self, lit: bool) {
-        if !std::mem::replace(&mut self.extras.read, true) {
-            self.st.extras.kept = store::load(&file(KEPT));
-            self.st.extras.pad.notes = store::load(&file(NOTES));
-        }
         let x = &self.st.cfg.extras;
         keys::EMOJI.store(x.emoji && x.emoji_key && !self.run.trial && !self.run.hands_off, Relaxed);
         self.mind_look();
@@ -497,6 +509,8 @@ impl App {
             Do::Pad(s) => self.pad_step(s),
             Do::Sign(p) => self.signs_step(p),
             Do::Walls(s) => self.walls_step(s),
+            Do::Mode(s) => self.mode_action(s),
+            Do::Workspace(s) => self.workspace(s),
             Do::Convert(s) => self.convert_step(s),
             Do::Themes(s) => self.themes_step(s),
             Do::Sound(s) => self.sound_step(s),
@@ -509,6 +523,7 @@ impl App {
             News::Missing(m) => self.signs_missing(m),
             News::Painted(d) => self.signs_painted(d),
             News::Walls(n) => self.walls_told(n),
+            News::Names(r) => self.names_ready(r),
             News::Convert(n) => self.convert_told(n),
             News::Pointers(n) => self.pointers_told(n),
             News::Windhawk(d) => self.windhawk_told(d),
@@ -539,6 +554,13 @@ impl App {
             Beat::Walls => self.walls_gone(),
             Beat::Daily => self.daily_wall(),
             Beat::Files => self.take_files(),
+            Beat::Workspace => {
+                if self.st.extras.restoring.is_some() {
+                    self.windows();
+                    self.place_workspace();
+                }
+            }
+            Beat::Rename => self.check_names(),
             Beat::Seek => self.seek_walls(),
             Beat::Colours => self.tell_windows(),
             Beat::Meters => self.poll_meters(),
@@ -554,12 +576,13 @@ impl App {
             Text::SoundSearch => self.sound_search(),
             Text::SoundName => self.sound_named(text),
             Text::WallSearch => self.seek_walls(),
-            Text::Note => {}
+            Text::Note | Text::RenamePattern => {}
         }
     }
     pub fn extra_edited(&mut self, t: Text) {
         match t {
             Text::Note => self.note_edited(),
+            Text::RenamePattern => self.preview_names(),
             Text::WallSearch => self.walls_typed(),
             _ => {}
         }

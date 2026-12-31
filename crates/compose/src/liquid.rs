@@ -152,7 +152,7 @@ impl LiquidLayer {
         flare_brush.SetMappingMode(CompositionMappingMode::Absolute)?;
         shape.SetStrokeBrush(&flare_brush)?;
         flare.Shapes()?.Append(&shape)?;
-        glass.root.Children()?.InsertAbove(&flare, &glass.rim)?;
+        glass.edges.Children()?.InsertAbove(&flare, &glass.rim)?;
 
         Ok(Self { lens, bezel, glow, glow_brush, flare, flare_brush, lit: Cell::new(false), glows: Cell::new(false), scale: Cell::new(1.0), enabled: Cell::new(false) })
     }
@@ -292,11 +292,11 @@ impl LiquidLayer {
 }
 
 impl Glass {
-    /// How bright its edge is all around, and the light there that follows the pointer.
-    pub(crate) fn shines(&self) -> (f32, Option<CompositionBrush>) {
+    /// The live refracted backdrop before the per-island lens mask.
+    pub(crate) fn refraction(&self) -> Option<CompositionBrush> {
         let l = self.liquid.borrow();
-        let l = l.as_ref().filter(|l| l.enabled.get());
-        (if l.is_some() { 0.34 } else { 0.0 }, l.filter(|l| l.glows.get()).and_then(|l| l.flare_brush.cast().ok()))
+        let l = l.as_ref().filter(|l| l.enabled.get() && l.lens.IsVisible().unwrap_or(false))?;
+        l.lens.Brush().ok()?.cast::<CompositionMaskBrush>().ok()?.Source().ok()
     }
     /// For tips: glass without the bevel. Say it before `style`.
     pub fn small(&self) {

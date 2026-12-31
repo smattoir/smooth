@@ -279,3 +279,4 @@ Paintings = Maalid
 Search millions of pictures, or your Wallpaper Engine = Otsi miljonite piltide seast või oma Wallpaper Engine'ist
 Surprise me = Üllata mind
 Wallpaper Engine did not start = Wallpaper Engine ei käivitunud
+Share = Jaga

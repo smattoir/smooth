@@ -79,7 +79,7 @@ fn read(folder: &Path, v: &Value) -> Option<(Picture, PathBuf)> {
     let page = if name.bytes().all(|b| b.is_ascii_digit()) { format!("https://steamcommunity.com/sharedfiles/filedetails/?id={name}") } else { String::new() };
     let title = if word("title").is_empty() { name } else { word("title") };
     let id = format!("{OURS}{name}");
-    super::sources::plain(&id).then(|| (Picture { id, title: title.chars().take(120).collect(), by: String::new(), page }, small))
+    super::sources::plain(&id).then(|| (Picture { id, title: title.chars().take(120).collect(), by: String::new(), page, ..Default::default() }, small))
 }
 
 impl Engine {
@@ -131,6 +131,9 @@ impl Engine {
     /// Put one up. `start`: somebody has clicked on it, so Wallpaper Engine may be started for it. Returns what was there before.
     pub fn show(&self, id: &str, start: bool) -> Result<Vec<(String, String)>, Trouble> {
         let file = self.project(id).ok_or(Trouble::NotSet)?;
+        self.show_file(&file, start)
+    }
+    pub(super) fn show_file(&self, file: &Path, start: bool) -> Result<Vec<(String, String)>, Trouble> {
         // Asked while it is not there, the program that asks would stay and be it.
         let exe = match self.running() {
             Some(e) => e,
@@ -138,7 +141,7 @@ impl Engine {
             None => return Err(Trouble::Offline),
         };
         let before = self.shown();
-        self.open(&exe, &file, &before)?;
+        self.open(&exe, file, &before)?;
         Ok(before)
     }
     fn open(&self, exe: &Path, file: &Path, before: &[(String, String)]) -> Result<(), Trouble> {

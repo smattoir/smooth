@@ -1,5 +1,7 @@
 //! The panel that makes other files of the chosen ones: of pictures, sounds, films and documents. How it is done is in
 //! `smooth_extras::convert`.
+#[path = "rename.rs"]
+pub(super) mod rename;
 use super::{Beat, Do, Extra, News};
 use crate::app::{App, Tick};
 use crate::jobs::Msg;
@@ -31,9 +33,13 @@ pub const SIGN: char = '\u{E8AB}';
 
 #[derive(Clone, Debug)]
 pub enum Step {
+    Rename(Vec<String>),
+    Page(usize),
+    ApplyNames,
     /// Begin with nothing.
     Open,
     These(Vec<String>),
+    Zip(Vec<String>),
     /// Ask for files.
     Choose,
     To(To),
@@ -58,12 +64,17 @@ pub struct Convert {
     about: String,
     offers: Vec<To>,
     job: Option<Job>,
+    zipping: bool,
+    rename: Option<rename::Preview>,
+    naming: bool,
+    revision: u64,
     /// How it went with these files.
     done: Option<Outcome>,
 }
 impl Convert {
     /// `like`: the one that says which kind it is about.
     fn take(&mut self, like: Option<&str>, files: &[String]) {
+        self.rename = None;
         let first = like.and_then(kind_of).map(|k| (k, files.iter().filter(|f| kind_of(f) == Some(k)).cloned().collect::<Vec<_>>()));
         let (kind, mine) = first.or_else(|| together(files)).map_or((None, vec![]), |(k, f)| (Some(k), f));
         let left = files.len() - mine.len();
@@ -120,7 +131,12 @@ fn middle(x: &Convert) -> f32 {
 }
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let x = &st.extras.convert;
+    if x.rename.is_some() { return (660.0_f32.min(ctx.w - 40.), 422.); }
     (WIDE.min(ctx.w - 40.0), PAD * 2.0 + HEAD + GAP + middle(x) + GAP + FOOT)
+}
+
+pub fn share_label() -> &'static str {
+    xt("Share")
 }
 
 fn act(s: Step) -> Act {
@@ -129,6 +145,27 @@ fn act(s: Step) -> Act {
 /// In the menu of files that were kept, if there is anything to do with them.
 pub fn entry(files: &[String]) -> Option<(char, &'static str, Act)> {
     together(files).map(|_| (SIGN, xt("Convert"), act(Step::These(files.to_vec()))))
+}
+/// One choice per compatible group, in drop order. Unknown files still go into the ZIP.
+pub fn drop_actions(files: &[String]) -> Vec<(char, String, Act)> {
+    let mut groups: Vec<(convert::Kind, Vec<String>)> = vec![];
+    for file in files {
+        let Some(kind) = kind_of(file) else { continue };
+        if let Some((_, group)) = groups.iter_mut().find(|(k, _)| *k == kind) {
+            group.push(file.clone());
+        } else {
+            groups.push((kind, vec![file.clone()]));
+        }
+    }
+    let mut actions = vec![];
+    for (_, group) in groups {
+        let first = name(&group[0]);
+        let label = format!("{} ({}) · {first}", xt("Convert"), group.len());
+        actions.push((SIGN, label, act(Step::These(group))));
+    }
+    actions.push(('\u{E8D5}', format!("ZIP ({})", files.len()), act(Step::Zip(files.to_vec()))));
+    actions.push((g::EDIT, format!("Power Rename ({})", files.len()), act(Step::Rename(files.to_vec()))));
+    actions
 }
 /// Next to files that were kept.
 pub fn beside(ui: &mut Ui, kind: &StashKind, r: &mut Rect) {
@@ -148,19 +185,21 @@ fn name(path: &str) -> String {
 /// How it went, in a line and another one below it.
 fn told(o: &Outcome) -> (String, String) {
     let saved = many(o.made.len(), "{} file saved", "{} files saved");
+    let detail = || format!("{} · {}", name(&o.failed[0]), o.why);
     match (o.made.as_slice(), o.failed.as_slice()) {
         ([], []) => (xt("Stopped").into(), String::new()),
         ([], [one]) => (o.why.into(), name(one)),
-        ([], _) => (xt("That did not work").into(), o.why.into()),
+        ([], _) => (xt("That did not work").into(), detail()),
         ([one], []) => (xt("Done").into(), xt1("Saved as {}", name(one))),
         (_, []) => (if o.stopped { xt("Stopped") } else { xt("Done") }.into(), saved),
-        (_, bad) => (format!("{saved}, {}", many(bad.len(), "{} failure", "{} failures")), o.why.into()),
+        (_, bad) => (format!("{saved}, {}", many(bad.len(), "{} failure", "{} failures")), detail()),
     }
 }
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let x = &st.extras.convert;
+    if let Some(p) = &x.rename { return rename::draw(ui, p); }
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut top = a.cut_top(HEAD);
     ui.icon_button(top.cut_right(32.0).center(32.0, 32.0), g::CLOSE, xt("Close"), Act::Close);
@@ -243,6 +282,15 @@ fn state(ui: &mut Ui, x: &Convert, mut a: Rect) {
         return say(ui, a, xt("The originals stay as they are"), if more { xt("As a PDF all of them become one file") } else { xt("The new files come next to them") });
     };
     let (title, sub) = told(o);
+    if let Some(first) = o.failed.first() {
+        let (label, retry) = if o.failed.len() == 1 {
+            (format!("{} · {}", xt("Try again"), name(first)), act(Step::These(vec![first.clone()])))
+        } else {
+            (xt("Try again").into(), Act::Open(What::Menu(crate::state::Menu::RetryFiles(o.failed.clone()))))
+        };
+        ui.icon_button(a.cut_right(32.0).center(32.0, 32.0), g::REFRESH, &label, retry);
+        a.cut_right(4.0);
+    }
     if let Some(one) = o.made.first() {
         ui.icon_button(a.cut_right(32.0).center(32.0, 32.0), g::FOLDER, xt("Show in folder"), Act::Reveal(one.clone()));
         a.cut_right(4.0);
@@ -311,11 +359,23 @@ impl App {
     pub fn convert_step(&mut self, s: Step) {
         let x = &mut self.st.extras.convert;
         match s {
+            Step::Rename(files) => self.start_rename(files),
+            Step::ApplyNames => self.apply_names(),
+            Step::Page(page) => {
+                if let Some(p) = &mut x.rename { p.page = page; }
+                self.dirty |= topic::VIEW;
+            }
             Step::Open => {
                 x.take(None, &[]);
                 self.show_convert();
             }
             Step::These(files) => self.convert_these(None, &files),
+            Step::Zip(_) if x.zipping => self.say("Smart Drop", xt("This can take a moment")),
+            Step::Zip(files) => {
+                x.zipping = true;
+                self.say("Smart Drop", &format!("ZIP ({})", files.len()));
+                convert::compress(self.post_convert(), files);
+            }
             Step::Choose => {
                 self.close(false);
                 convert::choose(self.post_convert());
@@ -340,7 +400,19 @@ impl App {
     pub fn convert_told(&mut self, n: convert::News) {
         let seen = self.panel() == Some(&PANEL);
         let x = &mut self.st.extras.convert;
+        if matches!(n, convert::News::Archive(_)) {
+            x.zipping = false;
+        }
         match n {
+            convert::News::Archive(result) => match result {
+                Ok(path) => {
+                    self.say(xt("Done"), &xt1("Saved as {}", name(&path)));
+                    if let Some(t) = &mut self.st.toast {
+                        t.note.click = Some(Click::Open(path));
+                    }
+                }
+                Err(reason) => self.say(xt("That did not work"), &reason),
+            },
             // Somebody thought better of it. Back to what there was.
             convert::News::Files(f) if f.is_empty() => {
                 if !x.files.is_empty() {
@@ -386,6 +458,7 @@ pub fn show(st: &mut State, what: &str) {
     let job = |files: Vec<String>, kind, to, part| Some(Job { files, kind, to, part, stopping: false });
     let made = |n: usize| (0..n).map(|i| format!("C:\\Users\\Moi\\Images\\Vacances à la mer{}.jpg", if i == 0 { String::new() } else { format!(" ({i})") })).collect();
     match what {
+        "rename" | "rename-conflict" => rename::sample(st, more, what == "rename-conflict"),
         "" => {}
         "one" | "goes" | "done" => {
             x.take(None, &one);
@@ -424,9 +497,19 @@ mod tests {
         assert_eq!(said(Outcome { made: f(1), ..Default::default() }), s("Done", "Saved as 0.png"));
         assert_eq!(said(Outcome { made: f(3), ..Default::default() }), s("Done", "3 files saved"));
         assert_eq!(said(Outcome { failed: f(1), why: "Why", ..Default::default() }), s("Why", "0.png"));
-        assert_eq!(said(Outcome { made: f(2), failed: f(1), why: "Why", ..Default::default() }), s("2 files saved, 1 failure", "Why"));
+        assert_eq!(said(Outcome { made: f(2), failed: f(1), why: "Why", ..Default::default() }), s("2 files saved, 1 failure", "0.png · Why"));
         assert_eq!(said(Outcome { stopped: true, ..Default::default() }), s("Stopped", ""));
         assert_eq!(said(Outcome { made: f(2), stopped: true, ..Default::default() }), s("Stopped", "2 files saved"));
+    }
+    #[test]
+    fn smart_drop_groups_by_type_without_losing_unknown_files() {
+        let files = ["a.png", "b.mp3", "c.jpg", "d.xyz"].map(String::from);
+        let actions = drop_actions(&files);
+        assert_eq!(actions.len(), 4);
+        assert!(matches!(&actions[3].2, Act::Extra(Do::Convert(Step::Rename(v))) if v == &files));
+        assert!(matches!(&actions[0].2, Act::Extra(Do::Convert(Step::These(v))) if v == &["a.png", "c.jpg"]));
+        assert!(matches!(&actions[1].2, Act::Extra(Do::Convert(Step::These(v))) if v == &["b.mp3"]));
+        assert!(matches!(&actions[2].2, Act::Extra(Do::Convert(Step::Zip(v))) if v == &files));
     }
     #[test]
     fn everything_in_the_panel_is_within_it() {
@@ -441,6 +524,9 @@ mod tests {
             let tiles = out.spots.iter().filter(|s| matches!(s.act, Act::Extra(Do::Convert(Step::To(_))))).count();
             let x = &st.extras.convert;
             assert_eq!(tiles, if x.job.is_some() { 0 } else { x.offers.len() }, "{what}");
+            if what == "failed" {
+                assert!(out.spots.iter().any(|s| matches!(&s.act, Act::Extra(Do::Convert(Step::These(v))) if v == &x.done.as_ref().unwrap().failed)));
+            }
             let has = |label: &str| out.spots.iter().any(|s| s.label == label);
             assert_eq!(
                 [has("Stop"), has("Open"), has("Show in folder"), has("Get LibreOffice"), has("Choose files")],

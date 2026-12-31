@@ -279,3 +279,4 @@ Paintings = Picturi
 Search millions of pictures, or your Wallpaper Engine = Caută în milioane de imagini sau în Wallpaper Engine-ul tău
 Surprise me = Surprinde-mă
 Wallpaper Engine did not start = Wallpaper Engine nu a pornit
+Share = Partajează

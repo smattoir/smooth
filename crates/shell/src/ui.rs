@@ -348,6 +348,13 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     /// A shape with a faint fill: a card, a field, a key.
     pub fn plate(&self, r: Rect, radius: f32, col: Color) {
+        use smooth_core::extras::Material;
+        let material = self.st.cfg.extras.material;
+        let radius = radius * material.rounding();
+        if material == Material::Clay && self.c.edge.is_none() && !self.c.dark && radius >= 5.0 {
+            self.p.fill(rect(r.x + 1.0, r.y + 2.0, r.w, r.h), radius, self.c.rim.1.alpha(0.26));
+            self.p.stroke(r, radius, 1.0, Color::WHITE.alpha(0.76));
+        }
         plate(self.p, &self.c, r, radius, col);
     }
     /// The same for the one that is on.

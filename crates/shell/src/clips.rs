@@ -392,7 +392,7 @@ impl App {
     // A screenshot on offer.
 
     fn offer(&mut self, id: u64, p: Pixels) {
-        if !self.st.cfg.alerts.shots || self.game {
+        if self.st.extras.modes.private || !self.st.cfg.alerts.shots || self.game {
             return;
         }
         let Some(path) = self.st.stash.get(id).and_then(|i| i.face()).map(str::to_string) else { return };
@@ -482,6 +482,7 @@ impl App {
     // Dragging it into another program.
 
     pub fn take_out(&mut self, id: u64, scale: f32) {
+        if self.st.extras.modes.private { return; }
         let Some(item) = self.st.stash.get(id).cloned() else { return };
         let load = match &item.kind {
             StashKind::Text(t) | StashKind::Code { code: t, .. } => Load::Text(t.clone()),
@@ -563,6 +564,7 @@ impl App {
         }
     }
     fn hang(&mut self) {
+        if self.st.extras.modes.private { return; }
         let Some(t) = &self.taking else { return };
         for s in &mut self.screens {
             let _ = s.hold(self.motion, &t.look, t.size, t.at, t.lean);

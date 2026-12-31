@@ -4,6 +4,22 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.126
+
+### Fixed
+
+- When neighbouring bubbles touch on a horizontal bar, they form a single glass surface. Outlines, reflections and shadows follow the outer edge until the bubbles separate.
+
+### Added
+
+- Smart Drop offers actions when you drop files on the bar. Convert files by type, retry failed conversions, create a ZIP or share the selection through Windows. Power Rename previews new names and blocks conflicts before renaming.
+- Workspaces remember window layouts across monitors. You can also reopen recognised apps. If a monitor is missing, its windows move to the main display.
+- Gaming, Work, Cinema and Streaming modes adjust animations, the bar and Opaline alerts. Switch manually or link a mode to an app.
+- Each mode can select an audio output, its volume and a microphone. Focus Audio can lower other apps to 30% of their volume when Discord, Teams, Zoom or Skype use the microphone, even outside a call.
+- Privacy mode hides window titles, previews and alerts in Opaline. Sharing detection can miss some captures. Before sharing sensitive content, turn it on manually and check the preview. Windows notifications and other apps remain visible.
+- The wallpaper gallery offers seven sources, filters and favourites. Steam Workshop and Coverr require your own keys. Pair a theme with a favourite or match the wallpaper colours.
+- Four new styles join Liquid Glass. Shared theme codes now remember your choice of Soft Clay, Aurora, Obsidian, Cyberpunk or Liquid Glass.
+
 ## 0.7.125
 
 ### Added

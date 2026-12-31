@@ -279,3 +279,4 @@ Paintings = نقاشی‌ها
 Search millions of pictures, or your Wallpaper Engine = جستجو در میلیون‌ها تصویر یا Wallpaper Engine شما
 Surprise me = غافلگیرم کن
 Wallpaper Engine did not start = Wallpaper Engine اجرا نشد
+Share = اشتراک‌گذاری

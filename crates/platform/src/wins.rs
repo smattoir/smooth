@@ -446,6 +446,56 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
         true
     }
 }
+/// Window coordinates for a workspace, excluding minimized and off-desktop windows.
+pub fn workspace_bounds(h: isize) -> Option<(isize, [f32; 4], bool)> {
+    unsafe {
+        let w = hwnd(h);
+        if elsewhere(h) || IsIconic(w).as_bool() || !IsWindowVisible(w).as_bool() {
+            return None;
+        }
+        let m = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);
+        let work = work_area(m)?;
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        GetWindowPlacement(w, &mut p).ok()?;
+        let maximized = IsZoomed(w).as_bool();
+        let mut r = RECT::default();
+        GetWindowRect(w, &mut r).ok()?;
+        let mut b = from(r);
+        if maximized {
+            // Normal placement is in workspace coordinates for taskbar windows.
+            b = from(p.rcNormalPosition);
+            let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if !GetMonitorInfoW(m, &mut info).as_bool() { return None; }
+            b.x += work.x - info.rcMonitor.left as f32;
+            b.y += work.y - info.rcMonitor.top as f32;
+        }
+        let bounds = [(b.x-work.x)/work.w, (b.y-work.y)/work.h, b.w/work.w, b.h/work.h];
+        (b.w > 0. && b.h > 0.).then_some((id_of(m), bounds, maximized))
+    }
+}
+fn work_area(m: HMONITOR) -> Option<Rect> {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let ok = unsafe { GetMonitorInfoW(m, &mut info).as_bool() };
+    let area = from(info.rcWork);
+    (ok && area.w > 0. && area.h > 0.).then_some(area)
+}
+fn fitted(area: Rect, [x,y,w,h]: [f32; 4]) -> Rect {
+    let w = (w * area.w).round().clamp(120_f32.min(area.w), area.w);
+    let h = (h * area.h).round().clamp(80_f32.min(area.h), area.h);
+    rect(area.x + (x * area.w).round().clamp(0., area.w - w), area.y + (y * area.h).round().clamp(0., area.h - h), w, h)
+}
+pub fn restore_workspace(h: isize, process: u32, monitor: isize, bounds: [f32; 4], maximized: bool) -> bool {
+    if !exists(h) || pid(hwnd(h)) != process || elsewhere(h) || !bounds.iter().all(|n| n.is_finite()) { return false; }
+    let Some(area) = work_area(HMONITOR(monitor as _)) else { return false };
+    let place = fitted(area, bounds);
+    move_to(h, &Landing { monitor, seen: place, place, maximized })
+}
+#[test]
+fn workspace_fits_a_smaller_or_left_hand_screen() {
+    let area = rect(-1280., 40., 1280., 680.);
+    assert_eq!(fitted(area, [0.5, 0., 0.5, 1.]), rect(-640., 40., 640., 680.));
+    assert_eq!(fitted(area, [-0.2, 1.2, 2., 0.5]), rect(-1280., 380., 1280., 340.));
+}
 fn id_of(m: HMONITOR) -> isize {
     m.0 as isize
 }

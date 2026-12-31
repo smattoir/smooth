@@ -279,3 +279,4 @@ Paintings = Schilderijen
 Search millions of pictures, or your Wallpaper Engine = Zoek in miljoenen afbeeldingen, of in je Wallpaper Engine
 Surprise me = Verras me
 Wallpaper Engine did not start = Wallpaper Engine is niet gestart
+Share = Delen

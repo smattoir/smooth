@@ -279,3 +279,4 @@ Paintings = Dipinti
 Search millions of pictures, or your Wallpaper Engine = Cerca tra milioni di immagini o nel tuo Wallpaper Engine
 Surprise me = Sorprendimi
 Wallpaper Engine did not start = Wallpaper Engine non si è avviato
+Share = Condividi

@@ -4,6 +4,7 @@
 //! From PixelPerch, Copyright (c) 2026 Rover1218, see `LICENSE-PIXELPERCH`.
 mod desk;
 pub mod engine;
+pub mod gallery;
 pub mod sources;
 pub mod words;
 
@@ -89,6 +90,9 @@ impl Trouble {
 }
 /// What the interface is told.
 pub enum News {
+    FailedBank(usize),
+    Oriented(Place, Vec<Picture>),
+    Metadata(String, [u32; 2], u8),
     /// What there is in a section.
     Pictures(Place, Vec<Picture>),
     /// More of the same, and nothing if that was all.
@@ -126,6 +130,7 @@ struct Kept {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Listed {
+    revision: u64,
     /// On which day, in days since 1970.
     day: i64,
     words: String,
@@ -265,9 +270,15 @@ fn tidy(slots: &[Slot]) {
             }
         }
     };
-    let listed: Vec<String> = sources::ALL.iter().chain(&[Daily::Words]).flat_map(|of| read::<Listed>(&list_file(*of)).pictures).map(|p| format!("{}.jpg", p.id)).collect();
+    let mut listed: Vec<String> = sources::ALL.iter().chain(&[Daily::Words]).flat_map(|of| read::<Listed>(&list_file(*of)).pictures).map(|p| format!("{}.jpg", p.id)).collect();
+    listed.extend(gallery::stars().iter().map(|p| format!("{}.jpg", p.id)));
     // A half of a small one belongs to somebody who is fetching it.
-    remove(&folder.join("small"), &|name| !name.ends_with(".part") && !listed.iter().any(|l| l == name));
+    remove(&folder.join("small"), &|name| {
+        !name.ends_with(".part")
+            && !((gallery::remote(name) || name.starts_with("wh-"))
+                && folder.join("small").join(name).metadata().and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).is_some_and(|age| age.as_secs() < 86400))
+            && !listed.iter().any(|l| l == name)
+    });
     let elsewhere = desk::everywhere();
     remove(&folder, &|name| can_go(name, slots, &elsewhere, &folder));
 }
@@ -308,7 +319,7 @@ pub fn look(post: Post<News>, at: Place, open: Arc<AtomicBool>) {
         if let Some(p) = own {
             post(News::Small(Pick::Yours, show(&p)));
         }
-        let engine = Engine::find();
+        let engine = gallery::enabled(4).then(Engine::find).flatten();
         if engine.is_some() {
             post(News::Engine);
         }
@@ -319,7 +330,7 @@ pub fn look(post: Post<News>, at: Place, open: Arc<AtomicBool>) {
             return post(News::Looked(at, Ok(())));
         }
         let there: Vec<&Picture> = known.pictures.iter().filter(|p| small_file(&p.id).exists()).collect();
-        there.iter().for_each(|p| post(News::Small(Pick::Picture(p.id.clone()), show(&small_file(&p.id)))));
+        there.iter().for_each(|p| gallery::small(&post, p, &small_file(&p.id)));
         // What is here already does not wait for the internet.
         let here = match (&engine, at.of) {
             (Some(e), Daily::Words) if words::decent(&at.words) => engine::matching(e.all(), &at.words, &words::english(&at.words)),
@@ -343,18 +354,27 @@ pub fn look(post: Post<News>, at: Place, open: Arc<AtomicBool>) {
 }
 /// Their small pictures are used where they are.
 fn tell_small(post: &Post<News>, all: &[(Picture, PathBuf)]) {
-    all.iter().for_each(|(p, small)| post(News::Small(Pick::Picture(p.id.clone()), show(small))));
+    all.iter().for_each(|(p, small)| gallery::small(post, p, small));
 }
 /// What was found the last time.
 fn known(at: &Place) -> Listed {
-    Some(read::<Listed>(&list_file(at.of))).filter(|l| l.words == at.words).unwrap_or_default()
+    Some(read::<Listed>(&list_file(at.of))).filter(|l| l.words == at.words && l.revision == gallery::settings().revision).unwrap_or_default()
 }
 fn refresh(post: &Post<News>, at: &Place, known: &Listed, here: Vec<(Picture, PathBuf)>, open: &AtomicBool) -> Result<(), Trouble> {
-    let new = match todays(at, screen()) {
+    let (base, extra) = std::thread::scope(|s| {
+        let job = s.spawn(|| gallery::extra(at, 1, post));
+        let base = todays(at, screen());
+        (base, job.join().unwrap_or_default())
+    });
+    let mut new = match base {
         // Without the internet there is still what is here.
-        Err(_) if !here.is_empty() => Listed::default(),
+        Err(_) if !here.is_empty() || extra.iter().any(|e| !e.is_empty()) => Listed::default(),
         new => new?,
     };
+    if !open.load(Relaxed) {
+        return Ok(());
+    }
+    new.pictures = sources::weave(new.pictures, extra);
     let here: Vec<Picture> = here.into_iter().map(|h| h.0).collect();
     let all = if at.of == Daily::All { sources::weave(new.pictures.clone(), vec![here]) } else { here.into_iter().chain(new.pictures.iter().cloned()).collect() };
     if all != known.pictures {
@@ -378,8 +398,8 @@ fn fetch_small(post: &Post<News>, new: &[Picture], known: &[Picture], open: &Ato
                     if there && known.contains(p) {
                         continue;
                     }
-                    if there || fetched(&p.id, (0, 0), true).is_ok_and(|b| keep_small(&small, &b)) {
-                        post(News::Small(Pick::Picture(p.id.clone()), show(&small)));
+                    if there || gallery::thumbnail(p).is_ok_and(|b| keep_small(&small, &b)) {
+                        gallery::small(post, p, &small);
                     }
                 }
             });
@@ -396,6 +416,21 @@ fn keep_small(file: &Path, b: &[u8]) -> bool {
     }
     write_whole(file, b).is_ok()
 }
+pub fn oriented(post: Post<News>, at: Place, shape: usize, page: i64, open: Arc<AtomicBool>) {
+    thread("orientation", move || {
+        let ratio = match shape {
+            2 => "portrait",
+            3 => "21x9",
+            _ => "landscape",
+        };
+        if let Ok(items) = sources::oriented(&at, ratio, page) {
+            if open.load(Relaxed) {
+                post(News::Oriented(at, items.clone()));
+                fetch_small(&post, &items, &[], &open);
+            }
+        }
+    });
+}
 /// More of what is looked at. `page`: how often that was asked before, and once more.
 pub fn more(post: Post<News>, at: Place, page: i64, open: Arc<AtomicBool>) {
     thread("wallpapers", move || {
@@ -405,12 +440,17 @@ pub fn more(post: Post<News>, at: Place, page: i64, open: Arc<AtomicBool>) {
             // Those of the next days.
             of => sources::fetch(of, today() + page, screen),
         };
+        let extra = gallery::extra(&at, page + 1, &post);
+        if !open.load(Relaxed) {
+            return post(News::Looked(at, Ok(())));
+        }
         let done = got.map(|got| {
             let mut all = known(&at);
             let new: Vec<Picture> = got.into_iter().filter(|p| !all.pictures.iter().any(|o| o.id == p.id)).collect();
             all.pictures.extend(new.iter().cloned());
             // First, so that nobody takes the small ones for left over.
             let _ = write(&list_file(at.of), &all);
+            let new = sources::weave(new, extra);
             post(News::More(at.clone(), new.clone()));
             fetch_small(&post, &new, &[], &open);
         });
@@ -419,6 +459,7 @@ pub fn more(post: Post<News>, at: Place, page: i64, open: Arc<AtomicBool>) {
 }
 /// The pictures of a place for today. It is asked once a day, except for Bing, which has its new one at any time.
 fn todays(at: &Place, screen: (u32, u32)) -> Result<Listed, Trouble> {
+    let revision = gallery::settings().revision;
     let (day, of) = (today(), at.of);
     let known = known(at);
     if known.day == day && !known.pictures.is_empty() && of != Daily::Bing {
@@ -426,6 +467,7 @@ fn todays(at: &Place, screen: (u32, u32)) -> Result<Listed, Trouble> {
     }
     let pictures = match of {
         Daily::Words => sources::find(&at.words, 1, screen).map_err(|_| Trouble::Offline)?.0,
+        Daily::Engine if !gallery::enabled(4) => vec![],
         Daily::Engine => Engine::find().map(|e| e.all()).unwrap_or_default().into_iter().map(|a| a.0).collect(),
         _ => sources::fetch(of, day, screen).unwrap_or_default(),
     };
@@ -433,7 +475,7 @@ fn todays(at: &Place, screen: (u32, u32)) -> Result<Listed, Trouble> {
     if pictures.is_empty() && of != Daily::Words {
         return Err(Trouble::Offline);
     }
-    let new = Listed { day, words: at.words.clone(), pictures };
+    let new = Listed { revision, day, words: at.words.clone(), pictures };
     if of != Daily::Engine {
         // Without it on the disk, the next one asks again.
         let _ = write(&list_file(of), &new);
@@ -464,7 +506,7 @@ fn all_show(slots: &[Slot], file: &Path) -> bool {
 
 /// Put a picture on every screen, once the user's own is safe.
 fn put_up(id: &str, screen: (u32, u32), clicked: bool) -> Result<Kept, Trouble> {
-    if id.starts_with(engine::OURS) {
+    if id.starts_with(engine::OURS) || id.starts_with("cv-") {
         return put_up_engine(id, clicked);
     }
     let file = full(id, screen)?;
@@ -492,7 +534,8 @@ fn without_engine(kept: Kept, before: Vec<(String, String)>) -> Result<Kept, Tro
 }
 fn put_up_engine(id: &str, clicked: bool) -> Result<Kept, Trouble> {
     let kept = read_kept()?;
-    let before = Engine::find().ok_or(Trouble::NotSet)?.show(id, clicked)?;
+    let engine = Engine::find().ok_or(Trouble::NotSet)?;
+    let before = if id.starts_with("cv-") { engine.show_file(&gallery::movie(id)?, clicked)? } else { engine.show(id, clicked)? };
     let first = kept.engine.is_empty() && kept.engine_before.is_empty();
     let next = Kept { engine: id.into(), engine_before: if first { before } else { kept.engine_before.clone() }, ..kept };
     write("kept.json", &next).map_err(|_| Trouble::NotKept)?;
@@ -580,7 +623,8 @@ fn turn(of: Daily, day: i64, n: usize) -> usize {
 }
 /// Whether there was something to do.
 fn put_up_todays(at: &Place, screen: (u32, u32)) -> Result<bool, Trouble> {
-    let listed = todays(at, screen)?;
+    let mut listed = todays(at, screen)?;
+    listed.pictures.retain(|p| !gallery::remote(&p.id));
     let n = listed.pictures.len();
     // More of the same may have been added to the list, which is no reason for another one today.
     let turn = turn(at.of, today(), n.min(20));
@@ -703,6 +747,7 @@ mod tests {
     #[test]
     #[ignore]
     fn searches_find_something() {
+        smooth_core::i18n::set_language("fr");
         std::thread::scope(|s| {
             for w in ["montagne", "chat", "naruto", "voiture rouge", "nebuleuse", "elden ring", "qzxqzx"] {
                 s.spawn(move || {
