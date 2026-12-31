@@ -240,6 +240,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn leaving_the_bar_releases_the_last_island_without_another_enter() -> Result<()> {
+        use windows::Win32::System::WinRT::*;
+        let _queue = unsafe {
+            RoInitialize(RO_INIT_SINGLETHREADED)?;
+            CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?
+        };
+        win::register()?;
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.cfg.extras.wave = true;
+        st.cfg.bar.backing = Backing::Off;
+        st.cfg.bar.left.clear();
+        st.cfg.bar.right.clear();
+        st.cfg.bar.order = vec![Island::Cpu, Island::Pill, Island::Apps];
+        let monitor = Monitor { id: 1, name: String::new(), x: 0, y: 0, w: 1280, h: 220, scale: 1.0, primary: true };
+        // Keep both native windows hidden while exercising the real hover path.
+        let mut screen = Overlay::new(&Gfx::new()?, &st, &monitor, true, true)?;
+        screen.side = crate::overlay::Side::Here;
+        let motion = Motion::default();
+        screen.refresh(&st, motion, &Shown::default(), u32::MAX)?;
+        assert!(screen.water.on && screen.water.pool.is_some());
+        for i in [Island::Pill, Island::Cpu, Island::Apps] {
+            assert!(screen.berth(i).is_some());
+            screen.point_liquid(Some(screen.island(i).unwrap().center_point()));
+            screen.lift(i, true, motion);
+            assert_eq!(screen.water.over, Some(i));
+            screen.point_liquid(None);
+            screen.lift(i, false, motion);
+            assert_eq!(screen.water.over, None);
+        }
+        // A drag temporarily disables the effect. Rebuilding the row must not revive it.
+        screen.lift(Island::Pill, true, motion);
+        screen.swell(&st, motion, Some(Island::Pill))?;
+        screen.lift(Island::Pill, false, motion);
+        screen.swell(&st, motion, None)?;
+        assert!(screen.water.on && screen.water.over.is_none());
+        Ok(())
+    }
+
+    #[test]
     fn room_between_islands_is_used_up_before_anybody_moves() {
         let at = |x: f32, w: f32| rect(x, 1000.0, w, 40.0);
         // 20 free before the icons, then a neighbour, and 100 to the last one.

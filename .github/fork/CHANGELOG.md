@@ -4,6 +4,12 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.127
+
+### Fixed
+
+- Bubbles that sometimes stayed joined when the pointer left the bar now separate again, even after the content changes, a mouse button is released outside the bar or a drag ends.
+
 ## 0.7.126
 
 ### Fixed

@@ -2,6 +2,12 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.127
+
+### Corrigé
+
+- Les bulles qui restaient parfois soudées quand la souris quittait la barre se séparent à nouveau, même après un changement de contenu, un clic relâché hors de la barre ou un glisser-déposer.
+
 ## 0.7.126
 
 ### Corrigé

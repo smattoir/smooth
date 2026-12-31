@@ -189,7 +189,7 @@ impl App {
         self.last = pos;
         if self.switch_cursor.is_some() && pointer_moved(&mut self.switch_cursor, pos) && matches!(self.hover, Some((_, Slot::Sheet, _))) {
             // Re-evaluate hover if a synthetic move already cached the spot under the still cursor.
-            self.hover = None;
+            self.clear_hover();
         }
         if matches!(self.grab, Grab::Window) {
             return self.haul();
@@ -395,6 +395,20 @@ impl App {
         }
     }
 
+    /// A page swap or scroll can invalidate the hit before the next mouse leave.
+    /// Release the old surface while we still know which island was raised.
+    fn clear_hover(&mut self) {
+        let Some((w, slot, _)) = self.hover.take() else { return };
+        let Some(k) = self.index(w) else { return };
+        let _ = self.screens[k].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, None));
+        if let Slot::Bar(i) = slot {
+            self.screens[k].lift(i, false, self.motion);
+            if i == Island::Apps {
+                self.screens[k].magnify(&self.st, None, self.motion);
+            }
+        }
+    }
+
     /// The pointer is at a point of screen `n`, or has left it.
     pub fn point(&mut self, n: usize, at: Option<(f32, f32)>) {
         let win = self.screens[n].input;
@@ -418,26 +432,18 @@ impl App {
             }
             return;
         }
-        let was = std::mem::replace(&mut self.hover, hit);
-        self.media_keys();
-        // Another surface than before: that one loses its highlight.
-        if let Some((w, slot, _)) = was.filter(|w| hit.is_none_or(|h| (h.0, h.1) != (w.0, w.1))) {
-            if let Some(k) = self.index(w) {
-                let _ = self.screens[k].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, None));
-                if let Slot::Bar(i) = slot {
-                    self.screens[k].lift(i, false, self.motion);
-                }
-                if slot == Slot::Bar(Island::Apps) {
-                    self.screens[k].magnify(&self.st, None, self.motion);
-                }
-            }
+        let changed_surface = self.hover.map(|h| (h.0, h.1)) != hit.map(|h| (h.0, h.1));
+        if changed_surface {
+            self.clear_hover();
         }
+        self.hover = hit;
+        self.media_keys();
         if let Some((_, slot, place)) = hit {
             let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, place));
-            if let (Slot::Bar(i), true) = (slot, was.is_none_or(|w| (w.0, w.1) != (win, slot))) {
+            if let (Slot::Bar(i), true) = (slot, changed_surface) {
                 self.screens[n].lift(i, true, self.motion);
             }
-            if over_apps && !matches!(was, Some((w, Slot::Bar(Island::Apps), _)) if w == win) {
+            if over_apps && changed_surface {
                 self.screens[n].magnify(&self.st, at, self.motion);
             }
         }
@@ -801,17 +807,18 @@ impl App {
         let grab = std::mem::replace(&mut self.grab, Grab::None);
         win::capture(None);
         match grab {
-            Grab::Press { win, slot, place, label, window, button: b, shift, pin, .. } if win == h && b == button => {
+            // Even a cancelled click must reach point() below: leave was ignored during capture.
+            Grab::Press { win, slot, place, label, window, button: b, shift, pin, .. } if win == h && b == button => 'click: {
                 self.squeeze(n, slot, false);
                 self.feel(n, slot, place, None);
                 let hit = self.screens[n].hit(&self.st, x, y);
-                let Some((spot, from)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
+                let Some((spot, from)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { break 'click };
                 // The page may have changed in the meantime; then this is a different button.
                 if hit != Some((slot, Some(place))) || spot.label != label || window_of(&spot.act) != window {
-                    return;
+                    break 'click;
                 }
                 if pin.is_some() && !matches!(&spot.act, Act::StartTile(t) if Some(t) == pin.as_ref()) {
-                    return;
+                    break 'click;
                 }
                 let at = At { monitor, slot, from, x, y };
                 match button {
@@ -829,7 +836,7 @@ impl App {
                         let act = match (&spot.alt, slot) {
                             (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
                             (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => {
-                                let Some(icon) = self.st.tray.get(*i) else { return };
+                                let Some(icon) = self.st.tray.get(*i) else { break 'click };
                                 let pid = smooth_platform::tray::owner_pid(icon);
                                 let end = (pid != 0 && !wins::is_shell(pid)).then_some(pid);
                                 Act::Open(What::Menu(Menu::Tray(end, icon.pin_key.clone())))
@@ -884,6 +891,7 @@ impl App {
                 if let Some(n) = self.index(win) {
                     self.squeeze(n, slot, false);
                     self.feel(n, slot, place, None);
+                    self.point(n, None);
                 }
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
@@ -1194,7 +1202,7 @@ impl App {
             s.page.scroll(cx, &what, at, turn)
         });
         self.rests();
-        self.hover = None;
+        self.clear_hover();
         if matches!(self.grab, Grab::Start { .. }) {
             self.drag_pin(n, x, y);
         } else {
@@ -1736,13 +1744,13 @@ impl App {
             }
         }
         if self.hover.is_some_and(|h| swapped.contains(&(h.0, h.1))) {
-            self.hover = None;
+            self.clear_hover();
         }
         if self.panel() == Some(&What::Switcher) && self.switch_cursor.is_none() {
             // Once a window has closed, there is another one at the same place.
             let over = self.hover.and_then(|(w, s, p)| window_of(&self.screens[self.index(w)?].spot(s, p?)?.0.act));
             if over != self.st.pointed {
-                self.hover = None;
+                self.clear_hover();
             }
         }
         if std::mem::take(&mut self.focus_tray) && matches!(self.panel(), Some(What::Quick(Quick::Main) | What::Widget(Island::Tray))) && self.shown.menu.is_none() {
