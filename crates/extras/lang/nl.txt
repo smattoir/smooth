@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Kopieer de code voor e
 The code is copied. Your friend pastes it here = De code is gekopieerd. Uw vriend plakt hem hier
 There is no theme code in what you copied = Er staat geen themacode in wat u kopieerde
 From a code = Uit een code
+Icons like in a dock = Pictogrammen als in een dock
+They grow under the pointer, and their neighbours make room = Ze groeien onder de aanwijzer en de buren maken plaats
+Neighbours make room for icons that grow = Buren maken plaats voor pictogrammen die groeien
+Previews come out of their icon = Voorbeelden komen uit hun pictogram

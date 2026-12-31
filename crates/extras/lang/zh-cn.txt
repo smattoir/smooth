@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = 复制代码给朋友�
 The code is copied. Your friend pastes it here = 代码已复制。朋友在此粘贴即可
 There is no theme code in what you copied = 复制的内容中没有主题代码
 From a code = 来自代码
+Icons like in a dock = 像程序坞一样的图标
+They grow under the pointer, and their neighbours make room = 在指针下放大，相邻图标让出位置
+Neighbours make room for icons that grow = 相邻图标为放大的图标让位
+Previews come out of their icon = 预览从其图标中出现

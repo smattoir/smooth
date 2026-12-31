@@ -23,9 +23,17 @@ box-shadow:inset 0 1.2px 0 rgba(255,255,255,.55),inset 0 0 0 1px rgba(255,255,25
 .th{position:absolute;border-radius:12px;overflow:hidden}.th .ey{height:44px;bottom:10px;left:12px;right:12px;gap:3px}.pt{position:absolute;font:600 14px "Segoe UI Variable Text","Segoe UI";top:15px}
 .tile{position:absolute;left:0;top:0;width:212px;height:213px;background:url(logo.png);background-size:512px 512px}
 #fade{position:absolute;inset:0;background:#05040a;pointer-events:none}
-</style><div id=stage><canvas id=bg width=1920 height=1080></canvas><div id=cam></div><div id=over></div><div id=fade></div></div><script>
+.ic{position:absolute;left:0;top:0;pointer-events:none}.ic .sp{position:absolute;transform-origin:50% 100%}.ic img{width:100%;height:100%}
+.line{position:absolute;left:0;top:0;font-weight:650;letter-spacing:-.02em;white-space:pre;text-shadow:0 4px 40px rgba(10,4,40,.45)}.line b{position:absolute;left:0;top:0;font-weight:650;transform-origin:50% 78%}
+.op{background:linear-gradient(100deg,#8be9ff,#b9a4ff 40%,#ff9bd2 75%,#ffd0a8);-webkit-background-clip:text;color:transparent;text-shadow:none!important;filter:drop-shadow(0 4px 30px #0a042880)}
+.say{position:absolute;left:0;right:0;top:36%;text-align:center;font-weight:650;letter-spacing:-.03em;line-height:1}</style><div id=stage><canvas id=bg width=1920 height=1080></canvas><div id=cam></div><div id=over></div><div id=fade></div></div><script>
+const V=location.hash=='#v';// upright, for telephones: the same scenes, each with a camera of its own
+
 const $=(h,p=cam)=>{const d=document.createElement('div');d.innerHTML=h;const e=d.firstChild;p.appendChild(e);return e};
 const cam=document.getElementById('cam'),over=document.getElementById('over'),fade=document.getElementById('fade');
+let txt=over,wrap;if(V){for(const e of[document.documentElement,document.body]){e.style.width='1080px';e.style.height='1920px'}bg.width=1080;bg.height=1920;bg.style.width='1080px';bg.style.height='1920px';
+ wrap=document.createElement('div');wrap.style.cssText='position:absolute;left:0;top:0;width:1920px;height:1080px;perspective:2200px;transform-origin:0 0';stage.style.perspective='none';stage.insertBefore(wrap,fade);wrap.append(cam,over);txt=document.createElement('div');stage.insertBefore(txt,fade)}
+let VS=1,VX=960,VY=540;const wx=x=>V?(x-VX)*VS+540:x,wy=y=>V?(y-VY)*VS+1040:y;
 const TH=['violet','cyan','coral','mint'],ACC=['#a78bfa','#38bdf8','#ff7d5c','#2fd0b0'];
 const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t,ss=(a,b,x)=>{x=cl((x-a)/(b-a));return x*x*(3-2*x)};
 const out=(a,d,t)=>1-Math.pow(1-cl((t-a)/d),4);
@@ -36,25 +44,32 @@ const imgs=[];
 function panel(name,extra=''){const v=D.violet[name],[x,y,w,h]=v.at;
  const e=$(`<div class=g style="width:${w}px;height:${h}px;border-radius:${v.radius}px"><div class=shine></div>${TH.map((t,i)=>{const q=D[t][name];return `<div class=th_ data-i=${i} style="position:absolute;inset:0"><img src="lay/${t}/${q.file}">${q.sprites.map(s=>`<div class=sp style="left:${s.at[0]}px;top:${s.at[1]}px;width:${s.at[2]}px;height:${s.at[3]}px"><img src="lay/${t}/${s.file}"></div>`).join('')}</div>`}).join('')}<div class=edge></div></div>`);
  e.v=v;e.bx=x;e.by=y;e.w=w;e.h=h;e.s=[...e.querySelectorAll('.th_')];e.sh=e.querySelector('.shine');e.ed=e.querySelector('.edge');return e}
-let theme=0,next=0,ringT=-9,ringX=960,ringY=540,mouse=[960,900],lm=[960,900];
+const probe=$('<div style="position:absolute;left:0;top:0;width:0;height:0"></div>');let theme=0,next=0,ringT=-9,ringX=960,ringY=540,mouse=[960,900],lm=[960,900];
 function put(e,x,y,s=1,o=1,rx=0,ry=0,rz=0){if(o<=.003){e.style.display='none';return}e.style.display='';e.style.opacity=o;e.style.transform=`translate3d(${x}px,${y}px,0) scale(${s}) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg)`;
- if(!e.s)return;const cx=x+e.w/2,cy=y+e.h/2,k=ringK(cx,cy);e.s.forEach((q,i)=>{const a=i==next?k:(i==theme?1-k:0);q.style.display=a>.003?'':'none';q.style.opacity=theme==next?1:a});
+ if(!e.s)return;if(!e.sh){const k=ringK(x+e.w/2,y+e.h/2);e.s.forEach((q,i)=>{const a=i==next?k:(i==theme?1-k:0);q.style.display=a>.003?'':'none';q.style.opacity=theme==next?1:a});return}const cx=x+e.w/2,cy=y+e.h/2,k=ringK(cx,cy);e.s.forEach((q,i)=>{const a=i==next?k:(i==theme?1-k:0);q.style.display=a>.003?'':'none';q.style.opacity=theme==next?1:a});
  const mx=(lm[0]-x),my=(lm[1]-y),near=cl(1-Math.hypot(Math.max(0,-mx,mx-e.w),Math.max(0,-my,my-e.h))/420);
  e.sh.style.background=`radial-gradient(260px circle at ${mx}px ${my}px,rgba(255,255,255,${(.24+.2*cam.k)*near}),transparent)`;
  e.ed.style.background=`radial-gradient(300px circle at ${mx}px ${my}px,rgba(255,255,255,${.95*near}),rgba(255,255,255,.10))`}
 const R=()=>(ringT<0?0:2500*(1-Math.pow(1-cl(ringT/1.05),2.4)));
 const ringK=(x,y)=>theme==next?1:ss(-40,60,R()-Math.hypot(x-ringX,y-ringY));
 // words
-function words(txt,y,size,p=over){const e=$(`<div class=t style="top:${y}px;font-size:${size}px">${txt.split(' ').map(w=>`<span>${w}</span>`).join('')}</div>`,p);e.k=[...e.children];
+function words(s,y,size,vy=240,vs=112){const e=$(`<div class=t style="${V?`top:${vy}px;font-size:${vs}px;width:1000px;left:40px;white-space:normal;line-height:1.08`:`top:${y}px;font-size:${size}px`}">${s.split(' ').map(w=>`<span>${w}</span>`).join(V?'<wbr>':'')}</div>`,txt);e.k=[...e.children];
  e.at=(t,a,b,gap=.09)=>{if(t<a-.05||t>b+.4){e.style.display='none';return}e.style.display='';e.k.forEach((q,i)=>{const u=out(a+i*gap,.6,t),v=cl((t-b-i*.015)/.22);q.style.opacity=u*(1-v);q.style.filter=`blur(${(1-u)*16+v*12}px)`;q.style.transform=`translateY(${(1-u)*44-v*26}px) scale(${1+.06*(1-u)})`})};return e}
 // glass bar
 const bar=Object.keys(D.violet).filter(k=>k.startsWith('bar/')).map(k=>panel(k));bar.sort((a,b)=>a.bx-b.bx);
+const apps=bar.find(e=>e.v===D.violet['bar/apps']);const icons=$('<div class=ic></div>');icons.w=apps.w;icons.h=apps.h;icons.s=[];
+apps.s.forEach((q,i)=>{const h=document.createElement('div');h.style.cssText='position:absolute;inset:0';[...q.querySelectorAll('.sp')].forEach((x,j)=>{const a=D.violet['bar/apps'].sprites[j];x.c=a.at[0]+a.at[2]/2;x.dot=a.key.startsWith('dot:');h.appendChild(x)});q.querySelector('img').style.opacity=0;icons.appendChild(h);icons.s.push(h)});
+const APP=D.violet['bar/apps'].sprites.map((a,j)=>({a,j})).filter(o=>!o.a.key.startsWith('dot:')).map(o=>({j:o.j,c:o.a.at[0]+o.a.at[2]/2}));
+const NAME=['Start','Explorer','Notepad','Calculator','Paint','Terminal','Microsoft Edge','Notes','Settings'];
+const tip=$('<div class=g style="height:34px;border-radius:17px;padding:0 15px;line-height:33px;font:600 14px/33px Segoe UI Variable Text,Segoe UI;white-space:nowrap"></div>');
+// The same sums as in the program: crates/compose/src/swell.rs
+const N=(u,r)=>Math.max(0,1-Math.abs(u)/r),aside=(u,r,m)=>{const n=N(u,r);return Math.sign(u)*m*r*(.5-n*n*n+n*n*n*n/2)},grown=(u,r,m)=>{const n=N(u,r);return 1+m*n*n*(3-2*n)};
 const order=e=>Math.abs(e.bx+e.w/2-1108)/900;
 const eq=n=>Array.from({length:n},()=>'<u></u>').join('');
-function win(title,grad,n){const e=$(`<div class=w style="width:760px;height:500px"><div class=bar><i></i>${title}<b>–▢×</b></div><div class=art style="background:${grad}"><div class=ey>${eq(n)}</div></div><div class=edge style="padding:3px"></div></div>`);e.u=[...e.querySelectorAll('u')];e.ed=e.querySelector('.edge');return e}
+function win(title,grad,n){const e=$(`<div class=w style="width:760px;height:500px"><div class=bar><i></i>${title}<b>–▢×</b></div><div class=art style="background:${grad}"><div class=ey>${eq(n)}</div></div><div class=edge style="padding:3px"></div></div>`);const y=$('<div class=say></div>',e.querySelector('.art'));y.style.top='24%';e.say=y;e.u=[...e.querySelectorAll('u')];e.ed=e.querySelector('.edge');return e}
 const G1='radial-gradient(90% 90% at 20% 10%,#5ee7ff,transparent 60%),radial-gradient(90% 90% at 85% 30%,#a56bff,transparent 60%),#1a1050',G2='radial-gradient(90% 90% at 80% 10%,#ffb36b,transparent 60%),radial-gradient(90% 90% at 15% 60%,#ff5f8f,transparent 60%),#3a0f2c';
 const w1=win('Aurora live',G1,28),w2=win('Night radio',G2,28);
-const themes=panel('themes-shared'),start=panel('start'),quick=panel('quick'),home=panel('home'),board=panel('soundbar'),music=panel('pill-music');
+const themes=panel('themes-shared'),board=panel('soundbar'),music=panel('pill-music');
 const prev=$(`<div class=g style="width:530px;height:200px;border-radius:24px"><div class=pt style="left:24px">Aurora live</div><div class=pt style="left:282px">Night radio</div><div class=th id=a1 style="left:20px;top:46px;width:236px;height:134px;background:${G1}"><div class=ey>${eq(20)}</div></div><div class=th id=a2 style="left:276px;top:46px;width:236px;height:134px;background:${G2}"><div class=ey>${eq(20)}</div></div></div>`);
 prev.u1=[...prev.querySelectorAll('#a1 u')];prev.u2=[...prev.querySelectorAll('#a2 u')];
 const lv=$(`<div class=g id=lv style="width:268px;height:44px;border-radius:22px"><svg width=24 height=24 viewBox="0 0 24 24" fill=none stroke=#fff stroke-width=1.6><circle cx=12 cy=12 r=9 /><ellipse cx=12 cy=12 rx=4 ry=9 /><path d="M3 12h18"/></svg><div class=tr><div class=fi></div></div><em></em></div>`);
@@ -62,14 +77,20 @@ const CODE='opaline-AQEAAS8DAgIFDkGbAjJOAv9P2AIn4P8COL34AAWW';
 const chip=$(`<div class="g chip"></div>`,over);
 const cur=$(`<svg class=cur viewBox="0 0 24 24"><path d="M4 2l15 11.2-6.9.9 3.9 7-2.9 1.5-3.8-7.1L4 20z" fill="#fff" stroke="#1118" stroke-width="1"/></svg>`,over);
 const tiles=[[28,28],[268,28],[28,268],[268,268]].map(([x,y])=>{const e=$('<div class=tile></div>',over);e.style.backgroundPosition=`-${x}px -${y}px`;return e});
-const T={a:words('Your taskbar.',430,150),b:words('Now in liquid glass.',400,128),c:words('It follows your pointer.',330,104),d:words('One click changes everything.',84,84),e:words('Send your theme to a friend.',150,92),
- f:words('Same browser. Two windows.',60,84),g:words('Two volumes.',60,84),h:words('Your sounds, above the bar.',170,92),i:words('Start.',430,150),j:words('Settings.',430,150),k:words('Your day.',430,150),
- l:words('Smooth Opaline',610,120),m:words('Free and open source, for Windows 11',765,42),n:words('github.com/smattoir/smooth',842,36),o:words('A fork of Smooth by fursonek',1000,24)};
-for(const q of [T.i,T.j,T.k])q.style.left='-420px';T.m.style.fontWeight=T.n.style.fontWeight=T.o.style.fontWeight=500;T.m.style.letterSpacing=T.n.style.letterSpacing=T.o.style.letterSpacing='-.005em';T.o.style.color='#ffffffa0';
+const T={c:words('It moves with you.',300,112),d:words('One click changes everything.',84,84),e:words('Send your theme to a friend.',150,92,200),f:words('Same browser. Two volumes.',60,84,150),h:words('Your sounds, above the bar.',170,92),
+ l:words('Smooth Opaline',610,120,1070,124),m:words('Free and open source, for Windows 11',765,42,1235,48),n:words('github.com/smattoir/smooth',842,36,1318,44),o:words('A fork of Smooth by fursonek',1000,24,1640,30)};
+const SHOW=[['start','Start.',1.25,0],['search:timer 10','Search.',1.15,1],['switcher:0','Alt+Tab.',.98,2],['quick','Settings.',1.72,3],['signs','Emojis.',1.18,0],['weather','Weather.',1.7,1],['calendar','Your day.',1.55,2],['lyrics','Lyrics.',1.06,0]].map(([n,w,z,th],i)=>{const p=panel(n),q=words(w,430,140,270,170);if(!V)q.style.left='-500px';return{p,q,z,th,d:28+i}});
+const sw=SHOW[2];sw.more=[1,2].map(k=>panel('switcher:'+k));sw.ps=[sw.p,...sw.more];
+sw.ps.forEach((p,k)=>{const v=D.violet['switcher:'+k];v.windows.forEach((o,n)=>{const c=[['#5ee7ff','#a56bff','#1a1050'],['#ffb36b','#ff5f8f','#3a0f2c'],['#2fd0b0','#a6e86a','#06322d'],['#8b7bff','#38bdf8','#0b1440'],['#ffd0a8','#ff7d5c','#401424'],['#b9a4ff','#e58ad6','#241046']][n];$(`<div style="position:absolute;left:${o.at[0]}px;top:${o.at[1]}px;width:${o.at[2]}px;height:${o.at[3]}px;border-radius:9px;background:radial-gradient(90% 90% at 20% 10%,${c[0]},transparent 60%),radial-gradient(90% 90% at 90% 30%,${c[1]},transparent 60%),${c[2]}"><div style="position:absolute;left:14%;top:26%;width:46%;height:9%;border-radius:9px;background:#ffffffb0"></div><div style="position:absolute;left:14%;top:44%;width:62%;height:6%;border-radius:9px;background:#ffffff58"></div><div style="position:absolute;left:14%;top:57%;width:52%;height:6%;border-radius:9px;background:#ffffff58"></div></div>`,p)});
+ if(v.ring){const [x,y,w,h,q]=v.ring;$(`<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${q}px;box-shadow:inset 0 0 0 2.5px #ffb39b"></div>`,p)}});
+// The sentence at the start: every letter is an icon.
+function line(txt,size,y){const e=$('<div class=line></div>',over);e.style.fontSize=size+'px';const m=document.createElement('canvas').getContext('2d');m.font=`650 ${size}px "Segoe UI Variable Display","Segoe UI"`;m.letterSpacing=(-.02*size)+'px';e.l=[...txt].map((c,i)=>{const b=document.createElement('b');b.textContent=c;e.appendChild(b);const x=m.measureText(txt.slice(0,i)).width,w=m.measureText(txt.slice(0,i+1)).width-x;return{b,x,w}});e.w=m.measureText(txt).width;e.y=y;return e}
+const s1=line('Your taskbar is ',150,430),s2=line('flat.',150,430),s3=line('glass.',150,430);s3.l.forEach((o,i)=>{o.b.className='op';o.b.style.backgroundSize='700% 100%';o.b.style.backgroundPosition=(i*19)+'% 0'});
+T.m.style.fontWeight=T.n.style.fontWeight=T.o.style.fontWeight=500;T.m.style.letterSpacing=T.n.style.letterSpacing=T.o.style.letterSpacing='-.005em';T.o.style.color='#ffffffa0';
 // silk
-const gl=bg.getContext('webgl',{preserveDrawingBuffer:true});const fs=`precision highp float;uniform float t,r,dim,z;uniform vec2 c,off;uniform vec3 A[4],B[4];
+const gl=bg.getContext('webgl',{preserveDrawingBuffer:true});const fs=`precision highp float;uniform float t,r,dim,z;uniform vec2 c,off,sz;uniform vec3 A[4],B[4];
 vec3 pal(vec3 p0,vec3 p1,vec3 p2,vec3 p3,float a,float b,float h){vec3 k=mix(p0,p1,smoothstep(.1,.75,a));k=mix(k,p2,smoothstep(.35,.95,b));return k+p3*h;}
-void main(){vec2 f=vec2(gl_FragCoord.x,1080.-gl_FragCoord.y);vec2 u=(f-vec2(960,540))/z/1080.+off;float s=t*.10;
+void main(){vec2 f=vec2(gl_FragCoord.x,sz.y-gl_FragCoord.y);vec2 u=(f-sz*.5)/z/1080.+off;float s=t*.10;
 vec2 q=u*1.15+vec2(sin(u.y*2.1+s*2.)*.35,cos(u.x*1.7-s*1.6)*.35);q+=vec2(sin(q.y*3.1-s*2.3),cos(q.x*2.7+s*1.9))*.22;q+=vec2(sin(q.y*5.3+s*3.),cos(q.x*4.9-s*2.))*.08;
 float a=.5+.5*sin(q.x*2.6+q.y*1.7+s*2.),b=.5+.5*cos(q.y*3.2-q.x*1.4-s*1.7),l=q.x*3.3-q.y*4.1+sin(q.x*3.)*1.2;float h=pow(.5+.5*sin(l*1.6),9.)*.5+pow(.5+.5*sin(l*3.1+1.),18.)*.35;
 float d=length(f-c)-r;float k=1.-smoothstep(-30.,30.,d);vec3 o=mix(pal(A[0],A[1],A[2],A[3],a,b,h),pal(B[0],B[1],B[2],B[3],a,b,h),k);o+=exp(-d*d/2600.)*step(1.,r)*vec3(.55);
@@ -81,39 +102,57 @@ const P=[['#1b1147','#6d4cf0','#e58ad6','#b9a4ff'],['#06204a','#1f8fe8','#7de3ea
 const beat=t=>Math.pow(1-((t*2)%1),2.2);
 function bars(us,t,v,amp,seed){us.forEach((u,i)=>{const n=us.length,x=i/n;const h=(.25+.75*Math.abs(Math.sin(t*5.1+i*1.7+seed)*Math.sin(t*3.3+i*.61+seed*2)))*(.55+.45*beat(t+x*.12));u.style.height=(4+amp*v*h)+'px';u.style.opacity=.35+.6*v})}
 // Which theme when: [time, theme, x, y]. The clicks land on the beat.
-const SW=[[10,1,0,0],[11,2,0,0],[12,3,0,0],[13,0,0,0]].map(a=>a);
-const PX=590,PY=214,CARD=[[459,111],[459,260],[636,260],[280,260]];SW.forEach((s,i)=>{s[2]=PX+CARD[i][0];s[3]=PY+CARD[i][1]});SW.push([16,2,1440,560],[17.5,0,960,540],[29,1,960,1040],[30,3,1800,1040],[31,0,960,1040]);
+const SW=[[10,1,0,0],[11,2,0,0],[12,3,0,0],[13,0,0,0]];
+const PX=590,PY=214,CARD=[[459,111],[459,260],[636,260],[280,260]];SW.forEach((s,i)=>{s[2]=PX+CARD[i][0];s[3]=PY+CARD[i][1]});SW.push([16,2,V?960:1440,V?800:560],[17.5,0,960,540],[29,1,1330,515],[30,2,1330,515],[31,3,1330,515],[32,0,1330,515],[33,1,1330,515],[34,2,1330,515],[35,0,1330,515]);
 // The wheel: how loud the first window is.
 const VOL=t=>{let v=80;for(let i=0;i<7;i++)v-=10*out(20+i*.2,.16,t);for(let i=0;i<5;i++)v+=10*out(22.3+i*.13,.13,t);return v};
 function path(ps,t){let a=ps[0];for(const b of ps){if(t<b[0]){const k=io(a[0],b[0],t);const d=Math.sin(k*3.1416)*24;return[mix(a[1],b[1],k)+d*.4,mix(a[2],b[2],k)-d]}a=b}return[a[1],a[2]]}
-const MO=[[4,300,1200],[5.1,420,735],[6.4,1000,690],[7.6,1500,722],[8.4,1300,1000],[9.2,SW[0][2]+60,SW[0][3]+120],[9.85,SW[0][2],SW[0][3]],[10.25,SW[0][2],SW[0][3]],[10.85,SW[1][2],SW[1][3]],[11.25,SW[1][2],SW[1][3]],[11.85,SW[2][2],SW[2][3]],[12.25,SW[2][2],SW[2][3]],[12.85,SW[3][2],SW[3][3]],[13.4,SW[3][2],SW[3][3]],[14,900,1300],[18.4,1300,1200],[19.5,832,830],[23.4,836,834],[23.9,900,1300],[24,1000,1300],[24.8,905,664],[25.1,905,664],[25.4,1150,664],[25.6,1150,664],[25.9,905,760],[26.1,905,760],[26.4,1150,760],[27.3,1155,765],[28,1300,1300]];
-const CLICK=[10,11,12,13,25,25.5,26,26.5];
-window.go=t=>{
+const MO=[[-3,-60,760],[-2,200,560],[-.2,1330,525],[.35,1470,530],[1,1475,560],[2.4,1500,760],[3.7,600,694],[4.1,600,694],[5.6,1336,698],[5.9,1336,698],[7.0,700,692],[7.2,700,692],[7.7,1128,694],[8.15,1128,694],[8.5,1200,900],[9.2,SW[0][2]+60,SW[0][3]+120],[9.85,SW[0][2],SW[0][3]],[10.25,SW[0][2],SW[0][3]],[10.85,SW[1][2],SW[1][3]],[11.25,SW[1][2],SW[1][3]],[11.85,SW[2][2],SW[2][3]],[12.25,SW[2][2],SW[2][3]],[12.85,SW[3][2],SW[3][3]],[13.4,SW[3][2],SW[3][3]],[14,900,1300],[18.4,1300,1200],[19.5,832,830],[23.4,836,834],[23.9,900,1300],[24,1000,1300],[24.8,905,664],[25.1,905,664],[25.4,1150,664],[25.6,1150,664],[25.9,905,760],[26.1,905,760],[26.4,1150,760],[27.3,1155,765],[28,1300,1300]];
+const CLICK=[.5,7.8,10,11,12,13,25,25.5,26,26.5];
+// upright: from when, how long, how large, and which place is in the middle
+const VC=[[-9,1,.61,960,505],[.9,1,.61,960,720],[3.1,1,.93,960,640],[7.9,.7,1.35,960,575],[13.5,.6,1.02,960,560],[17.5,.6,.9,960,330],[23.5,.6,1.4,960,690],[35.85,.2,1,960,630]];
+window.go=TT=>{const t=TT-4;
  theme=0;next=0;ringT=-9;for(const s of SW)if(t>=s[0]){theme=next;next=s[1];ringT=t-s[0];ringX=s[2];ringY=s[3]}if(ringT>1.05){theme=next}
  mouse=path(MO,t);
- cam.k=io(3.8,5,t)*(1-io(7.3,8.5,t));
- let z=1,ox=0,oy=0,rx=0,ry=0;const cz=io(3.8,5,t)*(1-io(7.3,8.5,t));
- z=1+1.15*cz;const fx=mix(1108,1290,ss(4.5,7.5,t));ox=(960-fx*z)*cz+(1-z)*960*(1-cz);oy=(700-1049*z)*cz+(1-z)*540*(1-cz);rx=16*cz;ry=mix(-9,8,ss(4.5,7.6,t))*cz;
- const push=1+.016*beat(t)*(t>8&&t<32?1:0)*.35;z*=push;ox+=(1-push)*960;oy+=(1-push)*540;
+ if(V){let a=VC[0];for(const b of VC){if(t>=b[0]){const k=io(b[0],b[0]+b[1],t);a=[0,0,mix(a[2],b[2],k),mix(a[3],b[3],k),mix(a[4],b[4],k)]}}[,,VS,VX,VY]=a;
+  if(t>=27.72&&t<35.92){const o=SHOW[Math.min(7,Math.max(0,Math.floor(t-28+.04)))];if(t>=27.96){VX=1330;VY=515;VS=Math.min(1.5,980/(o.p.w*o.z),1130/(o.p.h*o.z))}}
+  wrap.style.transform=`translate(${wx(0)}px,${wy(0)}px) scale(${VS})`}
+ 
+ let z=1,ox=0,oy=0,rx=0,ry=0;const cz=io(3.1,4.1,t)*(1-io(7.9,8.7,t));cam.k=cz;
+ z=1+1.15*cz;const fx=1383;ox=(960-fx*z)*cz+(1-z)*960*(1-cz);oy=(700-1049*z)*cz+(1-z)*540*(1-cz);rx=16*cz;ry=mix(-7,7,ss(3.6,7.9,t))*cz;
+ const push=1+.016*beat(t)*(t>4&&t<36?1:0)*.35;z*=push;ox+=(1-push)*960;oy+=(1-push)*540;
  lm=[(mouse[0]-ox)/z,(mouse[1]-oy)/z];cam.style.transform=`translate(${ox}px,${oy}px) scale(${z}) translate(1108px,1049px) rotateX(${rx}deg) rotateY(${ry}deg) translate(-1108px,-1049px)`;
+ // The bar is seen at an angle: look for the place on it that is right under the pointer.
+ if(cz>.02){for(let i=0;i<4;i++){const at=x=>{probe.style.transform=`translate(${x}px,1049px)`;return probe.getBoundingClientRect().left},a=at(lm[0]),b=at(lm[0]+20);lm[0]+=cl((wx(mouse[0])-a)/(b-a)*20/400,-1,1)*400}}
  // wallpaper
- gl.uniform1f(U('t'),t+4);gl.uniform1f(U('r'),theme==next?0:R());gl.uniform2f(U('c'),ringX,ringY);gl.uniform2f(U('off'),t*.012-ry*.004,cz*.08);gl.uniform1f(U('z'),1+.35*cz+.02*beat(t)*(t>2&&t<32?1:0));
- const dim=mix(.0,1,ss(0,2.2,t))*mix(1,.62,ss(32,33,t))*(1-.25*ss(13.6,14.2,t)*(1-ss(17.6,18,t)));gl.uniform1f(U('dim'),dim);gl.uniform3fv(U('A'),P[theme]);gl.uniform3fv(U('B'),P[next]);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.uniform1f(U('t'),t+4);gl.uniform2f(U('sz'),bg.width,bg.height);gl.uniform1f(U('r'),theme==next?0:R()*VS);gl.uniform2f(U('c'),wx(ringX),wy(ringY));gl.uniform2f(U('off'),t*.012-ry*.004,cz*.08);gl.uniform1f(U('z'),1+.35*cz+.02*beat(t)*(t>1&&t<36?1:0));
+ const dim=mix(.10,.42,ss(-3.6,-1,t))*(1-ss(.5,1.2,t))+ss(.5,1.2,t)*mix(1,.62,ss(36,37,t))*(1-.25*ss(13.6,14.2,t)*(1-ss(17.6,18,t)));gl.uniform1f(U('dim'),dim);gl.uniform3fv(U('A'),P[theme]);gl.uniform3fv(U('B'),P[next]);gl.drawArrays(gl.TRIANGLES,0,3);
  // the bar pours out of the middle
- bar.forEach(e=>{const d=2+order(e)*.42,k=sp(d,t,1.7,.6),o=out(d,.25,t)*(1-ss(32,32.4,t)),hop=(e.v===D.violet['bar/pill']?1:0);const away=ss(13.6,14.1,t)*(1-ss(17.7,18.2,t))*150+ss(32,32.6,t)*140;
-  put(e,mix(1108-e.w/2,e.bx,k),e.by+away+(1-k)*60,mix(.55,1,k),o*(away>140?0:1))});
- T.a.at(t,.55,1.95);T.b.at(t,2.3,3.7);T.c.at(t,4.9,7.2);T.d.at(t,8.5,13.4);T.e.at(t,14.1,17.4);T.f.at(t,18.3,20.9);T.g.at(t,21.2,23.5);T.h.at(t,24.2,27.4);T.i.at(t,28.05,28.85);T.j.at(t,29.05,29.85);T.k.at(t,30.05,31.7);
- T.l.at(t,33,99);T.m.at(t,33.7,99,.05);T.n.at(t,34.3,99);T.o.at(t,34.9,99,.04);
+ const wk=ss(3.7,4.1,t)*(1-ss(7.95,8.3,t)),r=126,m=1.05*wk,lx=lm[0]-apps.bx,L=aside(-lx,r,m),Rr=aside(apps.w-lx,r,m);
+ bar.forEach(e=>{const d=.55+order(e)*.42,k=sp(d,t,1.7,.6),o=out(d,.25,t)*(1-ss(36,36.4,t));const away=ss(13.6,14.1,t)*(1-ss(17.7,18.2,t))*150+ss(36,36.6,t)*140;
+  const side=e===apps?0:e.bx<apps.bx?L:Rr;const X=mix(1108-e.w/2,e.bx,k)+side,Y=e.by+away+(1-k)*60,S=mix(.55,1,k),O=o*(away>140?0:1);
+  if(e===apps){const W=apps.w+Rr-L;e.style.width=W+'px';const w0=e.w;e.w=W;put(e,X+L,Y,S,O);e.w=w0;put(icons,X,Y,S,O);
+   const hop=u=>u>0&&u<1.1?Math.abs(Math.sin(u/.55*Math.PI))*18*(1-u*.35):0;
+   icons.s.forEach(h=>[...h.children].forEach(x=>{const u=x.c-lx,z=x.dot?1:grown(u,r,m);const ed=!x.dot&&Math.abs(x.c-APP[6].c)<1;const pr=ed?1-.2*Math.max(0,1-Math.abs(t-7.8)/.12):1;x.style.transform=`translate(${aside(u,r,m)}px,${ed?-hop(t-7.9):0}px) scale(${z*pr})`}))}
+  else put(e,X,Y,S,O)});
+ {let b=0;APP.forEach((a,i)=>{if(Math.abs(a.c-lx)<Math.abs(APP[b].c-lx))b=i});tip.textContent=NAME[b];const w=tip.offsetWidth||90;const u=APP[b].c-lx,near=N(u,60);put(tip,apps.bx+lx+(u+aside(u,r,m))*.55-w/2,apps.by-66,1,wk*ss(0,.4,near)*ss(4.1,4.4,t))}
+ // the sentence
+ {const all=s1.w+s2.w,x0=960-all/2,k=ss(-2.2,-1.6,t)*(1-ss(.9,1.4,t)),go=ss(2.1,3.2,t),R2=330,M=.55*k,mx=mouse[0]-x0;
+  const draw=(e,ox,on,pop)=>{if(on<=.003){e.style.display='none';return}e.style.display='';e.style.opacity=on;e.l.forEach((o,i)=>{const c=ox+o.x+o.w/2-mx,a=out(-3.6+(ox+o.x)/all*.8,.7,t);const f=cl(go*1.5-(ox+o.x)/all*.5),f3=f*f*(3-2*f);const tx=x0+ox+o.x+aside(c,R2,M),ty=e.y;const X=mix(tx,300+(ox+o.x)/all*1400,f3),Y=mix(ty,960,f3);
+   o.b.style.transform=`translate(${X}px,${Y+(1-a)*30}px) scale(${grown(c,R2,M)*mix(1,.12,f3)*(pop?pop(i):1)})`;o.b.style.opacity=a*(1-ss(.72,1,f))})};
+  draw(s1,0,t<3.3?1:0);draw(s2,s1.w,t<.5?1:1-ss(.5,.62,t));draw(s3,s1.w,t>.5&&t<3.3?1:0,i=>mix(.2,1,sp(.5+i*.035,t,2.1,.5)))}
+ T.c.at(t,4.05,7.8);T.d.at(t,8.5,13.4);T.e.at(t,14.1,17.4);T.f.at(t,18.3,23.5);T.h.at(t,24.2,27.4);
+ T.l.at(t,37,99);T.m.at(t,37.7,99,.05);T.n.at(t,38.3,99);T.o.at(t,38.9,99,.04);
  // themes
  {const a=sp(8.4,t,1.8,.68),q=ss(13.55,13.85,t);let dip=0;for(let i=0;i<4;i++){const u=t-10-i;if(u>0&&u<.5)dip=Math.sin(u/.5*3.14)*.012}put(themes,PX,PY+(1-a)*160+q*60,mix(.8,1,a)-dip-q*.08,out(8.4,.3,t)*(1-q))}
  // sending: two desktops
  {const a=sp(14,t,1.7,.7),q=ss(17.5,17.85,t),o=out(14,.35,t)*(1-q);const br=t>16.02?P2(t):0;
-  desk1.style.display=desk2.style.display=o>.01?'':'none';desk1.style.opacity=desk2.style.opacity=o;desk1.style.transform=`translate(${mix(-300,190,a)}px,${360-q*40}px) perspective(1800px) rotateY(${16-4*a}deg)`;desk2.style.transform=`translate(${mix(1920,1030,a)}px,${360-q*40}px) perspective(1800px) rotateY(${-16+4*a}deg)`;
+  desk1.style.display=desk2.style.display=o>.01?'':'none';desk1.style.opacity=desk2.style.opacity=o;desk1.style.transform=`translate(${V?mix(-300,610,a):mix(-300,190,a)}px,${(V?130:360)-q*40}px) perspective(1800px) rotateY(${16-4*a}deg)`;desk2.style.transform=`translate(${V?mix(1520,610,a):mix(1920,1030,a)}px,${(V?610:360)-q*40}px) perspective(1800px) rotateY(${-16+4*a}deg)`;
   d2b.style.clipPath=`circle(${t>16?900*out(16,.9,t):0}px at 50% 50%)`;
   const n=Math.round(CODE.length*cl((t-14.5)/.7)),f=io(15.25,16,t);chip.textContent=CODE.slice(0,n)||' ';const co=out(14.4,.25,t)*(1-ss(15.93,16.05,t));put(chip,0,0,1,co);
-  if(co>.003){const w=chip.offsetWidth,s=mix(1,.35,ss(.55,1,f));chip.style.transform=`translate(${mix(960-w/2,1440-w/2,f)}px,${mix(840,555,f)-Math.sin(f*3.14)*190}px) scale(${s}) rotateZ(${Math.sin(f*3.14)*5}deg)`}}
+  if(co>.003){const w=chip.offsetWidth,s=mix(1,.35,ss(.55,1,f));chip.style.transform=`translate(${mix(960-w/2,(V?960:1440)-w/2,f)}px,${V?mix(20,770,f):mix(840,555,f)-Math.sin(f*3.14)*190}px) scale(${s}) rotateZ(${Math.sin(f*3.14)*5}deg)`}}
  // two windows, two volumes
- {const v=VOL(t)/80,q=ss(23.55,23.9,t);[[w1,170,18.0,v,1],[w2,990,18.12,1,5]].forEach(([w,x,d,vv,sd])=>{const a=sp(d,t,1.8,.7);put(w,x,190+(1-a)*220+q*60,mix(.86,1,a),out(d,.3,t)*(1-q));bars(w.u,t,vv,185,sd);w.ed.style.background=`linear-gradient(120deg,${ACC[0]},#ff9bd2,#6fd6ff)`;w.style.filter=w===w1?`brightness(${.55+.45*v}) saturate(${.5+.5*v})`:''});
+ {const v=VOL(t)/80,q=ss(23.55,23.9,t);[[w1,V?580:170,18.0,v,1],[w2,V?580:990,18.12,1,5]].forEach(([w,x,d,vv,sd])=>{const a=sp(d,t,1.8,.7);w.say.style.fontSize=(34+150*vv)+'px';w.say.textContent=vv>.45?'Loud':'Quiet';w.say.style.opacity=.55+.45*vv;put(w,x,(V&&w===w1?-332:190)+(1-a)*220+q*60,mix(.86,1,a),out(d,.3,t)*(1-q));bars(w.u,t,vv,185,sd);w.ed.style.background=`linear-gradient(120deg,${ACC[0]},#ff9bd2,#6fd6ff)`;w.style.filter=w===w1?`brightness(${.55+.45*v}) saturate(${.5+.5*v})`:''});
   const a=sp(18.9,t,2,.68);put(prev,710,770+(1-a)*90+q*40,mix(.85,1,a),out(18.9,.25,t)*(1-q));bars(prev.u1,t,v,40,1);bars(prev.u2,t,1,40,5);
   const h=ss(19.3,19.5,t)*(1-q);a1.style.boxShadow=`0 0 0 ${3*h}px #fff`;
   const l=sp(20,t,2.2,.7),lo=out(20,.2,t)*(1-ss(23.45,23.7,t));put(lv,826,708+(1-l)*30,mix(.8,1.55,l),lo);lv.querySelector('.fi').style.cssText=`width:${VOL(t)}%;background:${ACC[0]}`;lv.querySelector('em').textContent=Math.round(VOL(t))+'%'}
@@ -121,13 +160,14 @@ window.go=t=>{
  {const a=sp(24,t,1.8,.66),q=ss(27.5,27.8,t);let dip=0;for(const c of [25,25.5,26,26.5]){const u=t-c;if(u>0&&u<.3)dip=Math.sin(u/.3*3.14)*.03}put(board,776,560+(1-a)*160+q*60,mix(1.2,1.85,a)-dip-q*.1,out(24,.3,t)*(1-q));
   pops.forEach((p,i)=>{const c=25+i*.5,u=(t-c)/.7;if(u<=0||u>=1){p.style.display='none';return}p.style.display='';const s=60+900*(1-Math.pow(1-u,3));p.style.cssText=`position:absolute;border-radius:50%;border:${10*(1-u)}px solid ${['#3b82f6','#ef4444','#10b981','#f59e0b'][i]};width:${s}px;height:${s}px;left:${[790,1130][i%2]-s/2}px;top:${[621,743][i>>1]-s/2}px;opacity:${1-u}`})}
  // montage
- [[start,28,1040,215,1.25],[quick,29,1168,290,1.72],[home,30,1132,112,1.06]].forEach(([e,d,x,y,s],i)=>{const a=sp(d,t,2.1,.7),q=i<2?ss(d+.88,d+1.02,t):ss(31.7,32,t);put(e,x,y+(1-a)*200-q*70,mix(s*.82,s,a)-q*.05,out(d,.2,t)*(1-q),(1-a)*-18)});
+ SHOW.forEach((o,i)=>{const last=i==SHOW.length-1,e=o.p,a=sp(o.d-.04,t,2.4,.72),q=last?ss(35.8,36.05,t):ss(o.d+.90,o.d+1.0,t),on=out(o.d-.04,.12,t)*(1-q);o.q.at(t,o.d-.05,o.d+(last?1:.86));
+  const k=o===sw?Math.min(2,Math.max(0,Math.floor((t-o.d-.1)/.28))):0;(o.ps||[e]).forEach((p,n)=>put(p,1330-p.w/2,515-p.h/2+(1-a)*170-q*60,mix(o.z*.84,o.z,a)-q*.05,n==k?on:0,(1-a)*-16,(1-a)*10))});
  put(music,0,0,1,0);
  // pointer
- {let c=0;for(const k of CLICK){const u=Math.abs(t-k);if(u<.12)c=1-u/.12}const o=ss(4.6,5,t)*(1-ss(13.5,13.8,t))+ss(18.9,19.2,t)*(1-ss(23.4,23.7,t))+ss(24.2,24.5,t)*(1-ss(27.3,27.6,t));put(cur,mouse[0]-6,mouse[1]-4,1.15-c*.25,o)}
+ {let c=0;for(const k of CLICK){const u=Math.abs(t-k);if(u<.12)c=1-u/.12}const o=ss(-2.9,-2.6,t)*(1-ss(13.5,13.8,t))+ss(18.9,19.2,t)*(1-ss(23.4,23.7,t))+ss(24.2,24.5,t)*(1-ss(27.3,27.6,t));put(cur,mouse[0]-6,mouse[1]-4,1.15-c*.25,o)}
  // the sign, from four corners
- tiles.forEach((e,i)=>{const d=32+i*.11,k=sp(d,t,1.6,.55),dx=i%2?1:-1,dy=i>1?1:-1;const bt=.02*beat(t)*(t<36?1:0),s=.92*mix(.3,1,k)+bt,X=960+dx*(110+(1-k)*700)-106,Y=350+dy*(110+(1-k)*420)-106;put(e,X,Y,s,out(d,.25,t),0,0,(1-k)*dx*120)});
- fade.style.opacity=Math.max(1-ss(0,.5,t),ss(37.2,38,t));
+ tiles.forEach((e,i)=>{const d=36+i*.11,k=sp(d,t,1.6,.55),dx=i%2?1:-1,dy=i>1?1:-1;const bt=.02*beat(t)*(t<37?1:0),s=.92*mix(.3,1,k)+bt,X=960+dx*(110+(1-k)*700)-106,Y=350+dy*(110+(1-k)*420)-106;put(e,X,Y,s,out(d,.25,t),0,0,(1-k)*dx*120)});
+ fade.style.opacity=Math.max(1-ss(-4,-3.5,t),ss(42.1,42.9,t));
 };
 const mk=c=>`radial-gradient(80% 90% at 15% 15%,${c[1]},transparent 65%),radial-gradient(90% 80% at 90% 25%,${c[2]},transparent 60%),${c[0]}`;
 const PC=[['#1b1147','#6d4cf0','#e58ad6'],['#1a1a22','#3b3b48','#565666'],['#3b0d2e','#f0524f','#ffb45e']];

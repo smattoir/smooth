@@ -1,7 +1,7 @@
-# All of it is made here from sines and noise, so nobody has rights to it.
+# The sounds are made here from sines and noise. The music under them is score.mp3; its first big beat is at 17.03 s and comes at 8 s here.
 import numpy as np, soundfile as sf
 from scipy.signal import butter,sosfilt,fftconvolve
-R=48000;D=38;N=R*D;rng=np.random.default_rng(3)
+R=48000;D=47;N=R*D;rng=np.random.default_rng(3)
 def buf():return np.zeros((N,2))
 def add(b,x,t,g=1,p=0):
     i=int(t*R)
@@ -26,48 +26,35 @@ def whoosh(d,lo=300,hi=5000):
 def pop(m):
     t=T(.22);return np.sin(2*np.pi*(f(m)*t+3*(1-np.exp(-t*60))))*np.exp(-t*22)
 def click():return noise(.03,1500,9000,220)*.9
-pads,arp,low,dr,fx=buf(),buf(),buf(),buf(),buf()
-for bar in range(18):
-    c=CH[bar%4];t=bar*2
-    for i,m in enumerate(c):add(pads,pad(m,2.5),t,.05,(i-2)*.3)
-    if bar>=1:
-        pat=[0,2,4,3,1,4,2,3] if bar<16 else [0,2,4,3]
-        for k in range(len(pat)*2 if bar<16 else 4):
-            if bar<4 and k%2:continue
-            step=.125 if bar<16 else .5
-            m=c[pat[k%len(pat)]]+12+(12 if k%8==6 else 0);add(arp,pluck(m),t+k*step,.13*(1 if k%4==0 else .7),np.sin(k*1.9)*.6)
-    if 2<=bar<16:
-        for s,d in[(0,.4),(.75,.2),(1,.35),(1.5,.4)]:add(low,bass(c[0]-12,d),t+s,.26)
-    if (4<=bar<7) or 9<=bar<16:
-        for k in range(4):add(dr,kick(),t+k*.5,.75);add(dr,noise(.09,6000,15000,45),t+k*.5+.25,.16,.2)
-        for k in(1,3):add(dr,noise(.22,900,8000,20),t+k*.5,.22,-.05)
-        for k in range(16):add(dr,noise(.03,8000,16000,120),t+k*.125,.05,.4*(-1)**k)
-    elif bar in(2,3,7,8):
-        add(dr,kick(),t,.7);add(dr,kick(),t+1,.5)
-for m in CH[2]:add(pads,pad(m,4),34,.06);add(arp,pluck(m+12,3),36,.09)
-# the duck of the kick, and the wheel of the film
-g=np.ones(N);tt=np.arange(N)/R
-for k in range(16,64):
-    if k*.5<14 or k*.5>=18:g*=1-.42*np.exp(-np.maximum(tt-k*.5,0)*9)*(tt>=k*.5)
+import subprocess
+fx=buf();tt=np.arange(N)/R
+raw=np.frombuffer(subprocess.run(['ffmpeg','-v','error','-ss','9.03','-i','score.mp3','-ac','2','-ar',str(R),'-f','f32le','-'],capture_output=True).stdout,np.float32).reshape(-1,2)[:N].astype(float)
+mus=np.zeros((N,2));mus[:len(raw)]=raw
+# The quiet beginning and the end come up a little.
+env=np.interp(tt,[0,.5,7.6,7.98,8,40,40.6,45,47],[0,2.4,2.4,1.6,1,1,2.2,3,0]);mus*=env[:,None]
 o=lambda a,d:1-(1-np.clip((tt-a)/d,0,1))**4
+# The wheel: the music follows it a good part of the way.
 v=np.full(N,80.)
-for i in range(7):v-=10*o(20+i*.2,.16);add(fx,click(),20+i*.2,.3)
-for i in range(5):v+=10*o(22.3+i*.13,.13);add(fx,click(),22.3+i*.13,.3)
-vol=np.clip(v/80,0,1)[:,None]**1.4;vol=np.where((tt>=20)[:,None]&(tt<24)[:,None],vol,1);w=np.where(tt<24,0,1)[:,None]
-s=np.clip((tt-23.6)/.4,0,1)[:,None];vol=np.where(w==1,1,vol*(1-s)+s)
-lead=arp+pads*.6;rest=pads*.4
-ir=rng.normal(size=(int(R*2.2),2))*np.exp(-np.arange(int(R*2.2))/R*3)[:,None];ir=flt(ir,'high',300);ir/=np.sqrt((ir**2).sum(0))
-rev=lambda x:np.stack([fftconvolve(x[:,i],ir[:,i])[:N] for i in(0,1)],1)
-dl=np.zeros_like(arp);n=int(.375*R);dl[n:]=arp[:-n]*.38;dl[2*n:]+=arp[:-2*n]*.15;lead=lead+dl[:,::-1]
-for t in(10,11,12,13):add(fx,click(),t,.6);add(fx,whoosh(.9),t,.16);add(fx,pop(72+[0,4,7,12][int(t)-10]),t,.2)
-for t in(1.7,8.0,13.7,17.5,23.6,27.6,31.5):add(fx,whoosh(.75),t,.2)
-for i in range(24):add(fx,click(),14.5+i*.029,.12,.3)
-add(fx,whoosh(.8,600,9000),15.25,.24);add(fx,pop(79),16,.32);add(fx,pop(84),16.1,.25)
-for i,m in enumerate((60,64,67,72)):add(fx,pop(m),25+i*.5,.5);add(fx,noise(.3,400,5000,14),25+i*.5,.15);add(fx,pop(m+12),32.2+i*.11,.3,(i-1.5)*.4)
-for t in(28,29,30):add(fx,pop(67+t-28),t,.2)
-t=T(1.6);add(fx,np.sin(2*np.pi*38*t)*np.exp(-t*3),32,.5)
-mix=(lead*vol+rest)*g[:,None]+low*g[:,None]+dr+fx
-mix+=rev(lead*vol+rest)*.20+rev(fx)*.12+rev(dr)*.02
-mix=flt(mix,'high',28);mix*=np.clip(tt/.6,0,1)[:,None]*np.clip((38-tt)/1.6,0,1)[:,None]
-mix/=np.percentile(np.abs(mix),99.9);mix=np.tanh(mix*.95)*.88
+for i in range(7):v-=10*o(24+i*.2,.16);add(fx,click(),24+i*.2,.35)
+for i in range(5):v+=10*o(26.3+i*.13,.13);add(fx,click(),26.3+i*.13,.35)
+vol=np.where((tt>=24)&(tt<28),.22+.78*np.clip(v/80,0,1)**1.2,1);back=np.clip((tt-27.5)/.5,0,1);vol=np.where(tt<28,vol*(1-back)+back,1);mus*=vol[:,None]
+# letters under the pointer, like fingers over glass
+for i in range(16):add(fx,pop(77+[0,3,5,7,10,12][i%6]),2.05+i*.11,.10,-.6+i*.08)
+add(fx,click(),4.5,.7)
+for i in range(6):add(fx,pop(72+[0,4,7,12,16,19][i]),4.52+i*.035,.22,(i-2.5)*.2)
+add(fx,whoosh(1.1),6.1,.22);add(fx,whoosh(.9,400,9000),7.2,.30)
+for i,x in enumerate([8.25,8.5,8.72,8.95,9.2,9.45]+[10.15,10.35,10.55,10.75]):add(fx,pop(84+(i%5)*2),x,.09,.3)
+add(fx,click(),11.8,.6);add(fx,pop(79),11.9,.25);add(fx,pop(79),12.45,.14)
+for t in(14,15,16,17):add(fx,click(),t,.6);add(fx,whoosh(.9),t,.2);add(fx,pop(72+[0,4,7,12][t-14]),t,.22)
+for t in(12.1,17.7,21.5,27.6,31.6):add(fx,whoosh(.7),t,.2)
+for i in range(24):add(fx,click(),18.5+i*.029,.14,.3)
+add(fx,whoosh(.8,600,9000),19.25,.3);add(fx,pop(79),20,.35);add(fx,pop(84),20.1,.28)
+for i,m in enumerate((60,64,67,72)):add(fx,pop(m),29+i*.5,.5);add(fx,noise(.3,400,5000,14),29+i*.5,.18);add(fx,pop(m+12),40.2+i*.11,.32,(i-1.5)*.4)
+for i in range(8):add(fx,whoosh(.28,800,8000),31.88+i,.16,(-1)**i*.3);add(fx,click(),32+i,.3)
+add(fx,click(),34.38,.3);add(fx,click(),34.66,.3)
+t=T(1.6);add(fx,np.sin(2*np.pi*38*t)*np.exp(-t*3),40,.45)
+ir=rng.normal(size=(int(R*1.6),2))*np.exp(-np.arange(int(R*1.6))/R*4)[:,None];ir=flt(ir,'high',300);ir/=np.sqrt((ir**2).sum(0))
+fx+=np.stack([fftconvolve(fx[:,i],ir[:,i])[:N] for i in(0,1)],1)*.18
+mix=mus*.8+fx*.55;mix*=np.clip((47-tt)/.8,0,1)[:,None]
+print('peak',np.abs(mix).max());mix/=max(1,np.abs(mix).max()/.95)
 sf.write('music.wav',mix,R,subtype='PCM_24')

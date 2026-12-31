@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Kopiér koden til en v
 The code is copied. Your friend pastes it here = Koden er kopieret. Din ven indsætter den her
 There is no theme code in what you copied = Der er ingen temakode i det, du kopierede
 From a code = Fra en kode
+Icons like in a dock = Ikoner som i en dock
+They grow under the pointer, and their neighbours make room = De vokser under markøren, og naboerne gør plads
+Neighbours make room for icons that grow = Naboer gør plads til ikoner, der vokser
+Previews come out of their icon = Forhåndsvisninger kommer ud af deres ikon

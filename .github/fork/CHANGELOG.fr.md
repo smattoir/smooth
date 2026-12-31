@@ -2,6 +2,19 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.123
+
+### Ajouté
+
+- Les icônes de la barre bougent comme dans un dock. Celle sous la souris grossit, ses voisines s'écartent, et la barre s'allonge avec elles. *Paramètres → Extras → Icônes comme dans un dock* règle tout en un clic : jusqu'à deux fois plus grandes, avec un petit saut et les noms.
+- Les aperçus des fenêtres sortent de leur icône et y retournent.
+- Les icônes peuvent grossir jusqu'à 2,4 fois, contre 1,8 avant.
+
+### Changé
+
+- La vague suit la souris en douceur au lieu d'y rester collée, et les noms et aperçus ne touchent plus la plus grande icône.
+- Les deux se coupent dans *Paramètres → Extras*. Rien ne bouge si Windows est réglé sans animations.
+
 ## 0.7.122
 
 ### Ajouté

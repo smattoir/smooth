@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Skopiuj kod dla znajom
 The code is copied. Your friend pastes it here = Kod skopiowany. Znajomy wkleja go tutaj
 There is no theme code in what you copied = W skopiowanym tekście nie ma kodu motywu
 From a code = Z kodu
+Icons like in a dock = Ikony jak w docku
+They grow under the pointer, and their neighbours make room = Rosną pod wskaźnikiem, a sąsiednie robią im miejsce
+Neighbours make room for icons that grow = Sąsiednie robią miejsce rosnącym ikonom
+Previews come out of their icon = Podglądy wychodzą ze swojej ikony

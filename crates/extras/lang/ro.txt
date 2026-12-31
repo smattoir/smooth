@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Copiați codul pentru 
 The code is copied. Your friend pastes it here = Codul este copiat. Prietenul îl lipește aici
 There is no theme code in what you copied = Nu există cod de temă în ce ați copiat
 From a code = Dintr-un cod
+Icons like in a dock = Pictograme ca într-un dock
+They grow under the pointer, and their neighbours make room = Cresc sub indicator, iar vecinele fac loc
+Neighbours make room for icons that grow = Vecinele fac loc pictogramelor care cresc
+Previews come out of their icon = Previzualizările ies din pictograma lor

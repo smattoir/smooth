@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = 친구에게 줄 코�
 The code is copied. Your friend pastes it here = 코드를 복사했습니다. 친구가 여기에 붙여넣으면 됩니다
 There is no theme code in what you copied = 복사한 내용에 테마 코드가 없습니다
 From a code = 코드에서
+Icons like in a dock = 독 같은 아이콘
+They grow under the pointer, and their neighbours make room = 포인터 아래에서 커지고 옆 아이콘이 자리를 비켜 줍니다
+Neighbours make room for icons that grow = 커지는 아이콘에 옆 아이콘이 자리를 비켜 줌
+Previews come out of their icon = 미리 보기가 아이콘에서 나옴

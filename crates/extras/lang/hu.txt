@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Másolja a kódját eg
 The code is copied. Your friend pastes it here = A kód a vágólapon van. A barátja itt illeszti be
 There is no theme code in what you copied = A másolt szövegben nincs témakód
 From a code = Kódból
+Icons like in a dock = Ikonok, mint egy dokkban
+They grow under the pointer, and their neighbours make room = Megnőnek a mutató alatt, a szomszédok helyet adnak
+Neighbours make room for icons that grow = A szomszédok helyet adnak a növekvő ikonoknak
+Previews come out of their icon = Az előnézetek az ikonjukból bújnak elő

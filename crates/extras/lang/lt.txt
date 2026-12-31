@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Nukopijuokite kodą dr
 The code is copied. Your friend pastes it here = Kodas nukopijuotas. Draugas įklijuos jį čia
 There is no theme code in what you copied = Nukopijuotame tekste nėra temos kodo
 From a code = Iš kodo
+Icons like in a dock = Piktogramos kaip doke
+They grow under the pointer, and their neighbours make room = Jos didėja po žymekliu, o gretimos užleidžia vietą
+Neighbours make room for icons that grow = Gretimos užleidžia vietą didėjančioms piktogramoms
+Previews come out of their icon = Peržiūros išnyra iš savo piktogramos

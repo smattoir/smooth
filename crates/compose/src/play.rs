@@ -24,6 +24,8 @@ pub struct Away {
 /// happens inside, so neither has to know about the other.
 pub struct Carrier {
     pub visual: ContainerVisual,
+    /// Between the two, for the wave of the dock.
+    pub berth: Option<crate::swell::Berth>,
     /// From when on nothing of it can be seen.
     gone: Cell<Option<Instant>>,
 }
@@ -33,7 +35,16 @@ impl Carrier {
         let visual = gfx.compositor.CreateContainerVisual()?;
         visual.Children()?.InsertAtTop(&glass.root)?;
         glass.rest(&visual.cast()?)?;
-        Ok(Carrier { visual, gone: Cell::new(None) })
+        Ok(Carrier { visual, berth: None, gone: Cell::new(None) })
+    }
+    /// Let the wave push it aside.
+    pub fn moored(mut self, gfx: &Gfx, glass: &Glass, lens: &crate::parts::Lens) -> Result<Carrier> {
+        let b = crate::swell::Berth::new(gfx, lens)?;
+        self.visual.Children()?.Remove(&glass.root)?;
+        b.visual.Children()?.InsertAtTop(&glass.root)?;
+        self.visual.Children()?.InsertAtTop(&b.visual)?;
+        self.berth = Some(b);
+        Ok(self)
     }
     /// Out of sight, at once.
     pub fn stow(&self) -> Result<()> {

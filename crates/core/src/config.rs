@@ -827,7 +827,7 @@ impl Bar {
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
     pub const GROWTH_MIN: f32 = 1.1;
-    pub const GROWTH_MAX: f32 = 1.8;
+    pub const GROWTH_MAX: f32 = 2.4;
     pub const RECENT_MAX: u8 = 5;
 
     /// Whether panels open beside the bar and leave the islands where they are. Next to an upright one they always do: most

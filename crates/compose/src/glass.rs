@@ -99,7 +99,9 @@ pub struct Shape {
 pub struct Glass {
     pub(crate) gfx: Rc<Gfx>,
     pub root: ContainerVisual,
-    props: CompositionPropertySet,
+    pub(crate) props: CompositionPropertySet,
+    pub(crate) source: crate::swell::Source,
+    pub(crate) rider: Cell<bool>,
     backdrop: SpriteVisual,
     pub(crate) tint: SpriteVisual,
     /// Hardly a trace of white, and only while the glass is drawn anew.
@@ -187,6 +189,8 @@ impl Glass {
             gfx: gfx.clone(),
             root,
             props,
+            source: crate::swell::Source::new(),
+            rider: Cell::new(false),
             backdrop,
             tint,
             veil,
@@ -301,7 +305,7 @@ impl Glass {
     pub fn pin(&self, v: &ContainerVisual, w: f32, h: f32) -> Result<()> {
         v.SetSize(Vector2 { X: w, Y: h })?;
         let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3(g.px - {w} * g.ax, g.py - {h} * g.ay, 0)")))?;
-        x.SetReferenceParameter(h!("g"), &self.props)?;
+        x.SetReferenceParameter(h!("g"), &if self.rider.get() { self.props.clone() } else { self.raw() })?;
         v.StartAnimation(h!("Offset"), &x)
     }
 
@@ -318,8 +322,8 @@ impl Glass {
         let now = Instant::now();
         let shape = self.shape(now);
         self.anchor.set((ax, ay));
-        self.props.InsertScalar(h!("ax"), ax)?;
-        self.props.InsertScalar(h!("ay"), ay)?;
+        self.raw().InsertScalar(h!("ax"), ax)?;
+        self.raw().InsertScalar(h!("ay"), ay)?;
         self.move_to(shape, None)
     }
 
@@ -332,7 +336,7 @@ impl Glass {
             if a.target() == target[i] && (spring.is_some() || a.settled(now)) {
                 continue;
             }
-            drive(&self.gfx.compositor, &self.props, NAMES[i], a, target[i], spring, now)?;
+            drive(&self.gfx.compositor, &self.raw(), NAMES[i], a, target[i], spring, now)?;
         }
         Ok(())
     }
@@ -343,7 +347,7 @@ impl Glass {
         for (a, name) in self.values.borrow_mut().iter_mut().zip(NAMES) {
             if a.settled(now) {
                 let to = a.target();
-                drive(&self.gfx.compositor, &self.props, name, a, to, None, now)?;
+                drive(&self.gfx.compositor, &self.raw(), name, a, to, None, now)?;
             }
         }
         Ok(())

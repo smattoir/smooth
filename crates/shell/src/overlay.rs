@@ -1,4 +1,6 @@
 //! One screen: its two windows, the islands and whatever is open above them.
+#[path = "extras/dock.rs"]
+pub mod dock;
 use crate::clips::Flight;
 use crate::layout;
 use crate::state::*;
@@ -114,7 +116,8 @@ pub fn place_of(st: &State, sh: &Shared, ctx: Ctx, p: &Panel, apps: Option<Rect>
         What::Note => p.from,
         What::Menu(_) => layout::at(st, ctx, p.from.x, p.from.y, s),
         // Magnified apps reach above the bar.
-        What::Tip(_) => layout::above(st, ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
+        What::Tip(_) => layout::above(st, ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { dock::clear(st, ctx, 19.0) } else { 9.0 }),
+        What::Windows(_) => layout::above(st, ctx, p.from, s, dock::clear(st, ctx, 10.0)),
         w if floats(st, w) => layout::popover(st, ctx, p.from, s),
         _ => layout::above(st, ctx, p.from, s, 10.0),
     }
@@ -633,6 +636,9 @@ impl Overlay {
         // Beside an upright bar a panel comes out of its island and goes back into it.
         let (side, scale) = (self.side, self.scale);
         let source = |w: &What, bar: &[(Island, Surface)]| {
+            if let Some(drop) = Self::drop_of(st, w, bar, scale) {
+                return Some(drop);
+            }
             let i = panel_owner(w).map(|i| crate::extras::tray::owner(st, i)).filter(|i| edge.upright() && *w != What::Start && side.shows(*i))?;
             let r = bar.iter().find(|b| b.0 == i).map(|b| b.1.rect)?;
             Some(Shape { rect: px(r, scale), radius: views::radius(st, &What::Island(i), (r.w, r.h)) * scale })
@@ -691,7 +697,7 @@ impl Overlay {
                     let slides = *i == Island::Pill && what == What::Island(*i);
                     let make = || -> Result<(Surface, Carrier)> {
                         let s = Surface::new(&cx, &self.style, size, &what, *r, grow)?;
-                        let c = Carrier::new(&self.gfx, &s.glass)?;
+                        let c = Carrier::new(&self.gfx, &s.glass)?.moored(&self.gfx, &s.glass, &self.lens)?;
                         self.bars.Children()?.InsertAtTop(&c.visual)?;
                         Ok((s, c))
                     };
@@ -730,6 +736,7 @@ impl Overlay {
             self.leaving.push((s, c));
         }
 
+        self.swell(st, motion)?;
         self.unite(st, motion, held.map(|h| h.0))?;
         self.trace(st, motion)?;
         self.feel(st)?;
@@ -1053,6 +1060,7 @@ impl Overlay {
             let r = px(s.rect, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(st, &s.what, (s.rect.w, s.rect.h)) * k) as i32));
         }
+        v.extend(self.risen_mask(st));
         if v != self.region {
             let bounds = smooth_core::layout::input_bounds(&v, self.m.w, self.m.h);
             if bounds != self.input_bounds {
@@ -1170,7 +1178,13 @@ impl Overlay {
                 let r = self.edge.place((f.rect.w, f.rect.h), Seat { at, off: inside, ..Default::default() });
                 Some((r.x, r.y))
             };
-            let (lx, ly) = f.local(x, y).or_else(below)?;
+            let (lx, ly) = f
+                .local(x, y)
+                .or_else(|| match f.what {
+                    What::Island(i) => self.risen_hit(st, i, x, y),
+                    _ => None,
+                })
+                .or_else(below)?;
             Some((s, f.page.hit(lx, ly)))
         })
     }
@@ -1199,11 +1213,9 @@ impl Overlay {
     }
 
     /// The pointer is over the apps, there on the screen in units of the interface, or no longer.
-    pub fn magnify(&self, at: Option<(f32, f32)>, motion: Motion) {
-        if let Some(at) = at {
-            self.lens_to(at);
-        }
-        let _ = self.lens.strength(at.is_some() as u8 as f32, motion.popover());
+    pub fn magnify(&mut self, st: &State, at: Option<(f32, f32)>, motion: Motion) {
+        let _ = self.lens.enter(at.map(|at| self.on_lens(at)), motion.follow());
+        self.mask(st);
     }
     /// Update cursor-reactive Liquid Glass specular highlight and rim flare on all visible surfaces.
     pub fn point_liquid(&self, at: Option<(f32, f32)>) {
@@ -1215,9 +1227,12 @@ impl Overlay {
             b.pointer(phys);
         }
     }
-    pub fn lens_to(&self, (x, y): (f32, f32)) {
+    pub fn lens_to(&self, at: (f32, f32)) {
+        let _ = self.lens.roll(self.on_lens(at));
+    }
+    fn on_lens(&self, (x, y): (f32, f32)) -> f32 {
         let r = self.island(Island::Apps).unwrap_or_default();
-        let _ = self.lens.follow(self.edge.turn((x - r.x, y - r.y)).0 * self.scale);
+        self.edge.turn((x - r.x, y - r.y)).0 * self.scale
     }
 
     pub fn levels(&self, v: &[f32; 5], time: Duration) {

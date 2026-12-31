@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Copieu-ne el codi per 
 The code is copied. Your friend pastes it here = S'ha copiat el codi. El vostre amic l'enganxa aquí
 There is no theme code in what you copied = No hi ha cap codi de tema al que heu copiat
 From a code = D'un codi
+Icons like in a dock = Icones com en un dock
+They grow under the pointer, and their neighbours make room = Creixen sota el punter i les veïnes els fan lloc
+Neighbours make room for icons that grow = Les veïnes fan lloc a les icones que creixen
+Previews come out of their icon = Les previsualitzacions surten de la seva icona

@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Skopírujte kód pre p
 The code is copied. Your friend pastes it here = Kód je skopírovaný. Priateľ ho vloží sem
 There is no theme code in what you copied = V skopírovanom nie je kód motívu
 From a code = Z kódu
+Icons like in a dock = Ikony ako v docku
+They grow under the pointer, and their neighbours make room = Rastú pod ukazovateľom a susedné im robia miesto
+Neighbours make room for icons that grow = Susedné robia miesto ikonám, ktoré rastú
+Previews come out of their icon = Náhľady vychádzajú zo svojej ikony

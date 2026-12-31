@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Kopeeri kood sõbrale 
 The code is copied. Your friend pastes it here = Kood on kopeeritud. Sõber kleebib selle siia
 There is no theme code in what you copied = Kopeeritus ei ole teema koodi
 From a code = Koodist
+Icons like in a dock = Ikoonid nagu dokis
+They grow under the pointer, and their neighbours make room = Need kasvavad kursori all ja naabrid teevad ruumi
+Neighbours make room for icons that grow = Naabrid teevad kasvavatele ikoonidele ruumi
+Previews come out of their icon = Eelvaated tulevad oma ikoonist välja

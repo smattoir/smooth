@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Kopējiet kodu draugam
 The code is copied. Your friend pastes it here = Kods ir nokopēts. Draugs to ielīmē šeit
 There is no theme code in what you copied = Nokopētajā nav motīva koda
 From a code = No koda
+Icons like in a dock = Ikonas kā dokā
+They grow under the pointer, and their neighbours make room = Tās aug zem rādītāja, un blakus esošās dod vietu
+Neighbours make room for icons that grow = Blakus esošās dod vietu ikonām, kas aug
+Previews come out of their icon = Priekšskatījumi iznāk no savas ikonas

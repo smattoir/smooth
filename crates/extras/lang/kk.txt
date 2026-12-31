@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Досыңызға к�
 The code is copied. Your friend pastes it here = Код көшірілді. Досыңыз оны осында қояды
 There is no theme code in what you copied = Көшірілген мәтінде тақырып коды жоқ
 From a code = Кодтан
+Icons like in a dock = Доктағыдай белгішелер
+They grow under the pointer, and their neighbours make room = Меңзер астында үлкейеді, көршілері орын береді
+Neighbours make room for icons that grow = Көршілері үлкейген белгішелерге орын береді
+Previews come out of their icon = Алдын ала көріністер өз белгішесінен шығады

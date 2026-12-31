@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Bir arkadaş için kod
 The code is copied. Your friend pastes it here = Kod kopyalandı. Arkadaşınız buraya yapıştırır
 There is no theme code in what you copied = Kopyaladığınızda tema kodu yok
 From a code = Bir koddan
+Icons like in a dock = Dock gibi simgeler
+They grow under the pointer, and their neighbours make room = İşaretçinin altında büyürler, yandakiler yer açar
+Neighbours make room for icons that grow = Yandakiler büyüyen simgelere yer açar
+Previews come out of their icon = Önizlemeler simgelerinden çıkar

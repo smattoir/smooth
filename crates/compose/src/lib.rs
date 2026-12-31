@@ -8,6 +8,7 @@ pub mod painter;
 pub mod parts;
 pub mod play;
 pub mod reading;
+pub mod swell;
 pub mod thumbs;
 
 pub use gfx::{Gfx, Layer};

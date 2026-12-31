@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Скопируйте �
 The code is copied. Your friend pastes it here = Код скопирован. Друг вставит его здесь
 There is no theme code in what you copied = В скопированном нет кода темы
 From a code = Из кода
+Icons like in a dock = Значки как в доке
+They grow under the pointer, and their neighbours make room = Они растут под указателем, а соседние расступаются
+Neighbours make room for icons that grow = Соседние значки уступают место растущим
+Previews come out of their icon = Эскизы появляются из своего значка

@@ -4,6 +4,20 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.123
+
+### Added
+
+- The icons of the bar move as in a dock. The one under the pointer grows, its neighbours make room, and the bar gets longer with them.
+  *Settings → Extras → Icons like in a dock* sets everything for it in one click: up to twice as large, with a hop and names.
+- Previews of windows come out of their icon and go back into it.
+- Icons can grow up to 2.4 times, before it was 1.8.
+
+### Changed
+
+- The wave follows the pointer softly instead of sticking to it, and names and previews stay clear of the largest icon.
+- Both can be switched off in *Settings → Extras*. Nothing moves when Windows is set to show no animations.
+
 ## 0.7.122
 
 ### Added

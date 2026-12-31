@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = दोस्त के
 The code is copied. Your friend pastes it here = कोड कॉपी हो गया। आपका दोस्त इसे यहाँ पेस्ट करे
 There is no theme code in what you copied = कॉपी किए गए में कोई थीम कोड नहीं है
 From a code = कोड से
+Icons like in a dock = डॉक जैसे आइकन
+They grow under the pointer, and their neighbours make room = पॉइंटर के नीचे बड़े होते हैं और पास वाले जगह देते हैं
+Neighbours make room for icons that grow = बड़े होते आइकन को पास वाले जगह देते हैं
+Previews come out of their icon = प्रीव्यू अपने आइकन से निकलते हैं

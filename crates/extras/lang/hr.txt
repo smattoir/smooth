@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Kopirajte kod za prija
 The code is copied. Your friend pastes it here = Kod je kopiran. Prijatelj ga zalijepi ovdje
 There is no theme code in what you copied = U kopiranom nema koda teme
 From a code = Iz koda
+Icons like in a dock = Ikone kao u docku
+They grow under the pointer, and their neighbours make room = Rastu pod pokazivačem, a susjedne im prave mjesta
+Neighbours make room for icons that grow = Susjedne prave mjesta ikonama koje rastu
+Previews come out of their icon = Pretpregledi izlaze iz svoje ikone

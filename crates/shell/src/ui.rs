@@ -155,6 +155,12 @@ pub struct Sprite {
     /// Grows when the pointer comes near.
     pub magnify: bool,
 }
+impl Sprite {
+    /// Belongs to an app, and goes along when the wave moves its icon.
+    pub fn rides(&self) -> bool {
+        ["dot:", "line:", "rule:"].iter().any(|p| self.key.starts_with(p))
+    }
+}
 /// What an app wants to say on its icon.
 #[derive(Clone)]
 pub enum Badge {

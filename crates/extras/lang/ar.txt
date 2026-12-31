@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = انسخ رمزه لص
 The code is copied. Your friend pastes it here = نُسخ الرمز. يلصقه صديقك هنا
 There is no theme code in what you copied = لا يوجد رمز مظهر فيما نسخته
 From a code = من رمز
+Icons like in a dock = أيقونات كما في شريط Dock
+They grow under the pointer, and their neighbours make room = تكبر تحت المؤشر وتفسح لها الأيقونات المجاورة مكانًا
+Neighbours make room for icons that grow = تفسح الأيقونات المجاورة مكانًا لما يكبر
+Previews come out of their icon = تخرج المعاينات من أيقونتها

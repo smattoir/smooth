@@ -163,6 +163,10 @@ pub struct Extras {
     pub notes_online: bool,
     /// Windows takes over light or dark and the accent colour.
     pub follow: bool,
+    /// What is next to an icon that grows makes room, as in a dock.
+    pub wave: bool,
+    /// Previews come out of their icon and go back into it.
+    pub drops: bool,
 }
 impl Default for Extras {
     fn default() -> Self {
@@ -207,12 +211,44 @@ impl Default for Extras {
             notes_online: true,
             auto_update: false,
             follow: false,
+            wave: true,
+            drops: true,
         }
+    }
+}
+
+/// How much icons grow in a dock.
+const DOCK: f32 = 2.0;
+impl Extras {
+    /// Everything that makes the icons behave as in a dock is on.
+    pub fn dock(&self, c: &crate::config::Config) -> bool {
+        self.wave && self.drops && c.bar.magnify && c.bar.growth >= DOCK - 0.05 && c.bar.hop && c.bar.labels && c.look.style == crate::config::MotionStyle::Springy
+    }
+}
+/// One switch for all of that. Off again, the icons grow as they do in the original.
+pub fn set_dock(c: &mut crate::config::Config, on: bool) {
+    c.extras.wave = on;
+    if on {
+        c.extras.drops = true;
+        (c.bar.magnify, c.bar.growth, c.bar.hop, c.bar.labels) = (true, DOCK, true, true);
+        c.look.style = crate::config::MotionStyle::Springy;
+    } else {
+        c.bar.growth = 1.4;
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn one_switch_makes_a_dock_and_takes_it_back() {
+        let mut c = crate::config::Config::default();
+        assert!(!c.extras.dock(&c));
+        super::set_dock(&mut c, true);
+        assert!(c.extras.dock(&c) && c.bar.growth == 2.0);
+        super::set_dock(&mut c, false);
+        assert!(!c.extras.dock(&c) && c.bar.magnify && c.bar.growth == 1.4);
+    }
+
     use crate::edit::{Move, TextBox};
 
     #[test]

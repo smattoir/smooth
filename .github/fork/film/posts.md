@@ -14,7 +14,7 @@ Download: https://github.com/smattoir/smooth/releases/latest
 Try it without changing anything: smooth.exe --try
 
 Smooth Opaline is a fork of Smooth by fursonek: https://github.com/fursonek/smooth
-The interface is drawn by the program itself with made-up data; the browser windows and the wallpaper are staged.
+The interface is drawn by the program itself with made-up data; the browser windows and the wallpaper are staged. Music made with ElevenLabs.
 
 ## Reddit, r/Windows11 or r/desktops
 
@@ -23,6 +23,7 @@ The interface is drawn by the program itself with made-up data; the browser wind
 Smooth is a floating glass taskbar, Start menu and Alt+Tab written in Rust, by fursonek. Opaline is my fork of it. It takes over every
 update of the original and adds:
 
+- icons that move as in a dock: they grow under the pointer and their neighbours make room
 - liquid glass that follows the pointer, with your own tint
 - themes for the windows of other programs too, which you can send to a friend as a short code
 - the wheel over a window preview changes the volume of that one browser window (needs a small browser extension that comes with it)
@@ -36,3 +37,9 @@ The video is animated from the program's own views, not a screen recording. I ha
 https://github.com/smattoir/smooth
 
 What would you want it to do next?
+
+## Shorts and TikTok, the upright film
+
+**Text:** Your taskbar is flat. Make it glass. Free and open source, for Windows 11. Smooth Opaline on GitHub #windows11 #customization #opensource
+
+Turn on the switch that says the music was made with AI where there is one.

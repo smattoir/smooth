@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Salin kodenya untuk te
 The code is copied. Your friend pastes it here = Kode disalin. Teman Anda menempelkannya di sini
 There is no theme code in what you copied = Tidak ada kode tema dalam yang Anda salin
 From a code = Dari kode
+Icons like in a dock = Ikon seperti di dock
+They grow under the pointer, and their neighbours make room = Membesar di bawah penunjuk, dan tetangganya memberi tempat
+Neighbours make room for icons that grow = Ikon tetangga memberi tempat bagi yang membesar
+Previews come out of their icon = Pratinjau keluar dari ikonnya

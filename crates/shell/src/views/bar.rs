@@ -1034,6 +1034,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let (c, edge) = (f.c, edge(st));
     let icon = st.cfg.bar.icon_size;
     let title = titles(st, ctx).0;
+    let wave = crate::overlay::dock::waves(st, ctx);
     f.gap(5.0);
     let tasks = st.tasks_on(ctx.monitor);
     // Without the button there has to be another way to Start, and something else on the island.
@@ -1051,6 +1052,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
             s.alt = Act::Open(What::Menu(Menu::System));
             s.pic = Some(START.into());
+            if wave {
+                s.glow = None;
+            }
         });
     }
     let n = tasks.len().min(ctx.apps);
@@ -1063,7 +1067,11 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let recent = |t: &smooth_core::tasks::Task| t.windows.is_empty() && !t.pinned;
             if recent(t) && (i == 0 || !recent(&tasks[i - 1])) {
                 let line = if edge.upright() { rect(all.cx() - 9.0, all.y - 0.5, 18.0, 1.0) } else { rect(all.x - 0.5, all.cy() - 9.0, 1.0, 18.0) };
-                ui.p.fill(line, 0.5, c.track);
+                if wave {
+                    ui.out.sprites.push(Sprite { key: format!("rule:{key}"), r: line, draw: Drawn::Dot(c.track), badge: None, magnify: false });
+                } else {
+                    ui.p.fill(line, 0.5, c.track);
+                }
             }
             if title > 0.0 {
                 ui.text(&name, rect(r.right() - 2.0, r.y, title - 6.0, r.h), 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
@@ -1077,6 +1085,10 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.tip = st.cfg.bar.labels.then(|| far.as_ref().map_or(name.clone(), |p| format!("{name} · {p}")));
             s.drag = Some(key.clone());
             s.pic = s.drag.clone();
+            if wave {
+                // The icon itself answers, and it is no longer where a light would be.
+                s.glow = None;
+            }
             let badge = st.badge(t);
             s.detail = match (far, &badge) {
                 (Some(p), _) => p,
@@ -1090,7 +1102,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 None => Drawn::Letter(name),
             };
             ui.out.sprites.push(Sprite { key: key.clone(), r: icon, draw, badge, magnify: true });
-            if alert {
+            if alert && !wave {
                 ui.p.fill(cell(r, edge, 36.0, 34.0), 11.0, c.warn.alpha(0.22));
             }
             if let Some(p) = progress {

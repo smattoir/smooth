@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = 友だち用にコー�
 The code is copied. Your friend pastes it here = コードをコピーしました。友だちはここに貼り付けます
 There is no theme code in what you copied = コピーした内容にテーマのコードがありません
 From a code = コードから
+Icons like in a dock = Dock のようなアイコン
+They grow under the pointer, and their neighbours make room = ポインターの下で大きくなり、隣のアイコンが場所を空けます
+Neighbours make room for icons that grow = 大きくなるアイコンに隣が場所を空ける
+Previews come out of their icon = プレビューがアイコンから現れる

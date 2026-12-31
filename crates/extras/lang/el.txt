@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = Αντιγράψτε �
 The code is copied. Your friend pastes it here = Ο κωδικός αντιγράφηκε. Ο φίλος σας τον επικολλά εδώ
 There is no theme code in what you copied = Δεν υπάρχει κωδικός θέματος σε ό,τι αντιγράψατε
 From a code = Από κωδικό
+Icons like in a dock = Εικονίδια όπως σε dock
+They grow under the pointer, and their neighbours make room = Μεγαλώνουν κάτω από τον δείκτη και τα διπλανά κάνουν χώρο
+Neighbours make room for icons that grow = Τα διπλανά κάνουν χώρο στα εικονίδια που μεγαλώνουν
+Previews come out of their icon = Οι προεπισκοπήσεις βγαίνουν από το εικονίδιό τους

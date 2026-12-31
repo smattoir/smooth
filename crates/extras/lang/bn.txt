@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = বন্ধুর জ
 The code is copied. Your friend pastes it here = কোড কপি হয়েছে। বন্ধু এখানে পেস্ট করবে
 There is no theme code in what you copied = কপি করা লেখায় কোনো থিম কোড নেই
 From a code = কোড থেকে
+Icons like in a dock = ডকের মতো আইকন
+They grow under the pointer, and their neighbours make room = পয়েন্টারের নিচে বড় হয়, আর পাশেরগুলো জায়গা দেয়
+Neighbours make room for icons that grow = বড় হওয়া আইকনকে পাশেরগুলো জায়গা দেয়
+Previews come out of their icon = প্রিভিউ নিজের আইকন থেকে বেরিয়ে আসে

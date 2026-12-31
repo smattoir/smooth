@@ -68,12 +68,20 @@ pub const KEYS: &[&str] = &[
     "extras.daily",
     "extras.drift",
     "extras.fade",
+    "extras.wave",
+    "extras.drops",
 ];
 
 pub fn rows(l: &mut List) {
     let cfg = &l.ui.st.cfg;
     let x = &cfg.extras;
     l.section(xt("Bar"));
+    let dock = x.dock(cfg);
+    l.switch(xt("Icons like in a dock"), xt("They grow under the pointer, and their neighbours make room"), dock, Act::Set(Rc::new(move |c| smooth_core::extras::set_dock(c, !dock))));
+    if cfg.bar.magnify && !dock {
+        l.toggle(xt("Neighbours make room for icons that grow"), "", x.wave, |c| c.extras.wave ^= true);
+    }
+    l.toggle(xt("Previews come out of their icon"), "", x.drops, |c| c.extras.drops ^= true);
     l.toggle(xt("Show the volume on a card above the bar"), "", x.level_card, |c| c.extras.level_card ^= true);
     let glass = cfg.bar.start_button == StartButton::Search;
     l.switch(

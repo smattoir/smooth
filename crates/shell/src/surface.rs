@@ -7,6 +7,7 @@ use smooth_compose::glass::{fade, go, scale, zoom};
 use smooth_compose::parts::{glide, push, soft_edges, Caret, Frame, Lens, Marquee, Verse, Wave};
 use smooth_compose::play;
 use smooth_compose::reading::reads_rtl;
+use smooth_compose::swell::Part;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::Color;
 use smooth_core::config::Edge;
@@ -402,6 +403,8 @@ impl Body {
 struct Live {
     sprite: Sprite,
     pic: Option<(ContainerVisual, Layer)>,
+    /// Between the two, and grows.
+    swell: Option<ContainerVisual>,
     dot: Option<Frame>,
     /// On the picture, and a part of it, so it grows and hops along. Painted apart, for it reaches over the edge.
     badge: Option<Layer>,
@@ -759,7 +762,7 @@ impl Page {
             let r = px(s.r, k);
             let was = old.remove(&s.key);
             let fresh = was.is_none();
-            let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, badge: None });
+            let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, swell: None, dot: None, badge: None });
             let q = r.h / 2.0;
             match &s.draw {
                 Drawn::Dot(col) => {
@@ -773,13 +776,19 @@ impl Page {
                         d.color(cx.gfx, *col)?;
                     }
                     d.go(r, q, cx.motion.follow(), cx.motion.content_in())?;
+                    if s.rides() && !edge.upright() && (fresh || live.sprite.r != s.r) {
+                        cx.lens.along(&d.visual, r.cx())?;
+                    }
                 }
                 _ => {
                     let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w;
                     if live.pic.is_none() {
                         let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
-                        holder.Children()?.InsertAtTop(&l.visual)?;
+                        let swell = cx.gfx.compositor.CreateContainerVisual()?;
+                        swell.Children()?.InsertAtTop(&l.visual)?;
+                        holder.Children()?.InsertAtTop(&swell)?;
                         kids.InsertAtTop(&holder)?;
+                        live.swell = Some(swell);
                         live.pic = Some((holder, l));
                     }
                     let (holder, l) = live.pic.as_ref().unwrap();
@@ -801,9 +810,9 @@ impl Page {
                     }
                     if fresh && s.magnify {
                         let ground = edge.anchor();
-                        holder.SetCenterPoint(Vector3 { X: r.w * ground.0, Y: r.h * ground.1, Z: 0.0 })?;
-                        if cx.st.cfg.bar.magnify && !cx.motion.reduced {
-                            cx.lens.attach(&holder.cast()?, 92.0 * k, cx.st.cfg.bar.grows(), edge.upright())?;
+                        if let Some(v) = &live.swell {
+                            v.SetCenterPoint(Vector3 { X: r.w * ground.0, Y: r.h * ground.1, Z: 0.0 })?;
+                            cx.lens.carry(v, holder, edge.upright())?;
                         }
                     }
                     if self.held.as_deref() != Some(&s.key) {
@@ -1198,6 +1207,11 @@ impl Surface {
         if matches!(what, What::Tip(_)) {
             glass.small();
         }
+        match what {
+            What::Island(smooth_core::config::Island::Apps) => glass.ride(cx.lens, Part::Row)?,
+            What::Tip(_) => glass.ride(cx.lens, Part::Rider)?,
+            _ => {}
+        }
         glass.style(style, &cx.st.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
         let mut s = Surface { what: what.clone(), key: views::key(cx.st, what, cx.ctx.monitor), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
@@ -1228,7 +1242,9 @@ impl Surface {
             }
             self.page.enter(cx.motion, self.glass.anchor())?;
         }
-        self.glass.move_to(self.shape(cx, self.rect), cx.motion.panel())?;
+        // Previews are waited for.
+        let on = if matches!(self.what, What::Windows(_)) { cx.motion.follow() } else { cx.motion.panel() };
+        self.glass.move_to(self.shape(cx, self.rect), on)?;
         self.glass.fade_in(cx.motion.content_in())
     }
     pub fn fold(&self, motion: Motion, icon: Option<Shape>) -> Result<()> {

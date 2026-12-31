@@ -265,3 +265,7 @@ Copy its code for a friend, or paste one you were given = คัดลอกโ�
 The code is copied. Your friend pastes it here = คัดลอกโค้ดแล้ว เพื่อนของคุณวางที่นี่
 There is no theme code in what you copied = ไม่มีโค้ดธีมในสิ่งที่คัดลอก
 From a code = จากโค้ด
+Icons like in a dock = ไอคอนแบบด็อก
+They grow under the pointer, and their neighbours make room = ขยายใต้ตัวชี้ และไอคอนข้าง ๆ หลีกทางให้
+Neighbours make room for icons that grow = ไอคอนข้าง ๆ หลีกทางให้ไอคอนที่ขยาย
+Previews come out of their icon = ภาพตัวอย่างออกมาจากไอคอนของมัน
