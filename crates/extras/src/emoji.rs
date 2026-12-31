@@ -117,7 +117,7 @@ pub fn name(i: usize) -> &'static str {
 }
 
 /// As somebody may type it who leaves out what is hard to type: small letters without accents, and `œ` as two.
-fn easy(text: &str) -> String {
+pub(crate) fn easy(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -128,6 +128,12 @@ fn easy(text: &str) -> String {
         }
     }
     out
+}
+/// The English name of the one that is called exactly so in that language, if it is a short one. `own`: made easy.
+pub(crate) fn english(code: &str, own: &str) -> Option<&'static str> {
+    let (from, to) = (names(code)?, names("en")?);
+    let i = from.easy.iter().position(|l| l.split('|').next() == Some(own))?;
+    to.easy.get(i)?.split('|').next().filter(|n| !n.is_empty() && n.split(' ').count() < 3 && !n.contains(':'))
 }
 /// How well a word fits a line of names: the name comes first in it.
 fn fits(line: &str, word: &str) -> u32 {

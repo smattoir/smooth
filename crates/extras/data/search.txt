@@ -1,0 +1,78 @@
+# What people look for on wallpapers, for banks that only know English. The words are ours. One line each:
+# English | fr | de | es | it | pt | nl | pl | ru | tr | ja | ko | zh
+# Several ways to say it are separated by commas. Written without accents where the language has them; see `words.rs`.
+mountain|montagne,montagnes|berg,berge,gebirge|montana,montanas|montagna,montagne|montanha,montanhas|berg,bergen|gora,gory|гора,горы|dag,daglar|山,山脈|산|山,山脉,山脈
+sea|mer|meer|mar|mare|mar|zee|morze|море|deniz|海|바다|海,大海
+ocean|ocean|ozean|oceano|oceano|oceano|oceaan|ocean|океан|okyanus|海洋|대양|海洋
+beach|plage,plages|strand,straende|playa,playas|spiaggia,spiagge|praia,praias|strand|plaza,plaze|пляж|plaj|ビーチ,砂浜|해변|海滩,海灘
+forest|foret,forets,bois|wald,waelder|bosque,bosques|foresta,bosco|floresta,bosque|bos|las|лес|orman|森,森林|숲|森林
+lake|lac,lacs|see|lago,lagos|lago,laghi|lago,lagos|meer|jezioro|озеро|gol|湖|호수|湖
+river|riviere,rivieres,fleuve|fluss|rio,rios|fiume|rio,rios|rivier|rzeka|река|nehir|川|강|河,河流
+waterfall|cascade,cascades,chute d eau|wasserfall|cascada,cascadas|cascata,cascate|cachoeira|waterval|wodospad|водопад|selale|滝|폭포|瀑布
+island|ile,iles|insel|isla,islas|isola,isole|ilha,ilhas|eiland|wyspa|остров|ada|島|섬|岛,岛屿,島嶼
+desert|desert|wueste|desierto|deserto|deserto|woestijn|pustynia|пустыня|col|砂漠|사막|沙漠
+snow|neige|schnee|nieve|neve|neve|sneeuw|snieg|снег|kar|雪|눈|雪
+winter|hiver|winter|invierno|inverno|inverno|winter|zima|зима|kis|冬|겨울|冬天,冬季
+autumn|automne|herbst|otono|autunno|outono|herfst|jesien|осень|sonbahar|秋|가을|秋天,秋季
+spring|printemps|fruehling|primavera|primavera|primavera|lente|wiosna|весна|ilkbahar|春|봄|春天,春季
+summer|ete|sommer|verano|estate|verao|zomer|lato|лето|yaz|夏|여름|夏天,夏季
+rain|pluie|regen|lluvia|pioggia|chuva|regen|deszcz|дождь|yagmur|雨|비|雨
+storm|orage,tempete|sturm,gewitter|tormenta|tempesta,temporale|tempestade|storm|burza|шторм,гроза|firtina|嵐|폭풍|风暴,風暴
+clouds|nuage,nuages|wolke,wolken|nube,nubes|nuvola,nuvole|nuvem,nuvens|wolk,wolken|chmura,chmury|облака,облако|bulut,bulutlar|雲|구름|云,雲
+fog|brume,brouillard|nebel|niebla|nebbia|neblina,nevoeiro|mist|mgla|туман|sis|霧|안개|雾,霧
+sky|ciel|himmel|cielo|cielo|ceu|lucht,hemel|niebo|небо|gokyuzu|空|하늘|天空
+sun|soleil|sonne|sol|sole|sol|zon|slonce|солнце|gunes|太陽|태양|太阳,太陽
+sunset|coucher de soleil,couchers de soleil|sonnenuntergang|atardecer,puesta de sol|tramonto|por do sol|zonsondergang|zachod slonca|закат|gun batimi|夕日,夕焼け|노을,일몰|日落
+sunrise|lever de soleil,aube|sonnenaufgang|amanecer|alba|nascer do sol|zonsopgang|wschod slonca|рассвет|gun dogumu|日の出|일출|日出
+moon|lune|mond|luna|luna|lua|maan|ksiezyc|луна|ay|月|달|月亮
+stars|etoile,etoiles|stern,sterne|estrella,estrellas|stella,stelle|estrela,estrelas|ster,sterren|gwiazda,gwiazdy|звезды,звезда|yildiz,yildizlar|星,星空|별|星星,星空
+night|nuit|nacht|noche|notte|noite|nacht|noc|ночь|gece|夜|밤|夜晚
+space|espace,cosmos|weltraum,weltall|espacio|spazio|espaco|ruimte|kosmos|космос|uzay|宇宙|우주|太空,宇宙
+galaxy|galaxie,galaxies|galaxie|galaxia|galassia|galaxia|sterrenstelsel|galaktyka|галактика|galaksi|銀河|은하|银河,銀河
+nebula|nebuleuse,nebuleuses|nebel|nebulosa|nebulosa|nebulosa|nevel|mglawica|туманность|nebula|星雲|성운|星云,星雲
+planet|planete,planetes|planet,planeten|planeta,planetas|pianeta,pianeti|planeta,planetas|planeet|planeta|планета|gezegen|惑星|행성|行星
+earth|terre|erde|tierra|terra|terra|aarde|ziemia|земля|dunya|地球|지구|地球
+aurora|aurore boreale,aurores boreales,aurore|polarlicht,nordlicht|aurora boreal|aurora boreale|aurora boreal|noorderlicht|zorza|северное сияние|kuzey isiklari|オーロラ|오로라|极光,極光
+city|ville,villes|stadt,staedte|ciudad,ciudades|citta|cidade,cidades|stad|miasto|город|sehir|街,都市|도시|城市
+landscape|paysage,paysages|landschaft|paisaje,paisajes|paesaggio,paesaggi|paisagem,paisagens|landschap|krajobraz|пейзаж|manzara|風景|풍경|风景,風景
+nature|nature|natur|naturaleza|natura|natureza|natuur|natura|природа|doga|自然|자연|自然
+flowers|fleur,fleurs|blume,blumen|flor,flores|fiore,fiori|flor,flores|bloem,bloemen|kwiat,kwiaty|цветы,цветок|cicek,cicekler|花|꽃|花
+tree|arbre,arbres|baum,baeume|arbol,arboles|albero,alberi|arvore,arvores|boom,bomen|drzewo|дерево|agac|木|나무|树,樹
+cherry blossom|cerisier,cerisiers,fleurs de cerisier|kirschbluete|cerezo,cerezos|ciliegio,ciliegi|cerejeira|kersenbloesem|kwiat wisni|сакура|kiraz cicegi|桜|벚꽃|樱花,櫻花
+road|route,routes|strasse|carretera|strada|estrada|weg|droga|дорога|yol|道|길|公路,道路
+bridge|pont,ponts|bruecke|puente|ponte|ponte|brug|most|мост|kopru|橋|다리|桥,橋
+castle|chateau,chateaux|schloss,burg|castillo|castello|castelo|kasteel|zamek|замок|kale|城|성|城堡
+house|maison,maisons|haus|casa,casas|casa|casa|huis|dom|дом|ev|家|집|房子
+car|voiture,voitures,auto|auto,autos|coche,coches,carro|auto,macchina|carro,carros|auto|samochod|машина,автомобиль|araba|車|자동차|汽车,汽車
+motorcycle|moto,motos|motorrad|moto,motos|moto|moto,motos|motor|motocykl|мотоцикл|motosiklet|バイク|오토바이|摩托车,摩托車
+airplane|avion,avions|flugzeug|avion|aereo|aviao|vliegtuig|samolot|самолет|ucak|飛行機|비행기|飞机,飛機
+boat|bateau,bateaux|boot,schiff|barco|barca|barco|boot|lodz|лодка|tekne|船|배|船
+train|train,trains|zug|tren|treno|trem|trein|pociag|поезд|tren|電車|기차|火车,火車
+cat|chat,chats,chaton|katze,katzen|gato,gatos|gatto,gatti|gato,gatos|kat,katten|kot,koty|кот,кошка,кошки|kedi|猫|고양이|猫,貓
+dog|chien,chiens|hund,hunde|perro,perros|cane,cani|cachorro,cao|hond,honden|pies,psy|собака|kopek|犬|개,강아지|狗
+wolf|loup,loups|wolf|lobo,lobos|lupo,lupi|lobo,lobos|wolf|wilk|волк|kurt|狼|늑대|狼
+fox|renard,renards|fuchs|zorro|volpe|raposa|vos|lis|лиса|tilki|狐|여우|狐狸
+lion|lion,lions|loewe|leon|leone|leao|leeuw|lew|лев|aslan|ライオン|사자|狮子,獅子
+tiger|tigre,tigres|tiger|tigre|tigre|tigre|tijger|tygrys|тигр|kaplan|虎|호랑이|老虎
+horse|cheval,chevaux|pferd,pferde|caballo|cavallo|cavalo|paard|kon|лошадь|at|馬|말|马,馬
+bird|oiseau,oiseaux|vogel,voegel|pajaro,pajaros|uccello,uccelli|passaro,passaros|vogel|ptak|птица|kus|鳥|새|鸟,鳥
+animals|animal,animaux|tier,tiere|animal,animales|animale,animali|animal,animais|dier,dieren|zwierzeta|животные|hayvan,hayvanlar|動物|동물|动物,動物
+dragon|dragon,dragons|drache|dragon|drago|dragao|draak|smok|дракон|ejderha|龍,ドラゴン|용|龙,龍
+video game|jeu video,jeux video,jeu,jeux|videospiel,spiel|videojuego,videojuegos,juego|videogioco,videogiochi|videogame,jogo,jogos|spel|gra,gry|игра,игры|oyun|ゲーム|게임|游戏,遊戲
+robot|robot,robots|roboter|robot|robot|robo|robot|robot|робот|robot|ロボット|로봇|机器人,機器人
+music|musique|musik|musica|musica|musica|muziek|muzyka|музыка|muzik|音楽|음악|音乐,音樂
+fire|feu|feuer|fuego|fuoco|fogo|vuur|ogien|огонь|ates|火,炎|불|火
+water|eau|wasser|agua|acqua|agua|water|woda|вода|su|水|물|水
+japan|japon|japan|japon|giappone|japao|japan|japonia|япония|japonya|日本|일본|日本
+france|france|frankreich|francia|francia|franca|frankrijk|francja|франция|fransa|フランス|프랑스|法国,法國
+samurai|samourai,samourais|samurai|samurai|samurai|samurai|samoerai|samuraj|самурай|samuray|侍|사무라이|武士
+abstract|abstrait,abstraite|abstrakt|abstracto|astratto|abstrato|abstract|abstrakcja|абстракция|soyut|抽象|추상|抽象
+minimalism|minimaliste,minimalisme,simple|minimalistisch,schlicht|minimalista,minimalismo|minimalista,minimalismo|minimalista,minimalismo|minimalistisch|minimalizm|минимализм|minimalist|ミニマル,シンプル|미니멀|极简,極簡
+dark|sombre|dunkel|oscuro|scuro|escuro|donker|ciemny|темный|karanlik|暗い|어두운|黑暗
+black|noir,noire|schwarz|negro,negra|nero,nera|preto,preta|zwart|czarny|черный|siyah|黒|검정|黑色
+white|blanc,blanche|weiss|blanco,blanca|bianco,bianca|branco,branca|wit|bialy|белый|beyaz|白|하얀|白色
+red|rouge,rouges|rot|rojo,roja|rosso,rossa|vermelho,vermelha|rood|czerwony|красный|kirmizi|赤|빨강|红色,紅色
+blue|bleu,bleue,bleus|blau|azul|blu|azul|blauw|niebieski|синий|mavi|青|파랑|蓝色,藍色
+green|vert,verte|gruen|verde|verde|verde|groen|zielony|зеленый|yesil|緑|초록|绿色,綠色
+pink|rose,roses|rosa|rosa|rosa|rosa|roze|rozowy|розовый|pembe|ピンク|분홍|粉色
+purple|violet,violette,mauve|lila,violett|morado,morada|viola|roxo,roxa|paars|fioletowy|фиолетовый|mor|紫|보라|紫色

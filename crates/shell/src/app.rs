@@ -1332,6 +1332,7 @@ impl App {
                 self.save_now();
             }
             Ev::Call(Call::Quit) => self.quit(),
+            Ev::Call(Call::Files) => self.files_called(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, load, at, files, pictures, text) => self.dropped(h, load, at, files, pictures, text),
             Ev::Drag(h, load, at) => self.dragged(h, load, at),

@@ -21,6 +21,8 @@ jobs:
         run: .github/fork/dock.ps1
       - shell: pwsh
         run: .github/fork/dock.ps1 -Full
+      - shell: pwsh
+        run: .github/fork/walls.ps1
       # How it was before 0.7.117, to see that this finds something. It should say BAD.
       - shell: pwsh
         if: always()

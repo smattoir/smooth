@@ -153,6 +153,7 @@ pub fn uninstall() -> Done {
         }
     }
     smooth_extras::sound::browsers::undo();
+    smooth_extras::convert::menu::remove();
     set_autostart(false)?;
     let _ = std::fs::remove_file(shortcut());
     crate::update::clean_beside(&to);

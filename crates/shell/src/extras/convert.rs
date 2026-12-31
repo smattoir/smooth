@@ -1,12 +1,13 @@
 //! The panel that makes other files of the chosen ones: of pictures, sounds, films and documents. How it is done is in
 //! `smooth_extras::convert`.
-use super::{Do, Extra, News};
-use crate::app::App;
+use super::{Beat, Do, Extra, News};
+use crate::app::{App, Tick};
 use crate::jobs::Msg;
 use crate::state::{Act, IconRef, State, What};
 use crate::ui::{bytes, g, Ctx, Kind, Ui};
 use crate::views::topic;
 use smooth_core::i18n::percent;
+use smooth_core::stash::StashKind;
 use smooth_core::toast::Click;
 use smooth_core::{rect, Rect};
 use smooth_extras::convert::{self, engine, kind_of, needs_office, offers, together, Outcome, To, SITE};
@@ -84,7 +85,10 @@ impl Convert {
 }
 /// There is nothing to clean up as long as nothing goes wrong, but no unfinished file is to stay when the program ends.
 #[derive(Default)]
-pub struct Own;
+pub struct Own {
+    /// The entries in the menu of Explorer are there or not, and in which language.
+    menu: Option<(bool, &'static str)>,
+}
 impl Drop for Own {
     fn drop(&mut self) {
         convert::end();
@@ -126,6 +130,18 @@ fn act(s: Step) -> Act {
 pub fn entry(files: &[String]) -> Option<(char, &'static str, Act)> {
     together(files).map(|_| (SIGN, xt("Convert"), act(Step::These(files.to_vec()))))
 }
+/// Next to files that were kept.
+pub fn beside(ui: &mut Ui, kind: &StashKind, r: &mut Rect) {
+    if let StashKind::Files(f) = kind {
+        if let Some((glyph, name, act)) = entry(f) {
+            ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), glyph, name, act);
+        }
+    }
+}
+/// Whether files that are let go there are to be converted.
+pub fn takes(what: Option<&What>) -> bool {
+    what == Some(&PANEL)
+}
 fn name(path: &str) -> String {
     Path::new(path).file_name().map_or(path.into(), |n| n.to_string_lossy().into_owned())
 }
@@ -154,7 +170,7 @@ pub fn draw(ui: &mut Ui) {
     a.cut_bottom(GAP);
     let Some(first) = x.files.first() else {
         ui.text(xt("Convert files"), top, 18.0, 600, c.text);
-        ui.empty(a, SIGN, xt("Pictures, sounds, films, PDF and Office files"), xt("The originals stay as they are"));
+        ui.empty(a, SIGN, xt("Pictures, sounds, films, PDF and Office files"), xt("Drop files here, or right-click them in Explorer"));
         return match x.job {
             Some(_) => state(ui, x, foot),
             None => wide_button(ui, foot, xt("Choose files"), act(Step::Choose)),
@@ -248,6 +264,36 @@ fn state(ui: &mut Ui, x: &Convert, mut a: Rect) {
 impl App {
     fn post_convert(&self) -> Post<convert::News> {
         self.link.post(|n| Msg::Extra(News::Convert(n)))
+    }
+    /// See that the menu of Explorer is as it was chosen. Only by a copy that stays: one that is only tried out leaves nothing.
+    pub fn mind_convert(&mut self) {
+        if self.run.trial || self.run.hands_off {
+            return;
+        }
+        let want = (self.st.cfg.extras.convert_menu, smooth_core::i18n::language_code());
+        let first = self.extras.convert.menu.is_none();
+        if self.extras.convert.menu.replace(want) != Some(want) {
+            smooth_platform::util::thread("convert", move || {
+                let stays = crate::install::installed() || crate::install::autostart();
+                if let (Ok(exe), true) = (std::env::current_exe(), stays || !want.0) {
+                    convert::menu::set(want.0, &exe);
+                }
+            });
+        }
+        if first {
+            // It may have been started for them.
+            self.files_called();
+        }
+    }
+    /// Files were chosen in Explorer. All of them are there a moment later.
+    pub fn files_called(&mut self) {
+        self.later(Tick::Extra(Beat::Files), 300);
+    }
+    pub fn take_files(&mut self) {
+        let files = convert::menu::collect();
+        if !files.is_empty() {
+            self.convert_these(None, &files);
+        }
     }
     /// With these files. `like`: the one that says which kind it is about.
     pub fn convert_these(&mut self, like: Option<&str>, files: &[String]) {

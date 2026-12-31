@@ -494,6 +494,7 @@ pub fn body(ui: &mut Ui) {
                 super::clips::tile(ui, i, r.cut_left(34.0).center(34.0, 34.0), 9.0);
                 r.cut_left(10.0);
                 ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Delete"), Act::StashDelete(i.id));
+                crate::extras::convert::beside(ui, &i.kind, &mut r);
                 if i.pinned {
                     ui.p.icon(g::PIN, r.cut_right(20.0), 12.0, c.accent);
                 }

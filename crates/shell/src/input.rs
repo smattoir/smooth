@@ -99,6 +99,8 @@ enum Goal {
     Pin(Option<String>),
     Open(String),
     Bin,
+    /// The panel that makes other files of them.
+    Convert,
 }
 
 /// A finger, and what it came down on.
@@ -2218,6 +2220,7 @@ impl App {
                 self.dropping = true;
                 self.point(n, Some((x, y)));
                 drop::hint(self.goal(n, x, y, load).map(|g| match g {
+                    Goal::Convert => Hint { does: Does::Copy, text: smooth_extras::lang::xt("Convert").into() },
                     Goal::Bin => Hint { does: Does::Move, text: tr("Recycle Bin").into() },
                     Goal::Pin(_) => Hint { does: Does::Link, text: tr("Pin to the bar").into() },
                     Goal::Open(id) => Hint { does: Does::Copy, text: tr("Open with {}").replace("{}", &self.st.app_name(&id)) },
@@ -2241,6 +2244,9 @@ impl App {
     fn goal(&self, n: usize, x: f32, y: f32, load: Load) -> Option<Goal> {
         let (slot, place) = self.screens[n].hit(&self.st, x, y)?;
         let files = matches!(load, Load::Files | Load::Programs);
+        if files && crate::extras::convert::takes(self.screens[n].surface(slot).map(|s| &s.what)) {
+            return Some(Goal::Convert);
+        }
         let on = place.and_then(|p| self.screens[n].spot(slot, p)).map(|s| &s.0.act);
         if files && matches!(on, Some(Act::Url(to)) if to == crate::views::bar::BIN) {
             return Some(Goal::Bin);
@@ -2273,6 +2279,7 @@ impl App {
         self.dragged(h, load, None);
         match goal.filter(|_| !files.is_empty()) {
             Some(Goal::Bin) => return self.recycle(files),
+            Some(Goal::Convert) => return self.convert_these(None, &files),
             Some(Goal::Open(id)) => return self.open_files(id, files),
             Some(Goal::Pin(after)) => {
                 let link = self.link.clone();

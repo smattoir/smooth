@@ -3,11 +3,14 @@
 //!
 //! From PixelPerch, Copyright (c) 2026 Rover1218, see `LICENSE-PIXELPERCH`.
 mod desk;
+pub mod engine;
 pub mod sources;
+pub mod words;
 
 use crate::encode::cut;
 use crate::lang::xt;
 use desk::{Slides, Slot};
+use engine::Engine;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use smooth_core::extras::Daily;
@@ -30,10 +33,29 @@ const SETTLE: Duration = Duration::from_secs(10);
 const STEP: Duration = Duration::from_millis(50);
 /// The most bytes of a picture. Some of those drawn without loss are large.
 const LARGE: usize = 60 << 20;
+/// A small picture with more bytes is made smaller.
+const HEAVY: usize = 150 << 10;
+/// So many of Wallpaper Engine are among those of all banks.
+const FEW: usize = 8;
 /// So many small pictures are fetched at once.
 const HANDS: usize = 4;
 /// What the copies of the user's own pictures begin with.
 const YOURS: &str = "yours-";
+
+/// What is looked at: a section, or what was found for some words.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Place {
+    pub of: Daily,
+    /// Only for `Daily::Words`, as `words::plain` leaves them.
+    pub words: String,
+}
+impl Place {
+    pub fn new(of: Daily, words: &str) -> Place {
+        Place { of, words: if of == Daily::Words { words::plain(words) } else { String::new() } }
+    }
+}
+/// How often more can be asked for.
+pub const PAGES: i64 = 10;
 
 /// One of the wallpapers to choose from.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -50,6 +72,8 @@ pub enum Trouble {
     NotSet,
     NotKept,
     NothingKept,
+    /// Wallpaper Engine did not start.
+    EngineOff,
 }
 impl Trouble {
     pub fn say(self) -> &'static str {
@@ -59,19 +83,24 @@ impl Trouble {
             Trouble::NotSet => xt("Windows did not take the picture"),
             Trouble::NotKept => xt("Your own wallpaper could not be copied, so everything stays as it is"),
             Trouble::NothingKept => xt("There is no wallpaper of your own to go back to"),
+            Trouble::EngineOff => xt("Wallpaper Engine did not start"),
         }
     }
 }
 /// What the interface is told.
 pub enum News {
     /// What there is in a section.
-    Pictures(Daily, Vec<Picture>),
+    Pictures(Place, Vec<Picture>),
+    /// More of the same, and nothing if that was all.
+    More(Place, Vec<Picture>),
     /// What is on the desktop.
     Now(Pick),
     /// A small picture of it is in that file.
     Small(Pick, String),
     /// The list of a section is of today, or why it is not.
-    Looked(Daily, Result<(), Trouble>),
+    Looked(Place, Result<(), Trouble>),
+    /// Wallpaper Engine is on this computer.
+    Engine,
     /// A change is done, or why it is not.
     Changed(Result<(), Trouble>),
     /// The picture of the day is on the desktop, or why it is not.
@@ -88,6 +117,10 @@ struct Kept {
     slides: Option<Slides>,
     /// The last picture that was put up by itself.
     daily: String,
+    /// The one that Wallpaper Engine shows because it was chosen here.
+    engine: String,
+    /// What Wallpaper Engine showed before anything was chosen here: the screens as it calls them, and the files.
+    engine_before: Vec<(String, String)>,
 }
 /// What a section had when it was asked last.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -95,6 +128,7 @@ struct Kept {
 struct Listed {
     /// On which day, in days since 1970.
     day: i64,
+    words: String,
     pictures: Vec<Picture>,
 }
 
@@ -153,6 +187,14 @@ fn ours(path: &str, folder: &Path) -> Option<String> {
 }
 fn current(slots: &[Slot], folder: &Path) -> Pick {
     slots.iter().find_map(|s| ours(&s.path, folder)).map_or(Pick::Yours, Pick::Picture)
+}
+/// What is on the desktop, with what Wallpaper Engine shows above it.
+fn on_desktop(slots: &[Slot], kept: &Kept) -> Pick {
+    if kept.engine.is_empty() {
+        current(slots, &dir())
+    } else {
+        Pick::Picture(kept.engine.clone())
+    }
 }
 /// What to call the copy. When the original is gone Windows has a JPEG whose name has no ending.
 fn ending(path: &Path) -> String {
@@ -223,7 +265,7 @@ fn tidy(slots: &[Slot]) {
             }
         }
     };
-    let listed: Vec<String> = sources::ALL.iter().flat_map(|of| read::<Listed>(&list_file(*of)).pictures).map(|p| format!("{}.jpg", p.id)).collect();
+    let listed: Vec<String> = sources::ALL.iter().chain(&[Daily::Words]).flat_map(|of| read::<Listed>(&list_file(*of)).pictures).map(|p| format!("{}.jpg", p.id)).collect();
     // A half of a small one belongs to somebody who is fetching it.
     remove(&folder.join("small"), &|name| !name.ends_with(".part") && !listed.iter().any(|l| l == name));
     let elsewhere = desk::everywhere();
@@ -247,14 +289,16 @@ fn full(id: &str, screen: (u32, u32)) -> Result<PathBuf, Trouble> {
     Ok(file)
 }
 
-/// Tell what a section has: at once what is known of it, and then what is new. `open` turns false when nobody looks at it any more.
-pub fn look(post: Post<News>, of: Daily, open: Arc<AtomicBool>) {
+/// Tell what a place has: at once what is known of it, and then what is new. `open` turns false when nobody looks at it any more.
+pub fn look(post: Post<News>, at: Place, open: Arc<AtomicBool>) {
     thread("wallpapers", move || {
-        let known: Listed = read(&list_file(of));
-        post(News::Pictures(of, known.pictures.clone()));
+        let known = known(&at);
+        if !known.pictures.is_empty() {
+            post(News::Pictures(at.clone(), known.pictures.clone()));
+        }
         let (slots, folder) = (slots(), dir());
-        let now = current(&slots, &folder);
         let kept: Kept = read("kept.json");
+        let now = on_desktop(&slots, &kept);
         let copy = kept.yours.iter().find(|(_, f)| !f.is_empty()).map(|(_, f)| folder.join(f));
         let own = match now {
             Pick::Yours => slots.iter().find(|s| !s.path.is_empty()).map(|s| PathBuf::from(&s.path)).filter(|p| p.is_file()).or(copy),
@@ -264,52 +308,136 @@ pub fn look(post: Post<News>, of: Daily, open: Arc<AtomicBool>) {
         if let Some(p) = own {
             post(News::Small(Pick::Yours, show(&p)));
         }
+        let engine = Engine::find();
+        if engine.is_some() {
+            post(News::Engine);
+        }
+        if at.of == Daily::Engine {
+            let all = engine.map(|e| e.all()).unwrap_or_default();
+            post(News::Pictures(at.clone(), all.iter().map(|a| a.0.clone()).collect()));
+            tell_small(&post, &all);
+            return post(News::Looked(at, Ok(())));
+        }
         let there: Vec<&Picture> = known.pictures.iter().filter(|p| small_file(&p.id).exists()).collect();
         there.iter().for_each(|p| post(News::Small(Pick::Picture(p.id.clone()), show(&small_file(&p.id)))));
-        post(News::Looked(of, refresh(&post, of, &known, &open)));
+        // What is here already does not wait for the internet.
+        let here = match (&engine, at.of) {
+            (Some(e), Daily::Words) if words::decent(&at.words) => engine::matching(e.all(), &at.words, &words::english(&at.words)),
+            // A few of them among all others, every day some more of them.
+            (Some(e), Daily::All) => {
+                let mut all = e.all();
+                let n = all.len().max(1);
+                all.rotate_left((today().rem_euclid(1000) as usize * FEW) % n);
+                all.truncate(FEW);
+                all
+            }
+            _ => vec![],
+        };
+        if !here.is_empty() && known.pictures.is_empty() {
+            post(News::Pictures(at.clone(), here.iter().map(|a| a.0.clone()).collect()));
+        }
+        tell_small(&post, &here);
+        let done = refresh(&post, &at, &known, here, &open);
+        post(News::Looked(at, done));
     });
 }
-fn refresh(post: &Post<News>, of: Daily, known: &Listed, open: &AtomicBool) -> Result<(), Trouble> {
-    let new = todays(of, screen())?;
-    if new.pictures != known.pictures {
-        post(News::Pictures(of, new.pictures.clone()));
+/// Their small pictures are used where they are.
+fn tell_small(post: &Post<News>, all: &[(Picture, PathBuf)]) {
+    all.iter().for_each(|(p, small)| post(News::Small(Pick::Picture(p.id.clone()), show(small))));
+}
+/// What was found the last time.
+fn known(at: &Place) -> Listed {
+    Some(read::<Listed>(&list_file(at.of))).filter(|l| l.words == at.words).unwrap_or_default()
+}
+fn refresh(post: &Post<News>, at: &Place, known: &Listed, here: Vec<(Picture, PathBuf)>, open: &AtomicBool) -> Result<(), Trouble> {
+    let new = match todays(at, screen()) {
+        // Without the internet there is still what is here.
+        Err(_) if !here.is_empty() => Listed::default(),
+        new => new?,
+    };
+    let here: Vec<Picture> = here.into_iter().map(|h| h.0).collect();
+    let all = if at.of == Daily::All { sources::weave(new.pictures.clone(), vec![here]) } else { here.into_iter().chain(new.pictures.iter().cloned()).collect() };
+    if all != known.pictures {
+        post(News::Pictures(at.clone(), all));
     }
+    fetch_small(post, &new.pictures, &known.pictures, open);
+    // Not while a picture is being put up.
+    let _alone = alone();
+    tidy(&slots());
+    Ok(())
+}
+/// The small pictures of these. `known`: those that are what they were before.
+fn fetch_small(post: &Post<News>, new: &[Picture], known: &[Picture], open: &AtomicBool) {
     let next = AtomicUsize::new(0);
     std::thread::scope(|s| {
         for _ in 0..HANDS {
             s.spawn(|| {
-                while let Some(p) = new.pictures.get(next.fetch_add(1, Relaxed)).filter(|_| open.load(Relaxed)) {
+                while let Some(p) = new.get(next.fetch_add(1, Relaxed)).filter(|_| open.load(Relaxed)) {
                     let small = small_file(&p.id);
                     let there = small.exists();
-                    if there && known.pictures.contains(p) {
+                    if there && known.contains(p) {
                         continue;
                     }
-                    if there || fetched(&p.id, (0, 0), true).is_ok_and(|b| write_whole(&small, &b).is_ok()) {
+                    if there || fetched(&p.id, (0, 0), true).is_ok_and(|b| keep_small(&small, &b)) {
                         post(News::Small(Pick::Picture(p.id.clone()), show(&small)));
                     }
                 }
             });
         }
     });
-    // Not while a picture is being put up.
-    let _alone = alone();
-    tidy(&slots());
-    Ok(())
 }
-/// The pictures of a section for today. It is asked once a day, except for Bing, which has its new one at any time.
-fn todays(of: Daily, screen: (u32, u32)) -> Result<Listed, Trouble> {
-    let day = today();
-    let known: Listed = read(&list_file(of));
+/// Some have none that is really small.
+fn keep_small(file: &Path, b: &[u8]) -> bool {
+    if b.len() > HEAVY {
+        let part = file.with_extension("part");
+        if cut(b, sources::SMALL, &part).is_ok() && std::fs::rename(&part, file).is_ok() {
+            return true;
+        }
+    }
+    write_whole(file, b).is_ok()
+}
+/// More of what is looked at. `page`: how often that was asked before, and once more.
+pub fn more(post: Post<News>, at: Place, page: i64, open: Arc<AtomicBool>) {
+    thread("wallpapers", move || {
+        let screen = screen();
+        let got = match at.of {
+            Daily::Words => sources::find(&at.words, page + 1, screen).map(|f| f.0),
+            // Those of the next days.
+            of => sources::fetch(of, today() + page, screen),
+        };
+        let done = got.map(|got| {
+            let mut all = known(&at);
+            let new: Vec<Picture> = got.into_iter().filter(|p| !all.pictures.iter().any(|o| o.id == p.id)).collect();
+            all.pictures.extend(new.iter().cloned());
+            // First, so that nobody takes the small ones for left over.
+            let _ = write(&list_file(at.of), &all);
+            post(News::More(at.clone(), new.clone()));
+            fetch_small(&post, &new, &[], &open);
+        });
+        post(News::Looked(at, done.map_err(|_| Trouble::Offline)));
+    });
+}
+/// The pictures of a place for today. It is asked once a day, except for Bing, which has its new one at any time.
+fn todays(at: &Place, screen: (u32, u32)) -> Result<Listed, Trouble> {
+    let (day, of) = (today(), at.of);
+    let known = known(at);
     if known.day == day && !known.pictures.is_empty() && of != Daily::Bing {
         return Ok(known);
     }
-    let pictures = sources::fetch(of, day, screen).unwrap_or_default();
-    if pictures.is_empty() {
+    let pictures = match of {
+        Daily::Words => sources::find(&at.words, 1, screen).map_err(|_| Trouble::Offline)?.0,
+        Daily::Engine => Engine::find().map(|e| e.all()).unwrap_or_default().into_iter().map(|a| a.0).collect(),
+        _ => sources::fetch(of, day, screen).unwrap_or_default(),
+    };
+    // That there is nothing for some words is an answer.
+    if pictures.is_empty() && of != Daily::Words {
         return Err(Trouble::Offline);
     }
-    let new = Listed { day, pictures };
-    // Without it on the disk, the next one asks again.
-    let _ = write(&list_file(of), &new);
+    let new = Listed { day, words: at.words.clone(), pictures };
+    if of != Daily::Engine {
+        // Without it on the disk, the next one asks again.
+        let _ = write(&list_file(of), &new);
+    }
     Ok(new)
 }
 
@@ -335,16 +463,58 @@ fn all_show(slots: &[Slot], file: &Path) -> bool {
 }
 
 /// Put a picture on every screen, once the user's own is safe.
-fn put_up(id: &str, screen: (u32, u32)) -> Result<Kept, Trouble> {
+fn put_up(id: &str, screen: (u32, u32), clicked: bool) -> Result<Kept, Trouble> {
+    if id.starts_with(engine::OURS) {
+        return put_up_engine(id, clicked);
+    }
     let file = full(id, screen)?;
     let now = desk::now().map_err(|_| Trouble::NotSet)?;
     let kept = keep(&now, &read_kept()?).map_err(|_| Trouble::NotKept)?;
     desk::set_all(&show(&file)).map_err(|_| Trouble::NotSet)?;
-    settled(|s| all_show(s, &file), slots, SETTLE).then_some(kept).ok_or(Trouble::NotSet)
+    if !settled(|s| all_show(s, &file), slots, SETTLE) {
+        return Err(Trouble::NotSet);
+    }
+    // What was clicked is to be seen. One that comes by itself leaves alone what somebody has chosen elsewhere.
+    if clicked || !kept.engine.is_empty() {
+        let before = Engine::find().map(|e| e.leave()).unwrap_or_default();
+        return without_engine(kept, before);
+    }
+    Ok(kept)
+}
+/// Remember what Wallpaper Engine had before anything of ours, and that it shows nothing of ours now.
+fn without_engine(kept: Kept, before: Vec<(String, String)>) -> Result<Kept, Trouble> {
+    let first = kept.engine.is_empty() && kept.engine_before.is_empty();
+    let next = Kept { engine: String::new(), engine_before: if first { before } else { kept.engine_before.clone() }, ..kept.clone() };
+    if next != kept {
+        write("kept.json", &next).map_err(|_| Trouble::NotKept)?;
+    }
+    Ok(next)
+}
+fn put_up_engine(id: &str, clicked: bool) -> Result<Kept, Trouble> {
+    let kept = read_kept()?;
+    let before = Engine::find().ok_or(Trouble::NotSet)?.show(id, clicked)?;
+    let first = kept.engine.is_empty() && kept.engine_before.is_empty();
+    let next = Kept { engine: id.into(), engine_before: if first { before } else { kept.engine_before.clone() }, ..kept };
+    write("kept.json", &next).map_err(|_| Trouble::NotKept)?;
+    Ok(next)
 }
 /// The user's own wallpaper again.
 fn put_back() -> Result<(), Trouble> {
-    let (kept, folder) = (read_kept()?, dir());
+    let (mut kept, folder) = (read_kept()?, dir());
+    if !kept.engine.is_empty() || !kept.engine_before.is_empty() {
+        if let Some(e) = Engine::find() {
+            if kept.engine_before.is_empty() {
+                e.leave();
+            }
+            e.back(&kept.engine_before);
+        }
+        (kept.engine, kept.engine_before) = (String::new(), vec![]);
+        write("kept.json", &kept).map_err(|_| Trouble::NotKept)?;
+        // Below it nothing has been changed.
+        if kept.yours.is_empty() || current(&slots(), &folder) == Pick::Yours {
+            return Ok(());
+        }
+    }
     if kept.yours.is_empty() {
         return Err(Trouble::NothingKept);
     }
@@ -370,7 +540,7 @@ fn own(kept: &Kept, now: &[Slot], folder: &Path) -> Vec<Slot> {
 fn changed(post: &Post<News>) {
     let slots = slots();
     if !slots.is_empty() {
-        post(News::Now(current(&slots, &dir())));
+        post(News::Now(on_desktop(&slots, &read("kept.json"))));
         tidy(&slots);
     }
 }
@@ -381,7 +551,7 @@ pub fn choose(post: Post<News>, pick: Pick) {
         let _alone = alone();
         let done = match &pick {
             Pick::Yours => put_back(),
-            Pick::Picture(id) => put_up(id, screen()).map(|_| ()),
+            Pick::Picture(id) => put_up(id, screen(), true).map(|_| ()),
         };
         if done.is_ok() {
             changed(&post);
@@ -390,27 +560,38 @@ pub fn choose(post: Post<News>, pick: Pick) {
     });
 }
 /// Put the picture of the day up, unless that was done before.
-pub fn daily(post: Post<News>, of: Daily) {
+pub fn daily(post: Post<News>, at: Place) {
     thread("wallpaper", move || {
         let _alone = alone();
-        let done = put_up_todays(of, screen());
+        let done = put_up_todays(&at, screen());
         if done == Ok(true) {
             changed(&post);
         }
         post(News::Day(done.map(|_| ())));
     });
 }
+/// The one for a day. The lists of the sections begin with it; those of words and of Wallpaper Engine are the same every day.
+fn turn(of: Daily, day: i64, n: usize) -> usize {
+    if matches!(of, Daily::Words | Daily::Engine | Daily::All) {
+        day.rem_euclid(n.max(1) as i64) as usize
+    } else {
+        0
+    }
+}
 /// Whether there was something to do.
-fn put_up_todays(of: Daily, screen: (u32, u32)) -> Result<bool, Trouble> {
-    let listed = todays(of, screen)?;
-    let first = &listed.pictures.first().ok_or(Trouble::Offline)?.id;
+fn put_up_todays(at: &Place, screen: (u32, u32)) -> Result<bool, Trouble> {
+    let listed = todays(at, screen)?;
+    let n = listed.pictures.len();
+    // More of the same may have been added to the list, which is no reason for another one today.
+    let turn = turn(at.of, today(), n.min(20));
+    let first = &listed.pictures.get(turn).ok_or(Trouble::Offline)?.id;
     if read_kept()?.daily == *first {
         return Ok(false);
     }
     // One that is no longer there does not keep the next one from it.
     let mut done = Err(Trouble::Offline);
-    for p in listed.pictures.iter().take(3) {
-        done = put_up(&p.id, screen);
+    for p in listed.pictures.iter().cycle().skip(turn).take(3.min(n)) {
+        done = put_up(&p.id, screen, false);
         if done != Err(Trouble::Offline) {
             break;
         }
@@ -446,7 +627,7 @@ mod tests {
     #[test]
     fn what_was_kept_is_read_again() {
         let slides = Some(Slides { from: vec![r"D:\Photos".into()], how: 1, each: 60_000 });
-        let k = Kept { yours: vec![("A".into(), "yours-1-0.jpg".into())], slides, daily: "OHR.X_1".into() };
+        let k = Kept { yours: vec![("A".into(), "yours-1-0.jpg".into())], slides, daily: "OHR.X_1".into(), engine: "we-1".into(), engine_before: vec![("Monitor0".into(), "D:/a.mp4".into())] };
         assert_eq!(serde_json::from_str::<Kept>(&serde_json::to_string(&k).unwrap()).unwrap(), k);
         assert_eq!(serde_json::from_str::<Kept>("{}").unwrap(), Kept::default());
     }
@@ -506,6 +687,35 @@ mod tests {
         assert!(!all_show(&[], new));
     }
 
+    #[test]
+    fn what_is_the_same_every_day_takes_turns() {
+        let days: Vec<usize> = (0..5).map(|d| turn(Daily::Words, 20_000 + d, 5)).collect();
+        assert!((0..5).all(|i| days.contains(&i)));
+        assert_eq!((turn(Daily::Nature, 20_003, 5), turn(Daily::Words, 3, 0)), (0, 0));
+    }
+    #[test]
+    fn wallpaper_engine_lies_above_the_desktop() {
+        let kept = Kept { engine: "we-1".into(), ..Default::default() };
+        assert_eq!(on_desktop(&[slot(r"D:\a.jpg")], &kept), Pick::Picture("we-1".into()));
+        assert_eq!(on_desktop(&[slot(r"D:\a.jpg")], &Kept::default()), Pick::Yours);
+    }
+    /// By hand, as below: what a search finds.
+    #[test]
+    #[ignore]
+    fn searches_find_something() {
+        std::thread::scope(|s| {
+            for w in ["montagne", "chat", "naruto", "voiture rouge", "nebuleuse", "elden ring", "qzxqzx"] {
+                s.spawn(move || {
+                    let t = Instant::now();
+                    let (got, more) = sources::find(&words::plain(w), 1, screen()).unwrap();
+                    let mut banks = std::collections::BTreeMap::new();
+                    got.iter().for_each(|p| *banks.entry(sources::bank(&p.id)).or_insert(0) += 1);
+                    println!("{w}: {} in {:?}, more: {more}, {banks:?}", got.len(), t.elapsed());
+                });
+            }
+        });
+    }
+
     /// By hand: `cargo test -p smooth-extras every_section_has_pictures -- --ignored --nocapture`. It asks the services and leaves
     /// the desktop as it is.
     #[test]
@@ -513,7 +723,7 @@ mod tests {
     fn every_section_has_pictures() {
         let (day, screen) = (today(), screen());
         std::thread::scope(|s| {
-            for of in sources::ALL {
+            for of in sources::ALL.into_iter().filter(|o| *o != Daily::Engine) {
                 s.spawn(move || {
                     let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
                     let name = sources::name(of);

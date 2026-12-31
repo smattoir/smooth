@@ -274,8 +274,10 @@ fn head(ui: &mut Ui, s: &Shown, mut a: Rect) {
     let w = ui.p.measure(open, 13.0, 600) + 32.0;
     ui.button(a.cut_right(w).center(w, 32.0), None, open, Kind::Normal, Act::Url(s.seen.path.clone()));
     if !s.seen.folder && !s.seen.away && smooth_extras::convert::kind_of(&s.seen.path).is_some() {
-        a.cut_right(4.0);
-        ui.icon_button(a.cut_right(32.0).center(32.0, 32.0), super::convert::SIGN, xt("Convert"), Act::Extra(Do::Look(Step::Convert)));
+        a.cut_right(8.0);
+        let label = xt("Convert");
+        let w = ui.p.measure(label, 13.0, 600) + 32.0;
+        ui.button(a.cut_right(w).center(w, 32.0), None, label, Kind::Normal, Act::Extra(Do::Look(Step::Convert)));
     }
     a.cut_right(12.0);
     ui.text(&s.seen.name, rect(a.x, a.y, a.w, 21.0), 14.5, 600, c.text);

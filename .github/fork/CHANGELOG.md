@@ -4,6 +4,19 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.125
+
+### Added
+
+- Wallpapers have a search field. One search asks Wallhaven, NASA, Bing and the open collection of the Cleveland Museum of Art at once and shows what they have in one list. Common words can be typed in your own language.
+- Whoever has Wallpaper Engine finds the wallpapers installed there in the same list and in a section of their own. A click has Wallpaper Engine show them, and starts it if need be. Those rated for adults or teenagers are left out.
+- New sections with a bit of everything and with paintings, a button for a surprise, more pictures at the end of the list, and a new wallpaper every day about whatever you searched for.
+- Files are converted from where they are: with a right click in Explorer (on Windows 11 below "Show more options"), by dropping them on the panel, with a button next to files in the stash, and from the menu of the bar. The right click can be switched off in the settings under Extras.
+
+### Changed
+
+- The sections "Photos" and "Ghibli" are only shown to those who have chosen them for every day.
+
 ## 0.7.124
 
 ### Added

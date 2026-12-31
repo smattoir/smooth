@@ -2,6 +2,19 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.125
+
+### Ajouté
+
+- Les fonds d'écran ont une barre de recherche. Une seule recherche interroge en même temps Wallhaven, la NASA, Bing et la collection libre du musée d'art de Cleveland, et montre tout dans une seule liste. Les mots courants peuvent être tapés en français.
+- Ceux qui ont Wallpaper Engine retrouvent leurs fonds installés dans la même liste et dans un onglet à part. Un clic les fait afficher par Wallpaper Engine, qui démarre s'il le faut. Ceux classés pour adultes ou à partir de 13 ans sont laissés de côté.
+- Nouveaux onglets « Tout » et « Peintures », un bouton « Au hasard », plus d'images en bas de la liste, et un nouveau fond chaque jour sur le sujet que vous avez cherché.
+- Les fichiers se convertissent là où ils sont : par clic droit dans l'Explorateur (sous Windows 11, dans « Afficher plus d'options »), en les déposant sur le panneau, avec un bouton à côté des fichiers de la réserve, et depuis le menu de la barre. Le clic droit se coupe dans les réglages, page Extras.
+
+### Modifié
+
+- Les onglets « Photos » et « Ghibli » ne sont montrés qu'à ceux qui les ont choisis pour chaque jour.
+
 ## 0.7.124
 
 ### Ajouté

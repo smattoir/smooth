@@ -44,6 +44,14 @@ pub enum Daily {
     Calm,
     Anime,
     Ghibli,
+    /// A bit of every bank.
+    All,
+    /// Paintings.
+    Art,
+    /// What Wallpaper Engine has on this computer.
+    Engine,
+    /// What `daily_words` are about.
+    Words,
 }
 
 /// The line around the window in front.
@@ -101,6 +109,10 @@ pub struct Extras {
     /// Notes have a page in the home panel.
     pub notes: bool,
     pub daily: Daily,
+    /// What the wallpaper of each day is about, if it is one that was searched for.
+    pub daily_words: String,
+    /// Files have an entry in the menu of Explorer to convert them.
+    pub convert_menu: bool,
     /// The bar moves by a few pixels now and then, for screens that remember what stands still.
     pub drift: bool,
     /// Minutes without anybody there after which the bar fades; 0 for never.
@@ -178,6 +190,8 @@ impl Default for Extras {
             emoji_tone: 0,
             notes: true,
             daily: Daily::Off,
+            daily_words: String::new(),
+            convert_menu: true,
             drift: false,
             fade: 0,
             outline: Outline::Off,

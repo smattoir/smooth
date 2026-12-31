@@ -40,9 +40,9 @@ Ctrl + Alt + F1 to F9 play them while a game is in front. It needs a virtual cab
 | | |
 |---|---|
 | Preview | Space shows the chosen file, in Explorer and on the desktop |
-| Converter | pictures, sounds, films, PDF and Office files, on your computer. Documents need Microsoft Office or LibreOffice |
+| Converter | pictures, sounds, films, PDF and Office files, on your computer. Right-click a file in Explorer, or drop it on the panel. Documents need Microsoft Office or LibreOffice |
 | Sound | the wheel over an app or one browser window changes its volume, an output for each program, live meters |
-| Wallpapers | from Bing, Unsplash and Wallhaven, a new one every day if you like |
+| Wallpapers | one search over Wallhaven, NASA, Bing, the paintings of the Cleveland Museum of Art and your own Wallpaper Engine; a new one every day if you like |
 | Notes, emojis | next to what is there already, the notes stay on your computer |
 | OLED screens | the bar moves by a pixel now and then, and fades when nobody is there |
 | Languages | all 40 of Smooth. Most of them were translated by machine, corrections are welcome |
@@ -69,9 +69,10 @@ The original is smaller and has been used by many more people. If you want only 
 - **No code goes into other programs.** Smooth Opaline asks Windows to draw their frames differently and puts a window of its own below them.
   Windows of known game engines are left alone. One optional switch turns on a mod of [Windhawk](https://windhawk.net/). If you
   do not have it, one click downloads it from its makers and checks the files. That mod does go into Explorer, and Windows asks you first.
-- **What goes to the internet.** The original's list is in [its README](../README.md). Opaline adds online wallpapers and sounds when you open them,
+- **What goes to the internet.** The original's list is in [its README](../README.md). Opaline adds online wallpapers and sounds when you open them
+  (what you search for goes to the banks named above, without an account),
   and MyMemory, which translates the public release notes and can be switched off.
-- **Sounds from the online libraries** belong to whoever made them. Check before you use them in public.
+- **Sounds and wallpapers from the online libraries** belong to whoever made them. Check before you use them in public.
 
 ## Thanks
 

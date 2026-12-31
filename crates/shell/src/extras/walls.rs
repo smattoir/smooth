@@ -1,16 +1,17 @@
 //! The panel with wallpapers from the internet, and the one that changes every day. Where they come from and how they get onto
 //! the desktop is in `smooth_extras::walls`.
-use super::{Beat, Do, Extra, News};
+use super::{Beat, Do, Extra, News, Text};
 use crate::app::{App, Tick};
 use crate::jobs::Msg;
-use crate::state::{Act, State, What};
+use crate::state::{Act, Field, State, What};
 use crate::ui::{g, Ctx, Kind, Role, Ui};
 use crate::views::topic;
 use smooth_core::color::Color;
+use smooth_core::edit::TextBox;
 use smooth_core::extras::Daily;
 use smooth_core::{rect, Rect};
 use smooth_extras::lang::xt;
-use smooth_extras::walls::{self, sources, Pick, Trouble};
+use smooth_extras::walls::{self, sources, words, Pick, Place, Trouble, PAGES};
 use smooth_platform::image::{self, Pixels};
 use smooth_platform::{util, Post};
 use sources::Picture;
@@ -23,6 +24,10 @@ const PAD: f32 = 18.0;
 /// The line with the name, the sections, and the line below the pictures.
 const TOP: f32 = 34.0;
 const CHIPS: f32 = 34.0;
+const SEARCH: Field = Field::Extra(Text::WallSearch);
+const LINE: f32 = 42.0;
+/// Whoever stops typing for so long has finished, in milliseconds.
+const THINKS: u64 = 600;
 const FOOT: f32 = 32.0;
 const GAP: f32 = 12.0;
 /// Between two pictures.
@@ -44,6 +49,9 @@ pub enum Step {
     /// A new one every day from the section that is shown, or not any longer.
     EveryDay,
     Again,
+    More,
+    /// Any of those that are shown.
+    Surprise,
 }
 
 /// What is known of a section.
@@ -54,6 +62,9 @@ struct Shelf {
     asking: Option<Arc<AtomicBool>>,
     /// When it was asked last, on which day, and whether there was an answer.
     asked: Option<(Instant, i64, bool)>,
+    /// How often more was asked for, and whether that was all.
+    pages: i64,
+    whole: bool,
 }
 impl Shelf {
     fn old(&self, now: Instant, today: i64) -> bool {
@@ -93,7 +104,11 @@ impl Changes {
 pub struct Walls {
     /// The section somebody chose.
     at: Option<Daily>,
-    shelves: HashMap<Daily, Shelf>,
+    /// What is looked for instead, as `words::plain` leaves it.
+    words: String,
+    /// Wallpaper Engine is on this computer.
+    engine: bool,
+    shelves: HashMap<Place, Shelf>,
     /// The files with the small pictures.
     small: HashMap<Pick, String>,
     /// What is on the desktop.
@@ -102,8 +117,8 @@ pub struct Walls {
     trouble: Option<Trouble>,
 }
 impl Walls {
-    fn pictures(&self, of: Daily) -> &[Picture] {
-        self.shelves.get(&of).map_or(&[], |s| &s.pictures)
+    fn pictures(&self, at: &Place) -> &[Picture] {
+        self.shelves.get(at).map_or(&[], |s| &s.pictures)
     }
     fn picture(&self, id: &str) -> Option<&Picture> {
         self.shelves.values().flat_map(|s| &s.pictures).find(|p| p.id == id)
@@ -130,11 +145,28 @@ pub struct Own {
 
 const PANEL: What = What::Extra(Extra::Walls);
 
-pub fn section(st: &State) -> Daily {
+fn section(st: &State) -> Daily {
     st.extras.walls.at.unwrap_or(match st.cfg.extras.daily {
-        Daily::Off => Daily::Bing,
+        Daily::Off | Daily::Words => Daily::All,
         of => of,
     })
+}
+/// What is on view: what was found, or a section.
+pub fn place(st: &State) -> Place {
+    match st.extras.walls.words.as_str() {
+        "" => Place::new(section(st), ""),
+        w => Place { of: Daily::Words, words: w.into() },
+    }
+}
+/// Where the wallpaper of each day comes from.
+fn daily_place(st: &State) -> Place {
+    Place::new(st.cfg.extras.daily, &st.cfg.extras.daily_words)
+}
+pub fn daily_name(cfg: &smooth_core::config::Config) -> String {
+    match cfg.extras.daily {
+        Daily::Words => format!("“{}”", cfg.extras.daily_words),
+        of => name(of).into(),
+    }
 }
 pub fn name(of: Daily) -> &'static str {
     match of {
@@ -148,16 +180,20 @@ pub fn name(of: Daily) -> &'static str {
         Daily::Calm => xt("Calm"),
         Daily::Anime => xt("Anime"),
         Daily::Ghibli => "Ghibli",
+        Daily::All => xt("Everything"),
+        Daily::Art => xt("Paintings"),
+        Daily::Engine => sources::ENGINE_NAME,
+        Daily::Words => "",
     }
 }
 pub fn title() -> String {
     xt("Wallpapers").into()
 }
 pub fn key(st: &State) -> (String, String) {
-    ("walls".into(), format!("{:?}", section(st)))
+    ("walls".into(), format!("{:?}", place(st)))
 }
 pub fn size(ctx: Ctx) -> (f32, f32) {
-    ((WIDE * 3.0 + BETWEEN * 2.0 + PAD * 2.0).min(ctx.w - 40.0), 640.0f32.min(ctx.h - 90.0))
+    ((WIDE * 3.0 + BETWEEN * 2.0 + PAD * 2.0).min(ctx.w - 40.0), 720.0f32.min(ctx.h - 90.0))
 }
 
 fn act(s: Step) -> Act {
@@ -178,6 +214,10 @@ fn about(p: &Picture) -> String {
         _ => p.title.clone(),
     }
 }
+/// The same with who has it.
+fn whole_about(p: &Picture) -> String {
+    [about(p), sources::bank(&p.id).into()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ")
+}
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
@@ -187,30 +227,42 @@ pub fn draw(ui: &mut Ui) {
     ui.icon_button(top.cut_right(32.0).center(32.0, 32.0), g::CLOSE, xt("Close"), Act::Close);
     top.cut_right(10.0);
     let daily = xt("A new one every day");
-    let of = section(st);
+    let at = place(st);
+    let on = daily_place(st) == at;
     let switch = top.cut_right(ui.p.measure(daily, 13.0, 400) + 42.0 + 12.0 + 20.0);
     ui.text(daily, rect(switch.x + 10.0, switch.y, switch.w - 64.0, switch.h), 13.0, 400, c.text);
-    ui.toggle(switch, 10.0, 10.0, st.cfg.extras.daily == of, daily, act(Step::EveryDay));
+    ui.toggle(switch, 10.0, 10.0, on, daily, act(Step::EveryDay));
     ui.text(xt("Wallpapers"), top, 18.0, 600, c.text);
     a.cut_top(GAP);
-    let chips: Vec<_> = sources::ALL.iter().map(|s| (name(*s).to_string(), *s == of, act(Step::Section(*s)))).collect();
+    let mut line = a.cut_top(LINE);
+    let any = ui.icon_button(line.cut_right(LINE).center(36.0, 36.0), SURPRISE, xt("Surprise me"), act(Step::Surprise));
+    any.tip = Some(xt("Surprise me").into());
+    line.cut_right(8.0);
+    ui.field(line, SEARCH, xt("A place, an animal, a game, a series…"), Some(g::SEARCH), 14.5);
+    a.cut_top(GAP);
+    let offered = |s: &Daily| (!sources::PAST.contains(s) || st.cfg.extras.daily == *s) && (*s != Daily::Engine || w.engine);
+    let chips: Vec<_> = sources::ALL.into_iter().filter(offered).map(|s| (name(s).to_string(), s == at.of, act(Step::Section(s)))).collect();
     ui.segments(a.cut_top(CHIPS), &chips);
     a.cut_top(GAP);
-    foot(ui, w, of, a.cut_bottom(FOOT));
+    foot(ui, w, &at, a.cut_bottom(FOOT));
     a.cut_bottom(GAP);
-    let n = w.pictures(of).len();
-    if n > 0 {
-        let (_, row, rows) = grid(a.w, n + 1);
+    let shelf = w.shelves.get(&at);
+    if !w.pictures(&at).is_empty() {
+        let (_, row, rows) = grid(a.w, cells(w, &at).len());
         ui.out.body = Some((a, rows as f32 * row - BETWEEN));
+    } else if shelf.is_none_or(|s| s.asking.is_some() || s.asked.is_none()) && w.trouble.is_none() {
+        ui.empty(a, g::PICTURE, xt("Looking for pictures…"), "");
     } else {
-        match w.trouble.filter(|_| w.shelves.get(&of).is_none_or(|s| s.asking.is_none())) {
+        match w.trouble {
             Some(t) => ui.empty(a, g::GLOBE, t.say(), ""),
-            None => ui.empty(a, g::PICTURE, xt("Looking for pictures…"), ""),
+            None => ui.empty(a, g::SEARCH, xt("Nothing found"), ""),
         }
     }
 }
+/// Any of them.
+const SURPRISE: char = '\u{E8B1}';
 /// Below the pictures: what went wrong, or what is on the desktop.
-fn foot(ui: &mut Ui, w: &Walls, of: Daily, mut a: Rect) {
+fn foot(ui: &mut Ui, w: &Walls, at: &Place, mut a: Rect) {
     let c = ui.c;
     if let Some(t) = w.trouble {
         let again = xt("Try again");
@@ -218,20 +270,20 @@ fn foot(ui: &mut Ui, w: &Walls, of: Daily, mut a: Rect) {
         ui.button(a.cut_right(wide), None, again, Kind::Normal, act(Step::Again));
         a.cut_right(12.0);
         // Where there are no pictures it is said in their place.
-        if !w.pictures(of).is_empty() {
+        if !w.pictures(at).is_empty() {
             ui.text(t.say(), a, 12.5, 400, c.text);
         }
         return;
     }
     let Some(p) = w.now.as_ref().and_then(|p| if let Pick::Picture(id) = p { w.picture(id) } else { None }) else {
-        return ui.text(&xt("From {}. Your own wallpaper is kept.").replace("{}", sources::service(of)), a, 12.5, 400, c.dim);
+        let from = if at.of == Daily::Engine { sources::ENGINE_NAME } else { sources::service(at.of) };
+        return ui.text(&xt("From {}. Your own wallpaper is kept.").replace("{}", from), a, 12.5, 400, c.dim);
     };
     if !p.page.is_empty() {
         ui.icon_button(a.cut_right(FOOT), g::GLOBE, xt("Its page on the internet"), Act::Url(p.page.clone()));
         a.cut_right(10.0);
     }
-    let about = about(p);
-    ui.text(if about.is_empty() { sources::service(of) } else { &about }, a, 12.5, 400, c.dim);
+    ui.text(&whole_about(p), a, 12.5, 400, c.dim);
 }
 
 /// How many are next to each other, how high a row is with the space below it, and how many rows there are.
@@ -240,18 +292,43 @@ fn grid(w: f32, n: usize) -> (usize, f32, usize) {
     let one = (w - BETWEEN * (across - 1) as f32) / across as f32;
     (across, (one * 9.0 / 16.0).round() + BETWEEN, n.div_ceil(across))
 }
+/// What is in the list.
+enum Cell<'a> {
+    Yours,
+    One(&'a Picture),
+    More,
+}
+fn cells<'a>(w: &'a Walls, at: &Place) -> Vec<Cell<'a>> {
+    let all = w.pictures(at);
+    let more = !matches!(at.of, Daily::Bing | Daily::Engine) && w.shelves.get(at).is_some_and(|s| !s.whole && s.pages < PAGES);
+    let own = (at.of != Daily::Words).then_some(Cell::Yours);
+    own.into_iter().chain(all.iter().map(Cell::One)).chain((more && !all.is_empty()).then_some(Cell::More)).collect()
+}
 pub fn body(ui: &mut Ui) {
     let st = ui.st;
     let w = &st.extras.walls;
-    let all = w.pictures(section(st));
+    let at = place(st);
+    let all = cells(w, &at);
     let a = ui.p.area();
-    let (across, row, _) = grid(a.w, all.len() + 1);
+    let (across, row, _) = grid(a.w, all.len());
     let one = (a.w - BETWEEN * (across - 1) as f32) / across as f32;
-    let picks = std::iter::once((Pick::Yours, xt("Your own").to_string()));
-    let picks = picks.chain(all.iter().map(|p| (Pick::Picture(p.id.clone()), about(p))));
-    for (i, (pick, about)) in picks.enumerate() {
+    for (i, cell) in all.iter().enumerate() {
         let r = rect((i % across) as f32 * (one + BETWEEN), (i / across) as f32 * row, one, row - BETWEEN);
-        card(ui, w, &pick, &about, i, r);
+        match cell {
+            Cell::Yours => card(ui, w, &Pick::Yours, xt("Your own"), i, r),
+            Cell::One(p) => card(ui, w, &Pick::Picture(p.id.clone()), &whole_about(p), i, r),
+            Cell::More => more(ui, w.shelves.get(&at).is_some_and(|s| s.asking.is_some()), r),
+        }
+    }
+}
+fn more(ui: &mut Ui, asking: bool, r: Rect) {
+    let c = ui.c;
+    ui.plate(r, ROUND, c.card);
+    let label = if asking { xt("Looking for pictures…") } else { xt("More pictures") };
+    ui.p.icon(if asking { g::PICTURE } else { g::ADD }, rect(r.x, r.cy() - 26.0, r.w, 24.0), 18.0, c.dim);
+    ui.center(label, rect(r.x + 8.0, r.cy() + 4.0, r.w - 16.0, 20.0), 13.0, 600, c.text);
+    if !asking {
+        ui.spot(r, label, ROUND, act(Step::More));
     }
 }
 fn card(ui: &mut Ui, w: &Walls, pick: &Pick, about: &str, i: usize, r: Rect) {
@@ -269,6 +346,11 @@ fn card(ui: &mut Ui, w: &Walls, pick: &Pick, about: &str, i: usize, r: Rect) {
             let shade = rect(r.x, r.bottom() - 44.0, r.w, 44.0);
             ui.p.fill_gradient(shade, ROUND, &[(0.0, Color::BLACK.alpha(0.0)), (1.0, Color::BLACK.alpha(0.65))], false);
             ui.text(about, rect(r.x + 12.0, r.bottom() - 28.0, r.w - 24.0, 20.0), 12.5, 600, Color::WHITE);
+        }
+        // Those move, and another program shows them.
+        if matches!(pick, Pick::Picture(id) if sources::bank(id) == sources::ENGINE_NAME) {
+            ui.p.circle(r.x + 20.0, r.bottom() - 20.0, 11.0, Color::BLACK.alpha(0.55));
+            ui.p.icon(g::PLAY, rect(r.x + 10.0, r.bottom() - 30.0, 20.0, 20.0), 9.5, Color::WHITE);
         }
         if coming {
             ui.p.fill(r, ROUND, Color::BLACK.alpha(0.5));
@@ -318,13 +400,24 @@ impl App {
         self.extras.walls.began.get_or_insert_with(Instant::now);
         let open = self.panel() == Some(&PANEL);
         let was = std::mem::replace(&mut self.extras.walls.open, open);
-        let of = section(&self.st);
+        if open && !was {
+            // The search is where it was left, or what every day is about.
+            if self.st.cfg.extras.daily == Daily::Words && self.st.extras.walls.at.is_none() && self.st.draft(SEARCH).is_empty() {
+                let words = self.st.cfg.extras.daily_words.clone();
+                self.st.drafts.insert(SEARCH, TextBox::new(&words));
+            }
+            self.st.extras.walls.words = words::plain(self.st.draft(SEARCH));
+            self.set_field(Some(SEARCH));
+        }
+        let at = place(&self.st);
         let w = &mut self.st.extras.walls;
-        for (s, shelf) in &w.shelves {
+        for (p, shelf) in &w.shelves {
             if let Some(asking) = &shelf.asking {
-                asking.store(open && *s == of, Relaxed);
+                asking.store(open && *p == at, Relaxed);
             }
         }
+        // Of what was looked for only the last is kept.
+        w.shelves.retain(|p, _| p.of != Daily::Words || *p == at);
         if open {
             if !was {
                 self.cancel(Tick::Extra(Beat::Walls));
@@ -333,20 +426,38 @@ impl App {
                 w.trouble = None;
                 w.shelves.values_mut().filter(|s| s.asked.is_some_and(|a| !a.2)).for_each(|s| s.asked = None);
             }
-            self.ask_section(of);
+            self.ask_place(at);
         } else if was {
             // By then it has faded away.
             self.later(Tick::Extra(Beat::Walls), 300);
         }
         self.mind_daily();
     }
-    fn ask_section(&mut self, of: Daily) {
+    fn ask_place(&mut self, at: Place) {
         let post = self.post_walls();
-        let shelf = self.st.extras.walls.shelves.entry(of).or_default();
+        let shelf = self.st.extras.walls.shelves.entry(at.clone()).or_default();
         if shelf.old(Instant::now(), walls::today()) {
             let asking = Arc::new(AtomicBool::new(true));
             shelf.asking = Some(asking.clone());
-            walls::look(post, of, asking);
+            (shelf.pages, shelf.whole) = (0, false);
+            walls::look(post, at, asking);
+        }
+    }
+    /// Something else is in the field. It is looked for when nobody types for a moment.
+    pub fn walls_typed(&mut self) {
+        if words::plain(self.st.draft(SEARCH)).is_empty() {
+            self.seek_walls();
+        } else {
+            self.later(Tick::Extra(Beat::Seek), THINKS);
+        }
+    }
+    pub fn seek_walls(&mut self) {
+        self.cancel(Tick::Extra(Beat::Seek));
+        let words = words::plain(self.st.draft(SEARCH));
+        let w = &mut self.st.extras.walls;
+        if w.words != words {
+            (w.words, w.trouble) = (words, None);
+            self.dirty |= topic::VIEW;
         }
     }
     /// The panel is out of sight.
@@ -374,24 +485,51 @@ impl App {
         let of = self.st.cfg.extras.daily;
         if of != Daily::Off {
             self.extras.walls.looking = true;
-            walls::daily(self.post_walls(), of);
+            walls::daily(self.post_walls(), daily_place(&self.st));
         }
     }
 
     pub fn walls_step(&mut self, s: Step) {
-        let of = section(&self.st);
+        let at = place(&self.st);
         let w = &mut self.st.extras.walls;
         match s {
-            Step::Section(s) => (w.at, w.trouble) = (Some(s), None),
+            Step::Section(s) => {
+                (w.at, w.trouble, w.words) = (Some(s), None, String::new());
+                self.cancel(Tick::Extra(Beat::Seek));
+                self.st.drafts.insert(SEARCH, TextBox::default());
+                self.dirty |= topic::EDIT;
+            }
             Step::EveryDay => {
-                // It stays with the section on view.
-                w.at = Some(of);
-                self.set(move |c| c.extras.daily = if c.extras.daily == of { Daily::Off } else { of });
+                let off = daily_place(&self.st) == at;
+                if at.of != Daily::Words {
+                    // It stays with the section on view.
+                    self.st.extras.walls.at = Some(at.of);
+                }
+                self.set(move |c| {
+                    c.extras.daily = if off { Daily::Off } else { at.of };
+                    c.extras.daily_words = if off { String::new() } else { at.words.clone() };
+                });
             }
             Step::Again => {
                 w.trouble = None;
-                if let Some(s) = w.shelves.get_mut(&of).filter(|s| s.asked.is_some_and(|a| !a.2)) {
+                if let Some(s) = w.shelves.get_mut(&at).filter(|s| s.asked.is_some_and(|a| !a.2)) {
                     s.asked = None;
+                }
+            }
+            Step::More => {
+                w.trouble = None;
+                let Some(s) = w.shelves.get_mut(&at).filter(|s| s.asking.is_none() && s.pages < PAGES) else { return };
+                let asking = Arc::new(AtomicBool::new(true));
+                (s.asking, s.pages) = (Some(asking.clone()), s.pages + 1);
+                let page = s.pages;
+                walls::more(self.post_walls(), at, page, asking);
+            }
+            Step::Surprise => {
+                let there: Vec<&Picture> = w.pictures(&at).iter().filter(|p| w.now != Some(Pick::Picture(p.id.clone()))).collect();
+                let any = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.subsec_nanos() as usize / 100);
+                if let Some(p) = there.get(any % there.len().max(1)) {
+                    let pick = Pick::Picture(p.id.clone());
+                    return self.walls_step(Step::Choose(pick));
                 }
             }
             Step::Choose(p) => {
@@ -404,22 +542,30 @@ impl App {
         self.dirty |= topic::VIEW;
     }
     pub fn walls_told(&mut self, n: walls::News) {
-        let of = section(&self.st);
+        let at = place(&self.st);
         let w = &mut self.st.extras.walls;
         match n {
-            walls::News::Pictures(s, v) => w.shelves.entry(s).or_default().pictures = v,
+            // What nobody looks for any more has no shelf.
+            walls::News::Pictures(p, v) => _ = w.shelves.get_mut(&p).map(|s| s.pictures = v),
+            walls::News::More(p, v) => {
+                if let Some(s) = w.shelves.get_mut(&p) {
+                    s.whole = v.is_empty();
+                    s.pictures.extend(v);
+                }
+            }
+            walls::News::Engine => w.engine = true,
             walls::News::Now(p) => w.now = Some(p),
             walls::News::Small(p, file) => {
                 // The same name can stand for another picture now.
                 self.st.icons.borrow_mut().remove(&format!("{PICTURES}{file}"));
                 w.small.insert(p, file);
             }
-            walls::News::Looked(s, done) => {
-                let shelf = w.shelves.entry(s).or_default();
+            walls::News::Looked(p, done) => {
+                let Some(shelf) = w.shelves.get_mut(&p) else { return };
                 // Where somebody turned away in the middle of it, there is still something to do.
                 let whole = shelf.asking.take().is_none_or(|a| a.load(Relaxed));
                 shelf.asked = whole.then(|| (Instant::now(), walls::today(), done.is_ok()));
-                if s == of && whole {
+                if p == at && whole {
                     w.trouble = done.err();
                 }
             }
@@ -444,12 +590,17 @@ impl App {
 
 /// For pictures of the interface: `walls`, or `walls=nature`.
 pub fn show(st: &mut State, what: &str) {
-    let of = sources::ALL.into_iter().find(|s| sources::name(*s) == what).unwrap_or(Daily::Bing);
+    // `walls=?forest`: as if that was looked for.
+    let words = what.strip_prefix('?').unwrap_or("");
+    let of = sources::ALL.into_iter().find(|s| sources::name(*s) == what).unwrap_or(Daily::All);
+    let at = if words.is_empty() { Place::new(of, "") } else { Place::new(Daily::Words, words) };
+    st.drafts.insert(SEARCH, TextBox::new(words));
     let files = smooth_platform::wallpaper::choices(12);
     let w = &mut st.extras.walls;
-    w.at = Some(of);
-    let pictures: Vec<Picture> =
-        (0..files.len().max(6)).map(|i| Picture { id: format!("ps-{i}"), title: "Un lac au matin, quelque part".into(), by: "Quelqu'un".into(), page: "https://unsplash.com/".into() }).collect();
+    (w.at, w.words, w.engine) = (Some(of), at.words.clone(), true);
+    let pictures: Vec<Picture> = (0..files.len().max(6))
+        .map(|i| Picture { id: format!("{}-{i}", if i == 3 { "we" } else { "ps" }), title: "Un lac au matin, quelque part".into(), by: "Quelqu'un".into(), page: "https://unsplash.com/".into() })
+        .collect();
     for (p, f) in pictures.iter().zip(&files) {
         w.small.insert(Pick::Picture(p.id.clone()), f.clone());
     }
@@ -457,7 +608,7 @@ pub fn show(st: &mut State, what: &str) {
         w.small.insert(Pick::Yours, f.clone());
     }
     w.now = Some(Pick::Picture("ps-1".into()));
-    w.shelves.insert(of, Shelf { pictures, ..Default::default() });
+    w.shelves.insert(at, Shelf { pictures, ..Default::default() });
     if what == "off" {
         (w.shelves, w.trouble, w.now) = (HashMap::new(), Some(Trouble::Offline), Some(Pick::Yours));
     }
@@ -497,16 +648,23 @@ mod tests {
         let easel = Easel::new();
         let (ctx, mut st) = (screen(1080.0), state());
         show(&mut st, "nature");
-        let n = st.extras.walls.pictures(Daily::Nature).len();
+        let n = st.extras.walls.pictures(&Place::new(Daily::Nature, "")).len();
         let out = easel.draw(&st, ctx, size(ctx), draw);
         let (area, high) = out.body.unwrap();
         assert!(out.spots.iter().any(|s| matches!(&s.act, Act::Extra(Do::Walls(Step::EveryDay))) && s.role == Role::Toggle(false)));
-        assert_eq!(out.spots.iter().filter(|s| matches!(&s.act, Act::Extra(Do::Walls(Step::Section(_))))).count(), 9);
+        assert_eq!(out.spots.iter().filter(|s| matches!(&s.act, Act::Extra(Do::Walls(Step::Section(_))))).count(), sources::ALL.len() - sources::PAST.len());
         let out = easel.draw(&st, ctx, (area.w, high), body);
-        assert_eq!(out.spots.len(), n + 1);
+        // With the user's own before them, and more after them.
+        assert_eq!(out.spots.len(), n + 2);
         assert!(out.spots.iter().all(|s| s.r.right() <= area.w + 0.5 && s.r.bottom() <= high + 0.5));
         let on: Vec<usize> = out.spots.iter().enumerate().filter(|(_, s)| s.role == Role::Radio(true)).map(|(i, _)| i).collect();
         assert_eq!(on, [2]);
+        // What was found is without the user's own.
+        show(&mut st, "?forest");
+        assert_eq!(place(&st), Place { of: Daily::Words, words: "forest".into() });
+        let out = easel.draw(&st, ctx, (area.w, high), body);
+        assert_eq!(out.spots.len(), n + 1);
+        assert!(matches!(&out.spots[n].act, Act::Extra(Do::Walls(Step::More))));
         // Without a network it says so, and offers to try again.
         show(&mut st, "off");
         let out = easel.draw(&st, ctx, size(ctx), draw);

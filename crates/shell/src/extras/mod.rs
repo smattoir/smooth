@@ -74,6 +74,8 @@ pub enum Text {
     SoundSearch,
     /// The name of a sound.
     SoundName,
+    /// What wallpapers are to be about.
+    WallSearch,
 }
 /// What is dragged in them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -120,6 +122,10 @@ pub enum Beat {
     Walls,
     /// A new wallpaper is due.
     Daily,
+    /// Files were chosen in Explorer.
+    Files,
+    /// Nobody has typed for a moment, so wallpapers are looked for.
+    Seek,
     /// Windows is to take over other colours.
     Colours,
     /// Poll live WASAPI VU-meters while a sound panel is visible.
@@ -177,7 +183,7 @@ pub struct Own {
     signs: signs::Own,
     pad: pad::Own,
     walls: walls::Own,
-    _convert: convert::Own,
+    convert: convert::Own,
     themes: themes::Own,
     sound: sound::Own,
     pub still: crate::overlay::still::Own,
@@ -338,6 +344,7 @@ pub fn bar_menu(st: &State) -> Vec<(char, &'static str, Act)> {
         (g::BRUSH, xt("Themes"), Act::Open(What::Extra(Extra::Themes))),
         (g::MIC, xt("Soundboard"), Act::Open(What::Extra(Extra::Sound))),
         (g::PICTURE, xt("Wallpapers"), Act::Open(What::Extra(Extra::Walls))),
+        (convert::SIGN, xt("Convert files"), Act::Extra(Do::Convert(convert::Step::Open))),
         ('\u{EA86}', xt("Extras"), Act::Open(What::Settings(Page::Extras))),
     ];
     if st.update.newer().is_none() {
@@ -402,6 +409,7 @@ impl App {
         self.mind_signs();
         self.mind_pad();
         self.mind_walls();
+        self.mind_convert();
         self.mind_themes();
         self.mind_sound();
         self.mind_still(lit);
@@ -530,6 +538,8 @@ impl App {
             Beat::Idle => self.look_for_somebody(),
             Beat::Walls => self.walls_gone(),
             Beat::Daily => self.daily_wall(),
+            Beat::Files => self.take_files(),
+            Beat::Seek => self.seek_walls(),
             Beat::Colours => self.tell_windows(),
             Beat::Meters => self.poll_meters(),
             Beat::Keep => self.save_extras(false),
@@ -543,12 +553,15 @@ impl App {
             Text::Jot => self.jot(text),
             Text::SoundSearch => self.sound_search(),
             Text::SoundName => self.sound_named(text),
+            Text::WallSearch => self.seek_walls(),
             Text::Note => {}
         }
     }
     pub fn extra_edited(&mut self, t: Text) {
-        if t == Text::Note {
-            self.note_edited();
+        match t {
+            Text::Note => self.note_edited(),
+            Text::WallSearch => self.walls_typed(),
+            _ => {}
         }
     }
     /// A key that may mean something in a list or a page of ours. `None`: it does not.

@@ -74,6 +74,13 @@ fn main() {
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         "--windhawk" => std::process::exit(smooth_extras::panes::windhawk::helper(arg(1), arg(2))),
         "--restore" => guard::give_back(),
+        smooth_extras::convert::menu::FLAG => {
+            smooth_extras::convert::menu::leave(arg(1));
+            // Where none is running, this one takes what was left when it has started.
+            if win::call(win::Call::Files).is_none() {
+                run(false);
+            }
+        }
         "--quit" => {
             // Come back only when it is gone, so that whatever follows can start a new one.
             if let Some(pid) = win::call(win::Call::Quit) {
