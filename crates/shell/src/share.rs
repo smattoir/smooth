@@ -97,7 +97,9 @@ mod tests {
                 let list = package.GetView()?.GetStorageItemsAsync()?.join()?;
                 assert_eq!(list.Size()? as usize, count);
                 for (i, path) in paths[..count].iter().enumerate() {
-                    assert_eq!(list.GetAt(i as u32)?.Path()?.to_string(), *path);
+                    // WinRT expands 8.3 aliases that can appear in the runner's TEMP path.
+                    let shared = list.GetAt(i as u32)?.Path()?.to_string();
+                    assert_eq!(std::fs::canonicalize(shared).unwrap(), std::fs::canonicalize(path).unwrap());
                 }
             }
             let package = DataPackage::new()?;
