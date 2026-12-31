@@ -64,6 +64,11 @@ const NAME=['Start','Explorer','Notepad','Calculator','Paint','Terminal','Micros
 const tip=$('<div class=g style="height:34px;border-radius:17px;padding:0 15px;line-height:33px;font:600 14px/33px Segoe UI Variable Text,Segoe UI;white-space:nowrap"></div>');
 // The same sums as in the program: crates/compose/src/swell.rs
 const N=(u,r)=>Math.max(0,1-Math.abs(u)/r),aside=(u,r,m)=>{const n=N(u,r);return Math.sign(u)*m*r*(.5-n*n*n+n*n*n*n/2)},grown=(u,r,m)=>{const n=N(u,r);return 1+m*n*n*(3-2*n)};
+// The water between two pieces, as in crates/compose/src/water.rs
+const REST=8*.86;function neck(t,a,b){const gap=REST+(1.5-REST)*t,u=t*70*Math.PI/180,S=Math.sin(u),C=Math.cos(u),on=(r,w,q)=>[w*(gap/2+r-q*C),-q*S],p=on(a,-1,a),q=on(b,1,b),h=Math.min(Math.hypot(q[0]-p[0],q[1]-p[1])*.42,.8*Math.min(a,b)*S/C),c1=[p[0]+S*h,p[1]+C*h],c2=[q[0]-S*h,q[1]+C*h],f=v=>[v[0],-v[1]],o=v=>`${v[0]+40} ${v[1]+30}`,ia=on(a,-1,a-3),ib=on(b,1,b-3);
+ return[`M${o(p)}C${o(c1)} ${o(c2)} ${o(q)}L${o(ib)}A${b-3} ${b-3} 0 0 0 ${o(f(ib))}L${o(f(q))}C${o(f(c2))} ${o(f(c1))} ${o(f(p))}L${o(f(ia))}A${a-3} ${a-3} 0 0 0 ${o(ia)}Z`,`M${o(p)}C${o(c1)} ${o(c2)} ${o(q)}`,`M${o(f(p))}C${o(f(c1))} ${o(f(c2))} ${o(f(q))}`]}
+const necks=bar.slice(1).map((b,i)=>{const a=bar[i];if(b.bx-a.bx-a.w>10)return;const e=$('<div style="position:absolute;left:0;top:0;width:80px;height:60px"><div class=g style="box-shadow:none;width:80px;height:60px"></div><svg width=80 height=60 style="position:absolute;left:0;top:0" fill=none stroke-width=1.4><path stroke="#ffffffa0"/><path stroke="#ffffff60"/></svg></div>');e.a=a;e.b=b;e.g=e.firstChild;e.l=e.querySelectorAll('path');return e}).filter(Boolean);
+bar.forEach((e,i)=>{e.room=0;const n=bar.indexOf(apps);if(i==n)return;const w=Math.sign(i-n);for(let j=n;j!=i;j+=w){const a=bar[Math.min(j,j+w)],b=bar[Math.max(j,j+w)];e.room+=6+Math.max(0,b.bx-a.bx-a.w-8)}});
 const order=e=>Math.abs(e.bx+e.w/2-1108)/900;
 const eq=n=>Array.from({length:n},()=>'<u></u>').join('');
 function win(title,grad,n){const e=$(`<div class=w style="width:760px;height:500px"><div class=bar><i></i>${title}<b>–▢×</b></div><div class=art style="background:${grad}"><div class=ey>${eq(n)}</div></div><div class=edge style="padding:3px"></div></div>`);const y=$('<div class=say></div>',e.querySelector('.art'));y.style.top='24%';e.say=y;e.u=[...e.querySelectorAll('u')];e.ed=e.querySelector('.edge');return e}
@@ -77,12 +82,13 @@ const CODE='opaline-AQEAAS8DAgIFDkGbAjJOAv9P2AIn4P8COL34AAWW';
 const chip=$(`<div class="g chip"></div>`,over);
 const cur=$(`<svg class=cur viewBox="0 0 24 24"><path d="M4 2l15 11.2-6.9.9 3.9 7-2.9 1.5-3.8-7.1L4 20z" fill="#fff" stroke="#1118" stroke-width="1"/></svg>`,over);
 const tiles=[[28,28],[268,28],[28,268],[268,268]].map(([x,y])=>{const e=$('<div class=tile></div>',over);e.style.backgroundPosition=`-${x}px -${y}px`;return e});
-const T={c:words('It moves with you.',300,112),d:words('One click changes everything.',84,84),e:words('Send your theme to a friend.',150,92,200),f:words('Same browser. Two volumes.',60,84,150),h:words('Your sounds, above the bar.',170,92),
+const T={c:words('It moves like water.',300,112),d:words('One click changes everything.',84,84),e:words('Send your theme to a friend.',150,92,200),f:words('Same browser. Two volumes.',60,84,150),h:words('Your sounds, above the bar.',170,92),
  l:words('Smooth Opaline',610,120,1070,124),m:words('Free and open source, for Windows 11',765,42,1235,48),n:words('github.com/smattoir/smooth',842,36,1318,44),o:words('A fork of Smooth by fursonek',1000,24,1640,30)};
-const SHOW=[['start','Start.',1.25,0],['search:timer 10','Search.',1.15,1],['switcher:0','Alt+Tab.',.98,2],['quick','Settings.',1.72,3],['signs','Emojis.',1.18,0],['weather','Weather.',1.7,1],['calendar','Your day.',1.55,2],['lyrics','Lyrics.',1.06,0]].map(([n,w,z,th],i)=>{const p=panel(n),q=words(w,430,140,270,170);if(!V)q.style.left='-500px';return{p,q,z,th,d:28+i}});
-const sw=SHOW[2];sw.more=[1,2].map(k=>panel('switcher:'+k));sw.ps=[sw.p,...sw.more];
-sw.ps.forEach((p,k)=>{const v=D.violet['switcher:'+k];v.windows.forEach((o,n)=>{const c=[['#5ee7ff','#a56bff','#1a1050'],['#ffb36b','#ff5f8f','#3a0f2c'],['#2fd0b0','#a6e86a','#06322d'],['#8b7bff','#38bdf8','#0b1440'],['#ffd0a8','#ff7d5c','#401424'],['#b9a4ff','#e58ad6','#241046']][n];$(`<div style="position:absolute;left:${o.at[0]}px;top:${o.at[1]}px;width:${o.at[2]}px;height:${o.at[3]}px;border-radius:9px;background:radial-gradient(90% 90% at 20% 10%,${c[0]},transparent 60%),radial-gradient(90% 90% at 90% 30%,${c[1]},transparent 60%),${c[2]}"><div style="position:absolute;left:14%;top:26%;width:46%;height:9%;border-radius:9px;background:#ffffffb0"></div><div style="position:absolute;left:14%;top:44%;width:62%;height:6%;border-radius:9px;background:#ffffff58"></div><div style="position:absolute;left:14%;top:57%;width:52%;height:6%;border-radius:9px;background:#ffffff58"></div></div>`,p)});
- if(v.ring){const [x,y,w,h,q]=v.ring;$(`<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${q}px;box-shadow:inset 0 0 0 2.5px #ffb39b"></div>`,p)}});
+// A window of another program: plain at first, glass after the click.
+const folder=(bg,ink,soft)=>`<div style="position:absolute;inset:0;background:${bg};color:${ink};font:500 15px 'Segoe UI Variable Text','Segoe UI'"><div style="height:46px;display:flex;align-items:center;padding:0 20px">Holiday<b style="margin-left:auto;letter-spacing:10px;font-weight:400">–▢×</b></div><div style="position:absolute;left:0;top:46px;bottom:0;width:176px;border-right:1px solid ${soft}">${['Home','Pictures','Music','Videos','Downloads'].map((n,i)=>`<div style="margin:${i?4:14}px 12px;padding:9px 14px;border-radius:9px;${i==1?`background:${soft}`:''}">${n}</div>`).join('')}</div><div style="position:absolute;left:200px;top:64px;right:24px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px">${[['#5ee7ff','#a56bff'],['#ffb36b','#ff5f8f'],['#2fd0b0','#a6e86a'],['#8b7bff','#38bdf8'],['#ffd0a8','#ff7d5c'],['#b9a4ff','#e58ad6']].map((c,i)=>`<div><div style="height:126px;border-radius:10px;background:linear-gradient(135deg,${c[0]},${c[1]})"></div><div style="margin-top:8px;text-align:center">Photo ${i+1}</div></div>`).join('')}</div></div>`;
+const glassy=$(`<div style="position:absolute;left:0;top:0;width:760px;height:460px"><div style="position:absolute;inset:0;border-radius:14px;overflow:hidden;box-shadow:0 30px 90px rgba(5,2,20,.5)">${folder('#f6f6f8','#1b1b20','#0000001a')}</div><div class=g style="width:760px;height:460px;border-radius:22px">${folder('transparent','#fff','#ffffff30')}</div></div>`);glassy.w=760;glassy.h=460;glassy.on=glassy.lastChild;glassy.off=glassy.firstChild;
+const SHOW=[[glassy,'Every window. Glass.',1.2,1,30,3],['convert','Convert files.',1.75,2,33,1.5],['signs','Every emoji.',1.08,0,34.5,1.5]].map(([n,w,z,th,d,len])=>{const p=typeof n=='string'?panel(n):n,q=words(w,440,112,280,132);if(!V){q.style.left='-500px';if(p==glassy){q.style.whiteSpace='normal';q.style.width='760px';q.style.left='60px';q.style.top='390px'}}return{p,q,z,th,d,len}});
+const sw=null;
 // The sentence at the start: every letter is an icon.
 function line(txt,size,y){const e=$('<div class=line></div>',over);e.style.fontSize=size+'px';const m=document.createElement('canvas').getContext('2d');m.font=`650 ${size}px "Segoe UI Variable Display","Segoe UI"`;m.letterSpacing=(-.02*size)+'px';e.l=[...txt].map((c,i)=>{const b=document.createElement('b');b.textContent=c;e.appendChild(b);const x=m.measureText(txt.slice(0,i)).width,w=m.measureText(txt.slice(0,i+1)).width-x;return{b,x,w}});e.w=m.measureText(txt).width;e.y=y;return e}
 const s1=line('Your taskbar is ',150,430),s2=line('flat.',150,430),s3=line('glass.',150,430);s3.l.forEach((o,i)=>{o.b.className='op';o.b.style.backgroundSize='700% 100%';o.b.style.backgroundPosition=(i*19)+'% 0'});
@@ -103,45 +109,47 @@ const beat=t=>Math.pow(1-((t*2)%1),2.2);
 function bars(us,t,v,amp,seed){us.forEach((u,i)=>{const n=us.length,x=i/n;const h=(.25+.75*Math.abs(Math.sin(t*5.1+i*1.7+seed)*Math.sin(t*3.3+i*.61+seed*2)))*(.55+.45*beat(t+x*.12));u.style.height=(4+amp*v*h)+'px';u.style.opacity=.35+.6*v})}
 // Which theme when: [time, theme, x, y]. The clicks land on the beat.
 const SW=[[10,1,0,0],[11,2,0,0],[12,3,0,0],[13,0,0,0]];
-const PX=590,PY=214,CARD=[[459,111],[459,260],[636,260],[280,260]];SW.forEach((s,i)=>{s[2]=PX+CARD[i][0];s[3]=PY+CARD[i][1]});SW.push([16,2,V?960:1440,V?800:560],[17.5,0,960,540],[29,1,1330,515],[30,2,1330,515],[31,3,1330,515],[32,0,1330,515],[33,1,1330,515],[34,2,1330,515],[35,0,1330,515]);
+const PX=590,PY=214,CARD=[[459,111],[459,260],[636,260],[280,260]];SW.forEach((s,i)=>{s[2]=PX+CARD[i][0];s[3]=PY+CARD[i][1]});SW.push([16,2,V?960:1440,V?800:560],[17.5,0,960,540],[30,1,1330,515],[33,2,1330,515],[34.5,0,1330,515]);
 // The wheel: how loud the first window is.
 const VOL=t=>{let v=80;for(let i=0;i<7;i++)v-=10*out(20+i*.2,.16,t);for(let i=0;i<5;i++)v+=10*out(22.3+i*.13,.13,t);return v};
 function path(ps,t){let a=ps[0];for(const b of ps){if(t<b[0]){const k=io(a[0],b[0],t);const d=Math.sin(k*3.1416)*24;return[mix(a[1],b[1],k)+d*.4,mix(a[2],b[2],k)-d]}a=b}return[a[1],a[2]]}
-const MO=[[-3,-60,760],[-2,200,560],[-.2,1330,525],[.35,1470,530],[1,1475,560],[2.4,1500,760],[3.7,600,694],[4.1,600,694],[5.6,1336,698],[5.9,1336,698],[7.0,700,692],[7.2,700,692],[7.7,1128,694],[8.15,1128,694],[8.5,1200,900],[9.2,SW[0][2]+60,SW[0][3]+120],[9.85,SW[0][2],SW[0][3]],[10.25,SW[0][2],SW[0][3]],[10.85,SW[1][2],SW[1][3]],[11.25,SW[1][2],SW[1][3]],[11.85,SW[2][2],SW[2][3]],[12.25,SW[2][2],SW[2][3]],[12.85,SW[3][2],SW[3][3]],[13.4,SW[3][2],SW[3][3]],[14,900,1300],[18.4,1300,1200],[19.5,832,830],[23.4,836,834],[23.9,900,1300],[24,1000,1300],[24.8,905,664],[25.1,905,664],[25.4,1150,664],[25.6,1150,664],[25.9,905,760],[26.1,905,760],[26.4,1150,760],[27.3,1155,765],[28,1300,1300]];
-const CLICK=[.5,7.8,10,11,12,13,25,25.5,26,26.5];
+const MO=[[-3,-60,760],[-2,200,560],[-.2,1330,525],[.35,1470,530],[1,1475,560],[2.4,1500,760],[3.7,600,694],[4.1,600,694],[5.6,1336,698],[5.9,1336,698],[7.0,700,692],[7.2,700,692],[7.7,1128,694],[8.15,1128,694],[8.5,1200,900],[9.2,SW[0][2]+60,SW[0][3]+120],[9.85,SW[0][2],SW[0][3]],[10.25,SW[0][2],SW[0][3]],[10.85,SW[1][2],SW[1][3]],[11.25,SW[1][2],SW[1][3]],[11.85,SW[2][2],SW[2][3]],[12.25,SW[2][2],SW[2][3]],[12.85,SW[3][2],SW[3][3]],[13.4,SW[3][2],SW[3][3]],[14,900,1300],[18.4,1300,1200],[19.5,832,830],[23.4,836,834],[23.9,900,1300],[24,1000,1300],[24.8,905,664],[25.3,905,664],[26.1,1150,664],[26.5,1150,664],[27.1,905,760],[27.6,905,760],[28.2,1150,760],[29.4,1155,765],[30,1300,1300]];
+const HITS=[25,26.3,27.3,28.4],CLICK=[.5,7.8,10,11,12,13,...HITS];
 // upright: from when, how long, how large, and which place is in the middle
 const VC=[[-9,1,.61,960,505],[.9,1,.61,960,720],[3.1,1,.93,960,640],[7.9,.7,1.35,960,575],[13.5,.6,1.02,960,560],[17.5,.6,.9,960,330],[23.5,.6,1.4,960,690],[35.85,.2,1,960,630]];
 window.go=TT=>{const t=TT-4;
+ {let e=0;HITS.forEach((h,i)=>{const u=t-h;if(u>0)e+=[1,.35,.5,.6][i]*Math.exp(-u*[4,8,5,2.6][i])});stage.style.transform=e>.01?`translate(${Math.sin(t*97)*14*e}px,${Math.cos(t*83)*12*e}px) scale(${1+.045*e})`:''}
  theme=0;next=0;ringT=-9;for(const s of SW)if(t>=s[0]){theme=next;next=s[1];ringT=t-s[0];ringX=s[2];ringY=s[3]}if(ringT>1.05){theme=next}
  mouse=path(MO,t);
  if(V){let a=VC[0];for(const b of VC){if(t>=b[0]){const k=io(b[0],b[0]+b[1],t);a=[0,0,mix(a[2],b[2],k),mix(a[3],b[3],k),mix(a[4],b[4],k)]}}[,,VS,VX,VY]=a;
-  if(t>=27.72&&t<35.92){const o=SHOW[Math.min(7,Math.max(0,Math.floor(t-28+.04)))];if(t>=27.96){VX=1330;VY=515;VS=Math.min(1.5,980/(o.p.w*o.z),1130/(o.p.h*o.z))}}
+  if(t>=29.72&&t<35.92){const o=SHOW.filter(o=>t>=o.d-.04).pop()||SHOW[0];if(t>=29.96){VX=1330;VY=515;VS=Math.min(1.5,980/(o.p.w*o.z),1130/(o.p.h*o.z))}}
   wrap.style.transform=`translate(${wx(0)}px,${wy(0)}px) scale(${VS})`}
  
  let z=1,ox=0,oy=0,rx=0,ry=0;const cz=io(3.1,4.1,t)*(1-io(7.9,8.7,t));cam.k=cz;
  z=1+1.15*cz;const fx=1383;ox=(960-fx*z)*cz+(1-z)*960*(1-cz);oy=(700-1049*z)*cz+(1-z)*540*(1-cz);rx=16*cz;ry=mix(-7,7,ss(3.6,7.9,t))*cz;
- const push=1+.016*beat(t)*(t>4&&t<36?1:0)*.35;z*=push;ox+=(1-push)*960;oy+=(1-push)*540;
+ const push=1+.016*beat(t)*0;z*=push;ox+=(1-push)*960;oy+=(1-push)*540;
  lm=[(mouse[0]-ox)/z,(mouse[1]-oy)/z];cam.style.transform=`translate(${ox}px,${oy}px) scale(${z}) translate(1108px,1049px) rotateX(${rx}deg) rotateY(${ry}deg) translate(-1108px,-1049px)`;
  // The bar is seen at an angle: look for the place on it that is right under the pointer.
  if(cz>.02){for(let i=0;i<4;i++){const at=x=>{probe.style.transform=`translate(${x}px,1049px)`;return probe.getBoundingClientRect().left},a=at(lm[0]),b=at(lm[0]+20);lm[0]+=cl((wx(mouse[0])-a)/(b-a)*20/400,-1,1)*400}}
  // wallpaper
- gl.uniform1f(U('t'),t+4);gl.uniform2f(U('sz'),bg.width,bg.height);gl.uniform1f(U('r'),theme==next?0:R()*VS);gl.uniform2f(U('c'),wx(ringX),wy(ringY));gl.uniform2f(U('off'),t*.012-ry*.004,cz*.08);gl.uniform1f(U('z'),1+.35*cz+.02*beat(t)*(t>1&&t<36?1:0));
+ gl.uniform1f(U('t'),t+4);gl.uniform2f(U('sz'),bg.width,bg.height);gl.uniform1f(U('r'),theme==next?0:R()*VS);gl.uniform2f(U('c'),wx(ringX),wy(ringY));gl.uniform2f(U('off'),t*.012-ry*.004,cz*.08);gl.uniform1f(U('z'),1+.35*cz-.05*Math.sin(t*.6));
  const dim=mix(.10,.42,ss(-3.6,-1,t))*(1-ss(.5,1.2,t))+ss(.5,1.2,t)*mix(1,.62,ss(36,37,t))*(1-.25*ss(13.6,14.2,t)*(1-ss(17.6,18,t)));gl.uniform1f(U('dim'),dim);gl.uniform3fv(U('A'),P[theme]);gl.uniform3fv(U('B'),P[next]);gl.drawArrays(gl.TRIANGLES,0,3);
  // the bar pours out of the middle
  const wk=ss(3.7,4.1,t)*(1-ss(7.95,8.3,t)),r=126,m=1.05*wk,lx=lm[0]-apps.bx,L=aside(-lx,r,m),Rr=aside(apps.w-lx,r,m);
  bar.forEach(e=>{const d=.55+order(e)*.42,k=sp(d,t,1.7,.6),o=out(d,.25,t)*(1-ss(36,36.4,t));const away=ss(13.6,14.1,t)*(1-ss(17.7,18.2,t))*150+ss(36,36.6,t)*140;
-  const side=e===apps?0:e.bx<apps.bx?L:Rr;const X=mix(1108-e.w/2,e.bx,k)+side,Y=e.by+away+(1-k)*60,S=mix(.55,1,k),O=o*(away>140?0:1);
-  if(e===apps){const W=apps.w+Rr-L;e.style.width=W+'px';const w0=e.w;e.w=W;put(e,X+L,Y,S,O);e.w=w0;put(icons,X,Y,S,O);
+  const side=e===apps?0:e.bx<apps.bx?-Math.max(0,-L-e.room):Math.max(0,Rr-e.room);const X=mix(1108-e.w/2,e.bx,k)+side,Y=e.by+away+(1-k)*60,S=mix(.55,1,k),O=o*(away>140?0:1);
+  if(e===apps){const W=apps.w+Rr-L;e.style.width=W+'px';const w0=e.w;e.w=W;put(e,X+L,Y,S,O);e.w=w0;put(icons,X,Y,S,O);e.X0=X+L;e.X1=X+L+W;
    const hop=u=>u>0&&u<1.1?Math.abs(Math.sin(u/.55*Math.PI))*18*(1-u*.35):0;
    icons.s.forEach(h=>[...h.children].forEach(x=>{const u=x.c-lx,z=x.dot?1:grown(u,r,m);const ed=!x.dot&&Math.abs(x.c-APP[6].c)<1;const pr=ed?1-.2*Math.max(0,1-Math.abs(t-7.8)/.12):1;x.style.transform=`translate(${aside(u,r,m)}px,${ed?-hop(t-7.9):0}px) scale(${z*pr})`}))}
-  else put(e,X,Y,S,O)});
+  else{put(e,X,Y,S,O);e.X0=X;e.X1=X+e.w}});
+ necks.forEach(e=>{const g=e.b.X0-e.a.X1,u=wk>0?cl((REST-g)/(REST-1.5)):0;if(u<.02){e.style.display='none';return}const[f,x,y]=neck(u,e.a.h/2,e.b.h/2);e.style.display='';e.style.transform=`translate(${(e.a.X1+e.b.X0)/2-40}px,${1049-30}px)`;e.g.style.clipPath=`path('${f}')`;e.l[0].setAttribute('d',x);e.l[1].setAttribute('d',y)});
  {let b=0;APP.forEach((a,i)=>{if(Math.abs(a.c-lx)<Math.abs(APP[b].c-lx))b=i});tip.textContent=NAME[b];const w=tip.offsetWidth||90;const u=APP[b].c-lx,near=N(u,60);put(tip,apps.bx+lx+(u+aside(u,r,m))*.55-w/2,apps.by-66,1,wk*ss(0,.4,near)*ss(4.1,4.4,t))}
  // the sentence
  {const all=s1.w+s2.w,x0=960-all/2,k=ss(-2.2,-1.6,t)*(1-ss(.9,1.4,t)),go=ss(2.1,3.2,t),R2=330,M=.55*k,mx=mouse[0]-x0;
   const draw=(e,ox,on,pop)=>{if(on<=.003){e.style.display='none';return}e.style.display='';e.style.opacity=on;e.l.forEach((o,i)=>{const c=ox+o.x+o.w/2-mx,a=out(-3.6+(ox+o.x)/all*.8,.7,t);const f=cl(go*1.5-(ox+o.x)/all*.5),f3=f*f*(3-2*f);const tx=x0+ox+o.x+aside(c,R2,M),ty=e.y;const X=mix(tx,300+(ox+o.x)/all*1400,f3),Y=mix(ty,960,f3);
    o.b.style.transform=`translate(${X}px,${Y+(1-a)*30}px) scale(${grown(c,R2,M)*mix(1,.12,f3)*(pop?pop(i):1)})`;o.b.style.opacity=a*(1-ss(.72,1,f))})};
   draw(s1,0,t<3.3?1:0);draw(s2,s1.w,t<.5?1:1-ss(.5,.62,t));draw(s3,s1.w,t>.5&&t<3.3?1:0,i=>mix(.2,1,sp(.5+i*.035,t,2.1,.5)))}
- T.c.at(t,4.05,7.8);T.d.at(t,8.5,13.4);T.e.at(t,14.1,17.4);T.f.at(t,18.3,23.5);T.h.at(t,24.2,27.4);
+ T.c.at(t,4.05,7.8);T.d.at(t,8.5,13.4);T.e.at(t,14.1,17.4);T.f.at(t,18.3,23.5);T.h.at(t,24.2,29.5);
  T.l.at(t,37,99);T.m.at(t,37.7,99,.05);T.n.at(t,38.3,99);T.o.at(t,38.9,99,.04);
  // themes
  {const a=sp(8.4,t,1.8,.68),q=ss(13.55,13.85,t);let dip=0;for(let i=0;i<4;i++){const u=t-10-i;if(u>0&&u<.5)dip=Math.sin(u/.5*3.14)*.012}put(themes,PX,PY+(1-a)*160+q*60,mix(.8,1,a)-dip-q*.08,out(8.4,.3,t)*(1-q))}
@@ -157,14 +165,15 @@ window.go=TT=>{const t=TT-4;
   const h=ss(19.3,19.5,t)*(1-q);a1.style.boxShadow=`0 0 0 ${3*h}px #fff`;
   const l=sp(20,t,2.2,.7),lo=out(20,.2,t)*(1-ss(23.45,23.7,t));put(lv,826,708+(1-l)*30,mix(.8,1.55,l),lo);lv.querySelector('.fi').style.cssText=`width:${VOL(t)}%;background:${ACC[0]}`;lv.querySelector('em').textContent=Math.round(VOL(t))+'%'}
  // soundboard
- {const a=sp(24,t,1.8,.66),q=ss(27.5,27.8,t);let dip=0;for(const c of [25,25.5,26,26.5]){const u=t-c;if(u>0&&u<.3)dip=Math.sin(u/.3*3.14)*.03}put(board,776,560+(1-a)*160+q*60,mix(1.2,1.85,a)-dip-q*.1,out(24,.3,t)*(1-q));
-  pops.forEach((p,i)=>{const c=25+i*.5,u=(t-c)/.7;if(u<=0||u>=1){p.style.display='none';return}p.style.display='';const s=60+900*(1-Math.pow(1-u,3));p.style.cssText=`position:absolute;border-radius:50%;border:${10*(1-u)}px solid ${['#3b82f6','#ef4444','#10b981','#f59e0b'][i]};width:${s}px;height:${s}px;left:${[790,1130][i%2]-s/2}px;top:${[621,743][i>>1]-s/2}px;opacity:${1-u}`})}
+ {const a=sp(24,t,1.8,.66),q=ss(29.65,29.92,t);let dip=0;for(const c of HITS){const u=t-c;if(u>0&&u<.3)dip=Math.sin(u/.3*3.14)*.03}put(board,776,560+(1-a)*160+q*60,mix(1.2,1.85,a)-dip-q*.1,out(24,.3,t)*(1-q));
+  pops.forEach((p,i)=>{const c=HITS[i],u=(t-c)/.9;if(u<=0||u>=1){p.style.display='none';return}p.style.display='';const s=60+900*(1-Math.pow(1-u,3));p.style.cssText=`position:absolute;border-radius:50%;border:${10*(1-u)}px solid ${['#3b82f6','#ef4444','#10b981','#f59e0b'][i]};width:${s}px;height:${s}px;left:${[790,1130][i%2]-s/2}px;top:${[621,743][i>>1]-s/2}px;opacity:${1-u}`})}
  // montage
- SHOW.forEach((o,i)=>{const last=i==SHOW.length-1,e=o.p,a=sp(o.d-.04,t,2.4,.72),q=last?ss(35.8,36.05,t):ss(o.d+.90,o.d+1.0,t),on=out(o.d-.04,.12,t)*(1-q);o.q.at(t,o.d-.05,o.d+(last?1:.86));
+ SHOW.forEach((o,i)=>{const last=i==SHOW.length-1,e=o.p,a=sp(o.d-.04,t,2.4,.72),q=last?ss(35.8,36.05,t):ss(o.d+o.len-.1,o.d+o.len,t),on=out(o.d-.04,.12,t)*(1-q);o.q.at(t,o.d-.05,o.d+o.len-.2);
   const k=o===sw?Math.min(2,Math.max(0,Math.floor((t-o.d-.1)/.28))):0;(o.ps||[e]).forEach((p,n)=>put(p,1330-p.w/2,515-p.h/2+(1-a)*170-q*60,mix(o.z*.84,o.z,a)-q*.05,n==k?on:0,(1-a)*-16,(1-a)*10))});
  put(music,0,0,1,0);
+ {const c=t<31?0:1100*out(31,.9,t);glassy.on.style.clipPath=`circle(${c}px at 380px 230px)`;glassy.off.style.display=c>900?'none':'';glassy.off.style.clipPath=c?`path(evenodd,'M-200-200H1000V700H-200ZM${380-c} 230a${c} ${c} 0 1 0 ${2*c} 0a${c} ${c} 0 1 0 ${-2*c} 0Z')`:''}
  // pointer
- {let c=0;for(const k of CLICK){const u=Math.abs(t-k);if(u<.12)c=1-u/.12}const o=ss(-2.9,-2.6,t)*(1-ss(13.5,13.8,t))+ss(18.9,19.2,t)*(1-ss(23.4,23.7,t))+ss(24.2,24.5,t)*(1-ss(27.3,27.6,t));put(cur,mouse[0]-6,mouse[1]-4,1.15-c*.25,o)}
+ {let c=0;for(const k of CLICK){const u=Math.abs(t-k);if(u<.12)c=1-u/.12}const o=ss(-2.9,-2.6,t)*(1-ss(13.5,13.8,t))+ss(18.9,19.2,t)*(1-ss(23.4,23.7,t))+ss(24.2,24.5,t)*(1-ss(29.4,29.7,t));put(cur,mouse[0]-6,mouse[1]-4,1.15-c*.25,o)}
  // the sign, from four corners
  tiles.forEach((e,i)=>{const d=36+i*.11,k=sp(d,t,1.6,.55),dx=i%2?1:-1,dy=i>1?1:-1;const bt=.02*beat(t)*(t<37?1:0),s=.92*mix(.3,1,k)+bt,X=960+dx*(110+(1-k)*700)-106,Y=350+dy*(110+(1-k)*420)-106;put(e,X,Y,s,out(d,.25,t),0,0,(1-k)*dx*120)});
  fade.style.opacity=Math.max(1-ss(-4,-3.5,t),ss(42.1,42.9,t));

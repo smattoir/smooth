@@ -23,7 +23,7 @@ The interface is drawn by the program itself with made-up data; the browser wind
 Smooth is a floating glass taskbar, Start menu and Alt+Tab written in Rust, by fursonek. Opaline is my fork of it. It takes over every
 update of the original and adds:
 
-- icons that move as in a dock: they grow under the pointer and their neighbours make room
+- a bar that moves like water: icons grow under the pointer, and its pieces push each other and run together like drops
 - liquid glass that follows the pointer, with your own tint
 - themes for the windows of other programs too, which you can send to a friend as a short code
 - the wheel over a window preview changes the volume of that one browser window (needs a small browser extension that comes with it)

@@ -4,14 +4,14 @@
 `film.html` moves them, `shoot.py` takes the pictures with Edge without a window, `music.py` makes the sounds and puts them over the
 music.
 
-The music, `score.mp3`, was made with ElevenLabs for this film and is not in here. Any piece at 120 beats a minute does, with its first
-big beat at 17.03 s.
+The music, `score.mp3`, was made with ElevenLabs for this film; any piece in phrases of 8 seconds does. `memes/` holds four sounds for the
+soundboard, `vine.mp3`, `bruh.mp3`, `ah.mp3` and `horn.mp3`. They belong to others and are not in here, and neither is the music.
 
 Copy this folder somewhere outside the repository, together with `.github/images/logo.png` and the music, and in it:
 
 ```sh
 for a in violet:#a78bfa cyan:#38bdf8 coral:#ff7d5c mint:#2fd0b0; do
-    smooth.exe --render layers lay/${a%%:*} accent=${a#*:} scale=3 bar pill-music start quick themes-shared soundbar switcher:0 switcher:1 switcher:2 signs lyrics "search:timer 10" calendar weather
+    smooth.exe --render layers lay/${a%%:*} accent=${a#*:} scale=3 bar pill-music themes-shared soundbar convert signs
 done
 python -c "import json;open('data.js','w').write('const D='+json.dumps({t:json.load(open(f'lay/{t}/layers.json',encoding='utf8')) for t in('violet','cyan','coral','mint')}))"
 pip install playwright numpy scipy pillow soundfile
@@ -23,4 +23,4 @@ sh cut.sh
 
 `mkdir st; python shoot.py stills 6.3 12` takes single pictures. The bar, the panels and the themes are the real ones with made-up
 data, and the icons move by the same sums as in the program. The two browser windows, their previews, the volume card, the two small
-desktops, the pictures in Alt+Tab and the wallpaper are drawn for the film.
+desktops, the window that turns to glass and the wallpaper are drawn for the film.
