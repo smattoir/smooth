@@ -166,7 +166,7 @@ pub fn draw(ui: &mut Ui, k: Widget) {
         }
         Widget::System => {
             let s = &st.stats;
-            let mem = (s.mem_total != 0).then(|| s.mem_used as f32 / s.mem_total as f32);
+            let mem = (s.mem_total != 0).then(|| bar::part(s.mem_used, s.mem_total));
             for (label, v) in [("CPU", st.cpu.back().copied()), ("RAM", mem), ("GPU", s.gpus.first().map(|g| g.load))] {
                 let mut row = a.cut_top(32.0);
                 ui.text(label, row.cut_left(43.0), 12.5, 600, c.text);
