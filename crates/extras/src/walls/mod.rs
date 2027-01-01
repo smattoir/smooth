@@ -5,6 +5,7 @@
 mod desk;
 pub mod engine;
 pub mod gallery;
+pub mod rest;
 pub mod sources;
 pub mod words;
 
@@ -192,6 +193,10 @@ fn ours(path: &str, folder: &Path) -> Option<String> {
 }
 fn current(slots: &[Slot], folder: &Path) -> Pick {
     slots.iter().find_map(|s| ours(&s.path, folder)).map_or(Pick::Yours, Pick::Picture)
+}
+/// Snapshot the actual selection on explicit scene save, even before the gallery opens.
+pub fn current_picture() -> Pick {
+    on_desktop(&slots(), &read("kept.json"))
 }
 /// What is on the desktop, with what Wallpaper Engine shows above it.
 fn on_desktop(slots: &[Slot], kept: &Kept) -> Pick {
@@ -415,6 +420,18 @@ fn keep_small(file: &Path, b: &[u8]) -> bool {
         }
     }
     write_whole(file, b).is_ok()
+}
+/// An explicit request for a scene preview never changes the desktop wallpaper.
+pub fn preview_scene(post: Post<News>, id: String) {
+    if !crate::kept::scene::public_picture(&id) {
+        return;
+    }
+    thread("scene thumbnail", move || {
+        let small = small_file(&id);
+        if small.is_file() || fetched(&id, screen(), true).is_ok_and(|b| keep_small(&small, &b)) {
+            post(News::Small(Pick::Picture(id), show(&small)));
+        }
+    });
 }
 pub fn oriented(post: Post<News>, at: Place, shape: usize, page: i64, open: Arc<AtomicBool>) {
     thread("orientation", move || {

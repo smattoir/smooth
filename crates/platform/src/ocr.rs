@@ -21,8 +21,13 @@ pub fn ready() -> bool {
 /// A line of text for each line in the picture; none if there are no words in it. Takes a while.
 pub fn read(path: &str) -> Result<Vec<String>> {
     let bytes = crate::vault::read(path)?;
+    read_bytes(&bytes)
+}
+
+/// Recognize a selection or encoded picture directly in memory.
+pub fn read_bytes(bytes: &[u8]) -> Result<Vec<String>> {
     let stream: IRandomAccessStream = unsafe {
-        let s = SHCreateMemStream(Some(&bytes)).ok_or(Error::from(E_OUTOFMEMORY))?;
+        let s = SHCreateMemStream(Some(bytes)).ok_or(Error::from(E_OUTOFMEMORY))?;
         CreateRandomAccessStreamOverStream(&s, BSOS_DEFAULT)?
     };
     let picture = BitmapDecoder::CreateAsync(&stream)?.join()?.GetSoftwareBitmapConvertedAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied)?.join()?;

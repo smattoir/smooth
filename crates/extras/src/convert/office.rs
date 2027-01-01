@@ -5,6 +5,7 @@
 use super::{Kind, To};
 use smooth_platform::util::{reg_delete, reg_set_u32, reg_u32};
 use smooth_platform::wins;
+use std::io::Read;
 use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -32,6 +33,52 @@ const LEAVING: Duration = Duration::from_secs(5);
 const NO_PASSWORD: &str = "\u{1}none";
 const MACROS_OFF: i32 = 3;
 const UTF8: i32 = 65001;
+
+/// Excel's default separator depends on the PC. Look at complete records outside
+/// quoted fields. Prefer a regular separator to decimal commas in a French table.
+fn csv_separator(sample: &[u8]) -> Option<u8> {
+    let data = sample.strip_prefix(b"\xef\xbb\xbf").unwrap_or(sample);
+    if data.contains(&0) || data.get(..4).is_some_and(|s| s.eq_ignore_ascii_case(b"sep=")) {
+        return None; // Leave UTF-16 and Excel's own separator directive to Excel.
+    }
+    let mut quoted = false;
+    let mut rows = Vec::new();
+    let mut counts = [0usize; 3];
+    let separators = b",;\t";
+    for &byte in data {
+        if byte == b'"' {
+            quoted = !quoted;
+        } else if !quoted {
+            if matches!(byte, b'\r' | b'\n') {
+                if counts != [0; 3] {
+                    rows.push(counts);
+                    counts = [0; 3];
+                    if rows.len() == 16 {
+                        break;
+                    }
+                }
+            } else if let Some(i) = separators.iter().position(|&s| s == byte) {
+                counts[i] += 1;
+            }
+        }
+    }
+    if !quoted && counts != [0; 3] {
+        rows.push(counts);
+    }
+    let first = rows.first()?;
+    (0..3).filter(|&i| first[i] != 0).max_by_key(|&i| rows.iter().filter(|row| row[i] == first[i]).count()).map(|i| separators[i])
+}
+
+fn csv_import(file: &Path) -> Option<(u8, VARIANT)> {
+    if !file.extension()?.eq_ignore_ascii_case("csv") {
+        return None;
+    }
+    let mut sample = Vec::new();
+    std::fs::File::open(file).ok()?.take(65536).read_to_end(&mut sample).ok()?;
+    // The converter puts a BOM on its copy of non-ASCII UTF-8 input.
+    let origin = if sample.starts_with(b"\xef\xbb\xbf") { UTF8.into() } else { none() };
+    Some((csv_separator(&sample)?, origin))
+}
 
 /// The program of the office for a kind of file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,7 +343,19 @@ impl<'a> Office<'a> {
             // Without a question about the format, to read only, and not among the recent ones.
             Program::Word => files.object("Open", &[text(file), false.into(), true.into(), false.into(), NO_PASSWORD.into()]),
             // Without asking other files for their numbers, to read only.
-            Program::Excel => files.object("Open", &[text(file), 0.into(), true.into(), none(), NO_PASSWORD.into()]),
+            Program::Excel => {
+                if let Some((sep, origin)) = csv_import(file) {
+                    // This is a private working copy. Parse from row one, with double quotes
+                    // and separate empty fields. Never take ownership of ActiveWorkbook.
+                    files.call(
+                        "OpenText",
+                        &[text(file), origin, 1.into(), 1.into(), 1.into(), false.into(), (sep == b'\t').into(), (sep == b';').into(), (sep == b',').into(), false.into(), false.into()],
+                    )?;
+                    files.object("Item", &[text(Path::new(file.file_name().ok_or(E_INVALIDARG)?))])
+                } else {
+                    files.object("Open", &[text(file), 0.into(), true.into(), none(), NO_PASSWORD.into()])
+                }
+            }
             // To read only, without a window.
             Program::PowerPoint => {
                 let with_password = format!("{}::{NO_PASSWORD}::", file.to_string_lossy());
@@ -406,6 +465,17 @@ fn work(office: &Office, kind: Kind, file: &Path, to: To, out: &Path) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csv_uses_the_table_separator_outside_quoted_fields() {
+        assert_eq!(csv_separator("thé,10\ncafé,20\n".as_bytes()), Some(b','));
+        assert_eq!(csv_separator(b"\xEF\xBB\xBF\"tea; \"\"hot\"\"\nwith milk\",10\r\ncoffee,20"), Some(b','));
+        assert_eq!(csv_separator(b"item;price;count\r\ntea;2,40;1\r\ncoffee;1,20;2"), Some(b';'));
+        assert_eq!(csv_separator(b"tea\t10,50\r\ncoffee\t12,80"), Some(b'\t'));
+        assert_eq!(csv_separator(b"\"tea, coffee\"\r\n"), None);
+        assert_eq!(csv_separator(b"sep=;\r\ntea;10"), None);
+        assert_eq!(csv_separator(b"\xff\xfet\x00,\x00"), None);
+    }
 
     #[test]
     fn only_an_office_that_was_started_for_us_is_ours() {

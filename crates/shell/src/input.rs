@@ -41,6 +41,8 @@ pub enum Grab {
         x: f32,
         y: f32,
         drag: Option<String>,
+        /// Application profile at button-down, before the drag threshold.
+        dock_profile: Option<String>,
         pin: Option<Tile>,
         take: Option<u64>,
     },
@@ -50,7 +52,7 @@ pub enum Grab {
     /// A list by the mark at its edge, and how far down the mark.
     Scroll(Slot, f32),
     /// An app being moved along the bar, by its picture.
-    App(String, isize),
+    App(String, isize, Option<String>),
     /// A tile of Start, and its picture once it moves.
     Start {
         win: isize,
@@ -134,6 +136,9 @@ impl App {
     }
 
     pub fn input(&mut self, e: Ev) {
+        if self.panel() == Some(&crate::extras::activities::PANEL) && matches!(e, Ev::Key(_) | Ev::Leave(_) | Ev::Release(..) | Ev::Touch(..) | Ev::Wheel(..)) {
+            self.arm_activities();
+        }
         match e {
             // The pointer has not moved then, only what is under it.
             Ev::Move(..) | Ev::Leave(_) if self.finger.is_some() => {}
@@ -226,17 +231,22 @@ impl App {
                     self.drag_pin(n, x, y);
                 }
             }
-            Grab::Press { slot, place, x: px, y: py, drag, button, .. } => {
+            Grab::Press { slot, place, x: px, y: py, drag, button, dock_profile, .. } => {
                 let far = (x - px).hypot(y - py);
                 if *button != Button::Left {
                     return;
                 }
                 match (slot, drag.clone()) {
                     (Slot::Bar(Island::Apps), Some(key)) if far > APP_DRAG && !self.st.cfg.bar.locked => {
+                        if crate::overlay::dock::profile_app(&self.st) != dock_profile.as_deref() {
+                            win::capture(None);
+                            return self.let_go();
+                        }
+                        let profile = dock_profile.clone();
                         let place = *place;
                         self.hide_tip();
                         self.feel(n, Slot::Bar(Island::Apps), place, None);
-                        self.grab = Grab::App(key, h);
+                        self.grab = Grab::App(key, h, profile);
                         self.drag_app(n, at);
                     }
                     (slot, Some(key)) if far > APP_DRAG && *slot != Slot::Bar(Island::Apps) && !self.st.cfg.bar.locked => {
@@ -398,6 +408,7 @@ impl App {
     /// A page swap or scroll can invalidate the hit before the next mouse leave.
     /// Release the old surface while we still know which island was raised.
     fn clear_hover(&mut self) {
+        self.preview_theme(None);
         let Some((w, slot, _)) = self.hover.take() else { return };
         let Some(k) = self.index(w) else { return };
         let _ = self.screens[k].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, None));
@@ -434,6 +445,9 @@ impl App {
         }
         let changed_surface = self.hover.map(|h| (h.0, h.1)) != hit.map(|h| (h.0, h.1));
         if changed_surface {
+            if self.panel() == Some(&crate::extras::activities::PANEL) && self.over_activities() {
+                self.arm_activities();
+            }
             self.clear_hover();
         }
         self.hover = hit;
@@ -768,7 +782,8 @@ impl App {
                     Act::StartTile(tile) => Some(tile.clone()),
                     _ => None,
                 };
-                Grab::Press { win: h, slot, place, label: spot.label.clone(), window: window_of(&spot.act), button, shift: win::held(VK_SHIFT), x, y, drag, pin, take: spot.take }
+                let dock_profile = if slot == Slot::Bar(Island::Apps) { crate::overlay::dock::profile_app(&self.st).map(str::to_owned) } else { None };
+                Grab::Press { win: h, slot, place, label: spot.label.clone(), window: window_of(&spot.act), button, shift: win::held(VK_SHIFT), x, y, drag, dock_profile, pin, take: spot.take }
             }
         };
     }
@@ -799,7 +814,13 @@ impl App {
     fn release(&mut self, h: isize, button: Button, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         // A fast drag can arrive as a press and a release without an intervening move.
-        if matches!(self.grab, Grab::Window | Grab::Tray | Grab::Start { .. } | Grab::Press { pin: Some(_), button: Button::Left, .. }) {
+        let last_move = match &self.grab {
+            Grab::Press { win, slot: Slot::Bar(Island::Apps), drag: Some(_), button: Button::Left, .. } => *win == h && button == Button::Left,
+            Grab::App(_, win, _) => *win == h && button == Button::Left && self.last != (sx, sy),
+            Grab::Window | Grab::Tray | Grab::Start { .. } | Grab::Press { pin: Some(_), button: Button::Left, .. } => true,
+            _ => false,
+        };
+        if last_move {
             self.moved(h, sx, sy);
         }
         let (x, y) = self.screens[n].desktop_point(sx, sy);
@@ -808,9 +829,12 @@ impl App {
         win::capture(None);
         match grab {
             // Even a cancelled click must reach point() below: leave was ignored during capture.
-            Grab::Press { win, slot, place, label, window, button: b, shift, pin, .. } if win == h && b == button => 'click: {
+            Grab::Press { win, slot, place, label, window, button: b, shift, pin, dock_profile, .. } if win == h && b == button => 'click: {
                 self.squeeze(n, slot, false);
                 self.feel(n, slot, place, None);
+                if slot == Slot::Bar(Island::Apps) && crate::overlay::dock::profile_app(&self.st) != dock_profile.as_deref() {
+                    break 'click;
+                }
                 let hit = self.screens[n].hit(&self.st, x, y);
                 let Some((spot, from)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { break 'click };
                 // The page may have changed in the meantime; then this is a different button.
@@ -859,7 +883,7 @@ impl App {
                 self.feel(n, slot, place, None);
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
-            Grab::App(id, _) => self.drop_app(n, &id),
+            Grab::App(_, _, profile) => self.drop_app(n, profile.is_some()),
             Grab::Start { win, .. } => {
                 self.cancel(Tick::StartGroup);
                 self.dirty |= topic::SEARCH;
@@ -895,9 +919,9 @@ impl App {
                 }
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
-            Grab::App(id, win) => {
+            Grab::App(_, win, profile) => {
                 if let Some(n) = self.index(win) {
-                    self.drop_app(n, &id);
+                    self.drop_app(n, profile.is_some());
                 }
             }
             Grab::Start { win, .. } => {
@@ -1032,7 +1056,11 @@ impl App {
 
     /// `x`: where along the bar the pointer is, also for the two after this.
     fn drag_app(&mut self, n: usize, x: f32) {
-        let Grab::App(key, _) = &self.grab else { return };
+        let Grab::App(key, _, profile) = &self.grab else { return };
+        if crate::overlay::dock::profile_app(&self.st) != profile.as_deref() {
+            return;
+        }
+        let contextual = profile.is_some();
         let key = key.clone();
         let (scale, edge) = (self.screens[n].scale, self.screens[n].edge);
         let Some(s) = self.screens[n].surface(Slot::Bar(Island::Apps)) else { return };
@@ -1049,6 +1077,12 @@ impl App {
         let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, way * x);
         // The windows of an app stay together.
         if centres[to].0 != centres[from].0 {
+            if contextual {
+                if crate::overlay::dock::move_pin(&mut self.st, &centres[from].0, &centres[to].0) {
+                    self.dirty |= topic::APPS;
+                }
+                return;
+            }
             let place = |st: &State, k: &str| st.order.iter().position(|o| o == k);
             if let (Some(a), Some(b)) = (place(&self.st, &centres[from].0), place(&self.st, &centres[to].0)) {
                 move_item(&mut self.st.order, a, b);
@@ -1056,9 +1090,13 @@ impl App {
             }
         }
     }
-    fn drop_app(&mut self, n: usize, _id: &str) {
+    fn drop_app(&mut self, n: usize, contextual: bool) {
         let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| s.page.held = None);
         self.dirty |= topic::APPS;
+        if contextual {
+            self.keep_extras();
+            return;
+        }
         let pins: Vec<String> = self.st.order.iter().filter(|o| self.st.pins().contains(o)).cloned().collect();
         if pins != self.st.pins() {
             self.set(|c| c.bar.pins = Some(pins));

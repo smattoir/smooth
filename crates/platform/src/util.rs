@@ -23,6 +23,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// One fresh identifier for a short-lived session or a temporary file.
+pub fn random_id() -> std::io::Result<u128> {
+    use windows::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
+    let mut bytes = [0; 16];
+    unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG).ok() }.map_err(std::io::Error::other)?;
+    Ok(u128::from_le_bytes(bytes))
+}
+
 pub fn hwnd(h: isize) -> HWND {
     HWND(h as _)
 }

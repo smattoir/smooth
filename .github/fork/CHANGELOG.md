@@ -4,6 +4,44 @@ What stands below a version becomes the text of its release, and what the progra
 in [CHANGELOG.fr.md](CHANGELOG.fr.md). The changes of the original follow after it, see [CHANGELOG.md](../../CHANGELOG.md).
 Versions up to 0.7.111 are only in French.
 
+## 0.7.129
+
+### Added
+
+- Create separate still-image compositions for the optional Opaline screensaver and the Windows lock-screen background. Arrange up to four images, adjust each crop and preview portrait or ultrawide layouts.
+- Rotate saved screensaver compositions, with optional gentle motion, clock, date and ISO week number. Adjust an image's framing for a specific display while keeping a shared fallback.
+- Export a PNG for Win+L and, where Windows supports it, apply it to the lock-screen background. Windows keeps its own sign-in controls and clock.
+
+- Hover over a theme or scene to preview it on your desktop. Move away to restore your previous style. Smart Match can follow your wallpaper colours.
+- Save up to twelve scenes and activate them by hour or mode. Link a workspace to reposition open windows when you click Apply.
+- In Community, explore eight catalogue scenes even offline, refresh the collection on demand or paste a code shared by a friend.
+- Choose communication devices and per-app volume levels for each mode. Audio settings stay on this PC.
+- Under Quick actions, customise Smart Dock pins for the active app. Open apps remain accessible.
+- When a mode starts, reposition open windows, start a focus timer in Work or bring OBS Studio forward in Streaming. These optional actions pause in privacy mode.
+- Follow the size of ongoing downloads in Activities. When an app exposes a supported call button, click twice to confirm answering or hanging up.
+- Add rain, snow, particles or parallax lights. The bar can respond to music and inactive windows can dim. Effects pause on battery and when a game is detected.
+- Review downloads from the last seven days, check their destinations and sort the files you select. Automatic sorting of future downloads is optional.
+- Share mode settings with a code and review them before applying. Apps, audio devices and workspaces stay local.
+- Open themes, scenes and the soundboard from Home. Extras now guides you through adding sounds and setting up microphone output.
+- Set windows aside, create quick actions, copy text from the screen and edit clipboard items before copying them again.
+- Transfer files between your PC and a phone over the local network. Check activities in the pill and place widgets on the desktop.
+- Aurora now moves. Paper, Bubble, Frutiger Aero, Pixel and Zen join the theme gallery.
+
+### Fixed
+
+- With Step aside for games enabled, the bar hides on the screen of a recognised foreground borderless game, even when its window falls a few pixels short of the screen edge. The bar remains available on other screens.
+- A late catalogue refresh keeps the scene being tried until you install or cancel it.
+- The Activities pill avoids rebuilding its rows just to size itself and draw its header.
+- Calendar, Settings, themes and soundboard guides keep their controls within reach on small screens and at high display scaling.
+- Privacy mode hides open workspace and app lists. Restoring a layout accounts for window handles that Windows has reused.
+- Automatic sorting skips hidden files and respects manual selections. Link extraction recognises adjacent addresses.
+- A late wallpaper download can no longer reapply a cancelled style or an expired automatic selection.
+- CSV to Excel conversion recognises commas, semicolons and tabs even when Windows uses a different separator.
+- Widgets return to the right screen after renumbering when Windows provides a stable display ID. The audio list also refreshes when a device is removed.
+- Widgets now follow the coordinates of each drag event even when Windows cannot report the current pointer position.
+- Smart Dock uses the point where you release a pin even during a fast drag. Switching profiles mid-drag leaves the new profile’s pins in place.
+- Quick OCR cancels the selection if another window takes mouse capture.
+
 ## 0.7.127
 
 ### Fixed

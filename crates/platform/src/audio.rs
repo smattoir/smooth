@@ -1,11 +1,12 @@
 //! Volume, outputs, per-app volume, and the live levels behind the music animation.
 #![allow(non_snake_case)] // for `IPolicyConfig`, whose names are not ours
 mod profiles;
-pub use profiles::call_active;
 use crate::outputs::{everywhere, hosts};
 use crate::util::{process_path, take};
 use crate::Post;
+pub use profiles::call_active;
 use smooth_core::hush::{out, Hush};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::Duration;
@@ -39,6 +40,8 @@ pub struct Sound {
     /// Id of the output in use; empty when there is none.
     pub device: String,
     pub microphone: Option<Device>,
+    pub communication_output: Option<Device>,
+    pub communication_microphone: Option<Device>,
     pub devices: Vec<Device>,
     pub sessions: Vec<Session>,
     /// Programs that are heard through another one, and which.
@@ -48,7 +51,7 @@ pub struct Sound {
 }
 #[derive(Clone, Debug)]
 pub enum Cmd {
-    Profile(Option<(String, u8)>, Option<String>),
+    Profile(Profile),
     Focus(bool),
     Restore(Sender<()>),
     Refresh,
@@ -69,6 +72,15 @@ pub enum Cmd {
     WatchMicrophones(bool),
     /// Mute every microphone, or let them hear again.
     MuteMicrophones(bool),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Profile {
+    pub output: Option<(String, u8)>,
+    pub microphone: Option<String>,
+    pub communication_output: Option<String>,
+    pub communication_microphone: Option<String>,
+    pub application_volumes: BTreeMap<String, u8>,
 }
 
 #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
@@ -105,6 +117,7 @@ impl IMMNotificationClient_Impl for Listener_Impl {
         Ok(())
     }
     fn OnDeviceRemoved(&self, _: &PCWSTR) -> Result<()> {
+        self.0();
         Ok(())
     }
     fn OnDefaultDeviceChanged(&self, _: EDataFlow, _: ERole, _: &PCWSTR) -> Result<()> {
@@ -323,12 +336,13 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         let mut kept = None;
         loop {
             match &next {
-                Cmd::Profile(output, mic) => profile.apply(&e, output.as_ref(), mic.as_deref()),
+                Cmd::Profile(want) => profile.apply(&e, want),
                 Cmd::Focus(on) => profile.focus = *on,
+                Cmd::Watch(w) => watch = *w,
                 Cmd::Restore(done) => {
-                    profile.apply(&e, None, None);
+                    profile.apply(&e, &Profile::default());
                     profile.focus = false;
-                    profile.mix(&e);
+                    profile.mix(&[]);
                     let _ = done.send(());
                     break;
                 }
@@ -347,8 +361,16 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     }
                 }
             }
+            // Share one enumeration for this command only. The controls remain live,
+            // so the mixer reads the levels after the command and profile changes.
+            let editing = matches!(next, Cmd::Session(..) | Cmd::SessionStep(..) | Cmd::SessionMute(..));
+            let all = match &open {
+                Some((d, _, _)) if watch || editing || profile.needs_refresh() => everywhere(&e, d),
+                None if profile.needs_refresh() => devices_of(&e).unwrap_or_default().iter().flat_map(|d| controls(d).unwrap_or_default()).collect(),
+                _ => Vec::new(),
+            };
             let mut stepped = None;
-            if let Some((d, v, _)) = &open {
+            if let Some((_, v, _)) = &open {
                 match &next {
                     Cmd::Volume(x) => {
                         let _ = v.SetMasterVolumeLevelScalar(x.clamp(0.0, 1.0), std::ptr::null());
@@ -370,16 +392,16 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                         let _ = v.SetMute(!m, std::ptr::null());
                     }
                     Cmd::Session(exe, x) => {
-                        for (_, s, _) in everywhere(&e, d).iter().filter(|c| c.2 == *exe) {
+                        for (_, s, _) in all.iter().filter(|c| c.2 == *exe) {
                             let _ = s.SetMasterVolume(x.clamp(0.0, 1.0), std::ptr::null());
                             let _ = s.SetMute(false, std::ptr::null());
                         }
                     }
                     Cmd::SessionStep(exe, pid, n) => {
-                        stepped = crate::outputs::step(&e, d, exe, *pid, *n).map(|x| (exe.clone(), x));
+                        stepped = crate::outputs::step_sessions(&all, exe, *pid, *n).map(|x| (exe.clone(), x));
                     }
                     Cmd::SessionMute(exe, m) => {
-                        for (_, s, _) in everywhere(&e, d).iter().filter(|c| c.2 == *exe) {
+                        for (_, s, _) in all.iter().filter(|c| c.2 == *exe) {
                             let _ = s.SetMute(*m, std::ptr::null());
                         }
                     }
@@ -395,7 +417,6 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                         }
                     }
                 }
-                Cmd::Watch(w) => watch = *w,
                 Cmd::WatchMicrophones(w) => listen = *w,
                 _ => {}
             }
@@ -419,13 +440,21 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 }
             }
             let quiet = if listen { out(&muted()) } else { last.quiet };
-            profile.mix(&e);
-            let mut now = Sound { microphone: profiles::microphone(&e).ok(), device: id, devices: devices(&e).unwrap_or_default(), quiet, stepped, ..Default::default() };
-            if let Some((d, v, _)) = &open {
+            profile.mix(&all);
+            let mut now = Sound {
+                microphone: profiles::endpoint(&e, eCapture, eMultimedia).ok(),
+                communication_output: profiles::endpoint(&e, eRender, eCommunications).ok(),
+                communication_microphone: profiles::endpoint(&e, eCapture, eCommunications).ok(),
+                device: id,
+                devices: devices(&e).unwrap_or_default(),
+                quiet,
+                stepped,
+                ..Default::default()
+            };
+            if let Some((_, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
                 if watch {
-                    let all = everywhere(&e, d);
                     now.heard_by = all.iter().flat_map(|c| hosts(c).into_iter().map(|h| (h, c.2.clone()))).collect();
                     now.sessions = sessions_of(all);
                 }
@@ -436,7 +465,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
             }
             next = match kept.take() {
                 Some(c) => c,
-                None => match if watch || profile.focus { rx.recv_timeout(Duration::from_millis(900)) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } {
+                None => match if watch || profile.needs_refresh() { rx.recv_timeout(Duration::from_millis(900)) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } {
                     Ok(c) => c,
                     Err(RecvTimeoutError::Timeout) => Cmd::Refresh,
                     Err(_) => break,
@@ -676,6 +705,25 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn device_notifications_refresh_on_disconnect_and_return() {
+        let (tx, rx) = channel();
+        let listener: IMMNotificationClient = Listener(Box::new(move || {
+            tx.send(()).unwrap();
+        }))
+        .into();
+        unsafe {
+            listener.OnDeviceStateChanged(PCWSTR::null(), DEVICE_STATE_UNPLUGGED).unwrap();
+            listener.OnDeviceRemoved(PCWSTR::null()).unwrap();
+            listener.OnDeviceAdded(PCWSTR::null()).unwrap();
+            listener.OnDeviceStateChanged(PCWSTR::null(), DEVICE_STATE_ACTIVE).unwrap();
+            listener.OnDefaultDeviceChanged(eRender, eMultimedia, PCWSTR::null()).unwrap();
+        }
+        for _ in 0..5 {
+            rx.try_recv().expect("each device transition must request a refresh");
+        }
+        assert!(rx.try_recv().is_err());
+    }
     #[test]
     fn a_tone_lights_up_its_band() {
         for (hz, band) in [(90.0, 0), (250.0, 1), (700.0, 2), (2000.0, 3), (6000.0, 4)] {

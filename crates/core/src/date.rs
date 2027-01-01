@@ -41,6 +41,13 @@ impl Date {
     pub fn weekday(&self) -> usize {
         (self.days() + 3).rem_euclid(7) as usize
     }
+    /// ISO 8601 week number: weeks start on Monday and week 1 contains January 4.
+    pub fn iso_week(&self) -> u32 {
+        let monday = self.week_start(0);
+        let week_year = monday.add(3).y;
+        let first_monday = Self::new(week_year, 1, 4).week_start(0);
+        ((monday.days() - first_monday.days()) / 7 + 1) as u32
+    }
     pub fn month_len(&self) -> u8 {
         match self.m {
             2 => 28 + ((self.y % 4 == 0 && self.y % 100 != 0) || self.y % 400 == 0) as u8,
@@ -184,6 +191,21 @@ mod tests {
         assert_eq!([24, 25, 26].map(|d| Date::new(2026, 12, d).week_start(5).d), [19, 19, 26]);
         assert_eq!(Date::new(2026, 1, 31).add_months(1), Date::new(2026, 2, 28));
         assert_eq!(Date::new(2026, 1, 15).add_months(-1), Date::new(2025, 12, 15));
+    }
+    #[test]
+    fn iso_weeks_cross_calendar_years() {
+        for (date, week) in [
+            (Date::new(2020, 12, 31), 53),
+            (Date::new(2021, 1, 1), 53),
+            (Date::new(2021, 1, 3), 53),
+            (Date::new(2021, 1, 4), 1),
+            (Date::new(2026, 12, 31), 53),
+            (Date::new(2027, 1, 1), 53),
+            (Date::new(2027, 1, 3), 53),
+            (Date::new(2027, 1, 4), 1),
+        ] {
+            assert_eq!(date.iso_week(), week, "{}", date.key());
+        }
     }
     #[test]
     fn a_night_shift_ends_the_next_day() {

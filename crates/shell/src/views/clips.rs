@@ -51,7 +51,9 @@ pub fn draw(ui: &mut Ui) {
         // Without words on it, it says them when pointed at.
         ui.spot(b, clear, 14.0, Act::StashClear).tip = Some(clear.to_string());
     }
-    ui.field(top, Field::Clips, tr("Search what you copied"), Some(g::SEARCH), 15.0);
+    let hint = tr("Search what you copied");
+    let hint = if ui.p.measure(hint, 15.0, 400) + 56.0 > top.w { tr("Search") } else { hint };
+    ui.field(top, Field::Clips, hint, Some(g::SEARCH), 15.0);
     a.cut_top(12.0);
 
     let mut foot = a.cut_bottom(20.0);
@@ -399,7 +401,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     }
 }
 /// A QR code, dark on light in every look: some cameras want it that way.
-fn squares(ui: &Ui, q: &Code, a: Rect) {
+pub(crate) fn squares(ui: &Ui, q: &Code, a: Rect) {
     use smooth_core::color::Color;
     // With the empty edge that belongs to it.
     let k = a.w / (q.size + 8) as f32;

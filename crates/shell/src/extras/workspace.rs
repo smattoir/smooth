@@ -17,13 +17,17 @@ pub enum Step {
 }
 pub struct Restore {
     waiting: Vec<WindowSlot>,
-    used: HashSet<isize>,
+    used: HashSet<(isize, u32)>,
     total: usize,
     placed: usize,
     until: Instant,
 }
-fn local(en: &'static str, fr: &'static str) -> &'static str {
-    if smooth_core::i18n::language_code() == "fr" { fr } else { en }
+pub(super) fn local(en: &'static str, fr: &'static str) -> &'static str {
+    if smooth_core::i18n::language_code() == "fr" {
+        fr
+    } else {
+        en
+    }
 }
 pub fn title() -> &'static str {
     local("Workspaces", "Espaces de travail")
@@ -48,6 +52,9 @@ fn act(s: Step) -> Act {
 }
 
 pub fn rows(st: &State, menu: &Menu) -> Vec<(char, String, Act)> {
+    if st.extras.modes.private {
+        return vec![];
+    }
     let saved = &st.extras.kept.workspaces;
     let head = |label| (' ', label, Act::None);
     let note = |label| ('\u{1}', label, Act::None);
@@ -122,7 +129,7 @@ fn missing(slots: &[WindowSlot], windows: &[Candidate]) -> Vec<String> {
     let mut seen = HashSet::new();
     slots.iter().filter(|s| !windows.iter().any(|w| w.2 == s.app) && seen.insert(&s.app)).map(|s| s.app.clone()).collect()
 }
-fn assign(slots: &[WindowSlot], windows: &[Candidate], used: &mut HashSet<isize>) -> Vec<Option<(isize, u32)>> {
+fn assign(slots: &[WindowSlot], windows: &[Candidate], used: &mut HashSet<(isize, u32)>) -> Vec<Option<(isize, u32)>> {
     let mut result = vec![None; slots.len()];
     // Reserve surviving windows before matching a newly opened instance of the same app.
     for exact in [true, false] {
@@ -130,8 +137,8 @@ fn assign(slots: &[WindowSlot], windows: &[Candidate], used: &mut HashSet<isize>
             if r.is_some() {
                 continue;
             }
-            if let Some((h, p, _)) = windows.iter().find(|(h, p, id)| *id == s.app && !used.contains(h) && (!exact || s.live == Some((*h, *p)))) {
-                used.insert(*h);
+            if let Some((h, p, _)) = windows.iter().find(|(h, p, id)| *id == s.app && !used.contains(&(*h, *p)) && (!exact || s.live == Some((*h, *p)))) {
+                used.insert((*h, *p));
                 *r = Some((*h, *p));
             }
         }
@@ -144,6 +151,10 @@ fn screen(displays: &[crate::state::Display], key: &str) -> Option<isize> {
 
 impl App {
     pub fn workspace(&mut self, step: Step) {
+        if self.st.extras.modes.private {
+            self.st.extras.restoring = None;
+            return;
+        }
         self.close(false);
         self.cancel(Tick::Extra(Beat::Workspace));
         self.st.extras.restoring = None;
@@ -151,6 +162,9 @@ impl App {
             Step::Stop => return,
             Step::Remove(n) => {
                 self.st.extras.kept.workspaces.remove(&n);
+                for slot in self.st.extras.kept.library.values_mut().filter(|s| s.workspace == Some(n)) {
+                    slot.workspace = None;
+                }
                 self.say(title(), &format!("{} · {}", name(n), local("Deleted", "Supprimé")));
             }
             Step::Save(n) => {
@@ -181,6 +195,10 @@ impl App {
         self.keep_extras();
     }
     pub fn place_workspace(&mut self) {
+        if self.st.extras.modes.private {
+            self.st.extras.restoring = None;
+            return;
+        }
         let Some(mut r) = self.st.extras.restoring.take() else { return };
         let matches = assign(&r.waiting, &candidates(&self.st), &mut r.used);
         let mut pending = vec![];
@@ -195,7 +213,7 @@ impl App {
                     continue;
                 }
             }
-            r.used.remove(&h);
+            r.used.remove(&(h, p));
             pending.push(s);
         }
         if pending.is_empty() || Instant::now() >= r.until {
@@ -225,6 +243,14 @@ mod tests {
     }
 
     #[test]
+    fn closed_window_handle_can_be_reused_by_new_process() {
+        let mut used = HashSet::from([(2, 42)]);
+        let reopened = [(2, 43, "editor".into())];
+        assert_eq!(assign(&[slot(1)], &reopened, &mut used), [Some((2, 43))]);
+        assert_eq!(used, HashSet::from([(2, 42), (2, 43)]));
+    }
+
+    #[test]
     fn launch_once_only_when_absent() {
         let slots = [slot(1), slot(2)];
         assert_eq!(missing(&slots, &[]), ["editor"]);
@@ -247,5 +273,16 @@ mod tests {
         let saved: WindowSlot = serde_json::from_str(&json).unwrap();
         assert_eq!(saved.live, None);
         assert_eq!(saved.bounds, slot(99).bounds);
+    }
+
+    #[test]
+    fn private_mode_hides_saved_app_names() {
+        let mut st = crate::ui::tests::state();
+        st.extras.kept.workspaces.insert(0, vec![WindowSlot { app: "fictional-secret-app".into(), ..slot(1) }]);
+        assert!(rows(&st, &Menu::Workspace(0)).iter().any(|(_, label, _)| label.contains("fictional-secret-app")));
+        st.extras.modes.private = true;
+        for menu in [Menu::Workspaces, Menu::Workspace(0), Menu::WorkspaceConfirm(0, false)] {
+            assert!(rows(&st, &menu).is_empty());
+        }
     }
 }

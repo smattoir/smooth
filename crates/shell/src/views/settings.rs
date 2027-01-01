@@ -17,7 +17,11 @@ use std::rc::Rc;
 
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
+pub fn size(ctx: Ctx) -> (f32, f32) {
+    (W.min(ctx.w - 24.0), H.min((ctx.h - 90.0).max(420.0)).min(ctx.h - 24.0))
+}
 const NAV: f32 = 216.0;
+const CONTENT: f32 = W - NAV - 2.0 * 26.0;
 const ROW_PAD: f32 = 16.0;
 const ROW_RADIUS: f32 = 14.0;
 
@@ -44,19 +48,22 @@ fn page(p: Page) -> (char, &'static str) {
 pub fn draw(ui: &mut Ui, p: Page) {
     let c = ui.c;
     let mut a = ui.p.area();
-    let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
-    let mut top = nav.cut_top(46.0);
-    top.cut_left(8.0);
-    mark(ui, top.cut_left(22.0).center(20.0, 20.0));
-    top.cut_left(10.0);
-    ui.text(smooth_core::extras::NAME, top, 15.0, 600, c.text);
-    nav.cut_top(4.0);
+    let compact = a.h < 450.0;
+    let mut nav = a.cut_left(NAV).inset(12.0, if compact { 6.0 } else { 14.0 });
+    if !compact {
+        let mut top = nav.cut_top(46.0);
+        top.cut_left(8.0);
+        mark(ui, top.cut_left(22.0).center(20.0, 20.0));
+        top.cut_left(10.0);
+        ui.text(smooth_core::extras::NAME, top, 15.0, 600, c.text);
+        nav.cut_top(4.0);
+    }
     ui.field(nav.cut_top(34.0), Field::Find, tr("Find a setting"), Some(g::SEARCH), 13.0);
     nav.cut_top(8.0);
     let step = (nav.h / Page::EVERY.len() as f32).min(38.0);
     let finding = finding(ui.st);
     for x in Page::EVERY {
-        let r = nav.cut_top(step).inset(0.0, 1.0);
+        let r = nav.cut_top(step).inset(0.0, if compact { 0.0 } else { 1.0 });
         let on = x == p && !finding;
         let (gl, name) = page(x);
         if on {
@@ -172,6 +179,32 @@ impl List<'_, '_, '_> {
         }
         // Away from its page a row says where it belongs. There is a network island and a symbol for the network.
         let sub = self.find.as_ref().filter(|_| sub.is_empty()).map_or(sub, |f| f.section);
+        // Use the same line breaks when measuring the scroll area and painting it.
+        // Wide controls (e.g. accent colours) get their own line on narrow screens.
+        if self.a.w < CONTENT {
+            let inner = self.a.w - 2.0 * ROW_PAD;
+            let stacked = ctl > 44.0 && inner - ctl - 14.0 < 150.0;
+            let w = if stacked { inner } else { inner - ctl - 14.0 }.max(1.0);
+            let height = |s: &str, size| self.ui.p.shared().measure(s, size, 400, Some(w)).1.ceil();
+            let title_h = height(title, 13.5).max(20.0);
+            let sub_h = if sub.is_empty() { 0.0 } else { height(sub, 12.0).max(18.0) };
+            let text_h = title_h + sub_h;
+            let h = (text_h + 18.0).max(44.0) + if stacked { 40.0 } else { 0.0 };
+            let mut r = self.a.cut_top(h + 6.0).inset(0.0, 3.0);
+            if self.dry {
+                return None;
+            }
+            let c = self.ui.c;
+            self.ui.plate(r, ROW_RADIUS, c.card);
+            let controls = if stacked { r.cut_bottom(44.0) } else { r };
+            let x = r.x + ROW_PAD;
+            let y = r.cy() - text_h * 0.5;
+            self.ui.para(title, rect(x, y, w, title_h), 13.5, c.text);
+            if !sub.is_empty() {
+                self.ui.para(sub, rect(x, y + title_h, w, sub_h), 12.0, if warn { c.warn } else { c.faint });
+            }
+            return Some(controls);
+        }
         let r = self.a.cut_top(if sub.is_empty() { 50.0 } else { 62.0 }).inset(0.0, 3.0);
         if self.dry {
             return None;
@@ -213,9 +246,11 @@ impl List<'_, '_, '_> {
         let texts = items.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600) + 26.0);
         let (sum, widest) = texts.fold((0.0, 0.0), |(sum, widest): (f32, f32), w| (sum + w, widest.max(w)));
         // Where equal parts take too much, `segments` shares by need, and the rest is for the words beside it.
-        let most = (self.a.w - 2.0 * ROW_PAD) * 0.62;
+        // On compact pages the card can put the whole group under the label.
+        let inner = self.a.w - 2.0 * ROW_PAD;
+        let most = if self.a.w < CONTENT { inner } else { inner * 0.62 };
         let even = widest * items.len() as f32;
-        let w = if even <= most { even } else { sum.min(most) };
+        let w = if even <= inner * 0.62 { even } else { sum.min(most) };
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
         let from = self.ui.out.spots.len();
@@ -233,7 +268,7 @@ impl List<'_, '_, '_> {
     }
     /// A slider with the number it stands for.
     fn amount(&mut self, title: &str, label: &str, at: f32, slide: Slide) {
-        let Some(q) = self.row(title, "", 250.0) else { return };
+        let Some(q) = self.row(title, "", 198.0) else { return };
         self.ui.slider(rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0), at, None, title, slide);
         let color = self.ui.c.text;
         self.ui.right(label, rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
@@ -246,7 +281,8 @@ impl List<'_, '_, '_> {
         }
     }
     fn field(&mut self, title: &str, sub: &str, f: Field, hint: &str) {
-        let w = (self.a.w - 2.0 * ROW_PAD) * 0.36;
+        let inner = self.a.w - 2.0 * ROW_PAD;
+        let w = (inner * 0.36).max(self.ui.p.measure(hint, 13.0, 400) + 32.0).min(inner);
         if let Some(q) = self.row(title, sub, w) {
             self.ui.field(rect(q.right() - w, q.cy() - 17.0, w, 34.0), f, hint, None, 13.0);
             if let Some(s) = self.ui.out.spots.last_mut() {
@@ -1441,6 +1477,38 @@ fn short_url(u: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_settings_keep_every_page_reachable_and_reserve_space_for_controls() {
+        use crate::ui::tests::{screen, state, Easel};
+        let easel = Easel::new();
+        let st = state();
+        for (w, h) in [(683., 384.), (768., 432.), (960., 540.), (1366., 768.)] {
+            let ctx = Ctx { w, ..screen(h) };
+            let dimensions = size(ctx);
+            assert!(dimensions.1 <= h - 24.);
+            let out = easel.draw(&st, ctx, dimensions, |ui| draw(ui, Page::Extras));
+            let pages = out.spots.iter().filter(|s| matches!(s.act, Act::Open(What::Settings(_)))).collect::<Vec<_>>();
+            assert_eq!(pages.len(), Page::EVERY.len());
+            assert!(pages.iter().all(|s| s.r.h >= 19. && s.r.bottom() <= dimensions.1));
+            assert!(pages.windows(2).all(|p| p[0].r.bottom() <= p[1].r.y + 0.01));
+            let (body, height) = out.body.unwrap();
+            assert!(body.h >= 250. && height > body.h);
+            easel.draw(&st, ctx, (body.w, 100.), |ui| {
+                let area = ui.p.area();
+                let mut l = List { ui, a: area, dry: true, warn: false, lost: None, find: None };
+                let desc = "Choose how the controls below follow the wallpaper and its accent colours.";
+                assert!(l.row("Accent", desc, 321.).is_none());
+                let measured = l.a.y;
+                l.a = area;
+                l.dry = false;
+                let controls = l.row("Accent", desc, 321.).unwrap();
+                assert_eq!(l.a.y, measured);
+                if w < 800. {
+                    assert!(controls.y >= 38. && controls.h >= 34.);
+                }
+            });
+        }
+    }
     #[test]
     fn every_setting_is_on_one_page_or_stays_when_all_start_over() {
         // What people have put together themselves, or what is not on a page at all.

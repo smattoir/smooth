@@ -409,6 +409,8 @@ mod tests {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let dir = PathBuf::from(std::env::var("SMOOTH_DOCS").expect("SMOOTH_DOCS"));
         std::fs::write(dir.join("n.csv"), "thé,10\ncafé,20\n").unwrap();
+        std::fs::write(dir.join("fr.csv"), "\"thé, citron\";10\r\ncafé;20\r\n").unwrap();
+        std::fs::write(dir.join("tab.csv"), "thé\t10\r\ncafé\t20\r\n").unwrap();
         std::fs::write(dir.join("n.txt"), "thé et café\n").unwrap();
         let go = AtomicBool::new(false);
         let turn = |file: &str, to: To| {
@@ -430,11 +432,29 @@ mod tests {
             ("b.xlsx", To::Pdf),
             ("b.xlsx", To::Csv),
             ("n.csv", To::Xlsx),
+            ("fr.csv", To::Xlsx),
+            ("tab.csv", To::Xlsx),
             ("c.pptx", To::Pdf),
             ("c.pptx", To::Png),
         ];
         for (file, to) in all {
-            assert_eq!(turn(file, to).made.len(), 1, "{file}");
+            let result = turn(file, to);
+            assert_eq!(result.made.len(), 1, "{file}");
+            if to == To::Xlsx {
+                use std::io::Read;
+                let mut book = zip::ZipArchive::new(std::fs::File::open(&result.made[0]).unwrap()).unwrap();
+                let mut xml = |name| {
+                    let mut text = String::new();
+                    book.by_name(name).unwrap().read_to_string(&mut text).unwrap();
+                    text
+                };
+                let sheet = xml("xl/worksheets/sheet1.xml");
+                assert!(sheet.contains("r=\"B1\"") && sheet.contains("r=\"B2\"") && !sheet.contains("r=\"C1\""), "{file}: wrong columns");
+                assert!(sheet.contains("<v>10</v>") && sheet.contains("<v>20</v>"), "{file}: missing numbers");
+                let strings = xml("xl/sharedStrings.xml");
+                let tea = if file == "fr.csv" { "thé, citron" } else { "thé" };
+                assert!(strings.contains(&format!(">{tea}<")) && strings.contains(">café<"), "{file}: wrong text");
+            }
         }
         // Stopped while Word is at it.
         std::thread::scope(|s| {

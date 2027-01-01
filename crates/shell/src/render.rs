@@ -67,7 +67,16 @@ pub fn run(args: &[String]) -> Result<()> {
                 if has("light") { [0xfffaef, 0x3d3d3d, 0x903909, 0xfff5e3, 0x1c5e75] } else { [0x000000, 0xffffff, 0xd6b4fd, 0x2b2b2b, 0x8080ff] }.map(rgb);
             st.contrast = Some(Contrast { window, text, highlight, highlight_text, link });
         }
-        st.colour(st.pal.dark, st.accent);
+        if let Some(preset) = val("preset") {
+            let seconds = val("seconds").and_then(|v| v.parse().ok()).unwrap_or_default();
+            if !crate::extras::themes::sample(&mut st, preset, seconds) {
+                eprintln!("unknown preset: {preset}");
+                std::process::exit(2);
+            }
+            crate::icons::LIGHT.store(!st.pal.dark, std::sync::atomic::Ordering::Relaxed);
+        } else {
+            st.colour(st.pal.dark, st.accent);
+        }
         if !st.cfg.status.names_keyboard(&[1, 2]) {
             st.keyboard = Default::default();
         }
@@ -496,17 +505,57 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "modes" => What::Menu(Menu::Modes),
         "mode" => What::Menu(Menu::Mode(1)),
-        "mode-audio" => What::Menu(Menu::ModeAudio(1)),
-        "workspaces" | "workspace" => {
-            let slots = ["Studio", "Terminal", "Photos", "Studio"].map(|app| smooth_extras::kept::WindowSlot {app:app.into(),..Default::default()});
-            st.extras.kept.workspaces.insert(0, slots.into());
-            What::Menu(if name == "workspace" {Menu::Workspace(0)} else {Menu::Workspaces})
+        "mode-stream" | "mode-work" => {
+            let n = if name == "mode-stream" { 3 } else { 0 };
+            st.extras.kept.workspaces.insert(n, vec![Default::default()]);
+            st.extras.kept.modes.insert(n, smooth_extras::kept::Mode { restore_layout: true, start_focus: n == 0, detect_obs: n == 3, show_obs: n == 3, ..Default::default() });
+            What::Menu(Menu::Mode(n))
         }
+        "mode-import" => {
+            st.extras.modes.import = Some((1, Default::default()));
+            What::Menu(Menu::Mode(1))
+        }
+        "mode-audio" => What::Menu(Menu::ModeAudio(1)),
+        "mode-volume" => What::Menu(Menu::ModeVolume(1, r"C:\Windows\notepad.exe".into())),
+        "workspaces" | "workspace" => {
+            let slots = ["Studio", "Terminal", "Photos", "Studio"].map(|app| smooth_extras::kept::WindowSlot { app: app.into(), ..Default::default() });
+            st.extras.kept.workspaces.insert(0, slots.into());
+            What::Menu(if name == "workspace" { Menu::Workspace(0) } else { Menu::Workspaces })
+        }
+        "transfer" | "transfer-qr" | "transfer-peer" | "transfer-send" | "transfer-done" => crate::extras::transfer::pose(st, name),
         "smart-drop" => {
             let files = ["Rivage.png", "Forêt.jpg", "Lac.png", "Balade.mp3"].map(String::from).to_vec();
             st.stash.push(StashKind::Files(files), 0, None);
             What::Menu(Menu::SmartDrop(st.stash.items[0].id))
         }
+        "shelf" | "shelf-pick" | "quick-action" | "quick-new" | "quick-bar" | "quick-layout" | "smart-dock" => {
+            for w in st.wins.iter_mut().filter(|w| matches!(w.hwnd, 41 | 61 | 62)) {
+                w.minimized = true;
+                st.extras.shelf.remember(w);
+            }
+            st.active = 42;
+            let id = st.owner[&st.active].clone();
+            st.extras.kept.quick_apps.insert(id.clone(), smooth_extras::kept::QuickAction { mode: Some(0), isolate: true, maximize: true, layout: None });
+            st.extras.kept.workspaces.insert(0, vec![Default::default()]);
+            What::Menu(match name {
+                "shelf" => Menu::Shelf,
+                "shelf-pick" => Menu::ShelfPick,
+                "quick-new" => {
+                    st.extras.kept.quick_apps.clear();
+                    Menu::QuickAction(Some(id))
+                }
+                "quick-action" => Menu::QuickAction(Some(id)),
+                "smart-dock" => {
+                    st.extras.kept.dock_auto = true;
+                    st.cfg.bar.pins = Some(vec!["Studio".into(), "Photos".into(), "Terminal".into()]);
+                    st.extras.kept.dock_apps.insert(id.clone(), vec!["Terminal".into(), "Studio".into()]);
+                    Menu::SmartDock(Some(id))
+                }
+                "quick-layout" => Menu::QuickLayout(Some(id)),
+                _ => Menu::Bar,
+            })
+        }
+        "ocr" | "plus-text" | "plus-image" | "plus-gray" | "plus-links" => crate::extras::plus::pose(st, name),
         "menu-bar" => What::Menu(Menu::Bar),
         "menu-date" => What::Menu(Menu::Date),
         "menu-keyboard" => What::Menu(Menu::Keyboard),
@@ -817,7 +866,7 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
         let g = i as f32 * 1.6;
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(shadow));
     }
-    p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
+    crate::extras::themes::finish(st.cfg.extras.material, &st.pal).preview(p, r, radius, &st.pal, st.extras.themes.seconds);
     smooth_compose::liquid::paint_preview(p, r, radius, st.pal.dark, crate::extras::themes::optics(&st.cfg, &st.pal));
     p.stroke(r, radius, if st.pal.edge.is_some() { 2.0 } else { 1.0 }, st.pal.rim.0);
 }
@@ -929,7 +978,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
                 let whole = st.cfg.bar.backing == Backing::Always;
                 if whole {
                     let r = edge.place((w, h), Seat { at: -4.0, len: edge.turn((w, h)).0 + 8.0, off: -4.0, deep: layout::strip(st) + 4.0 });
-                    p.fill_gradient(r, 0.0, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
+                    crate::extras::themes::finish(st.cfg.extras.material, &st.pal).preview(p, r, 0.0, &st.pal, st.extras.themes.seconds);
                     p.stroke(r, 0.0, 1.0, st.pal.rim.0);
                 }
                 // The picture only shows the part of the screen at that edge.
@@ -1089,6 +1138,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         quiet: Some(false),
         device: "a".into(),
         microphone: Some(dev("mic", "Micro USB", false)),
+        communication_output: Some(dev("a", "Headphones", true)),
+        communication_microphone: Some(dev("mic", "Micro USB", false)),
         devices: vec![dev("a", "Headphones", true), dev("b", "Desk speakers", false)],
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
         stepped: None,

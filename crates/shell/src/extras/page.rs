@@ -1,6 +1,6 @@
 //! The page of the settings about what this fork adds. It is a part of `views::settings`, whose rows it is made of.
 use super::*;
-use crate::extras::{convert, themes, walls, Bar as ExtraBar, Do, Extra};
+use crate::extras::{convert, downloads, sound, themes, walls, Bar as ExtraBar, Do, Extra};
 use smooth_core::extras::{Bars, Corners, Daily, Outline};
 use smooth_extras::emoji;
 use smooth_extras::lang::xt;
@@ -78,6 +78,34 @@ pub const KEYS: &[&str] = &[
 pub fn rows(l: &mut List) {
     let cfg = &l.ui.st.cfg;
     let x = &cfg.extras;
+    let fr = smooth_core::i18n::language_code() == "fr";
+    l.section(if fr { "Pour commencer" } else { "Get started" });
+    l.note(if fr { "Choisissez une activité. Les réglages détaillés restent disponibles plus bas." } else { "Choose what you want to do. Detailed settings are below." });
+    l.button(
+        if fr { "Essayer un thème" } else { "Try a theme" },
+        if fr { "Prévisualiser, puis appliquer ou annuler" } else { "Preview, then apply or cancel" },
+        xt("Choose"),
+        Act::Open(What::Extra(Extra::Themes)),
+    );
+    l.button(
+        if fr { "Créer une scène" } else { "Create a scene" },
+        if fr { "Enregistrer le fond, les couleurs et les effets" } else { "Save the wallpaper, colors and effects" },
+        xt("Choose"),
+        Act::Open(What::Extra(Extra::Scenes)),
+    );
+    l.button(
+        if fr { "Découvrir la soundboard" } else { "Explore the soundboard" },
+        if fr { "Ajouter un son, puis l'écouter localement" } else { "Add a sound, then listen locally" },
+        xt("Choose"),
+        Act::Extra(Do::Sound(sound::Step::Guide(false))),
+    );
+    l.button(
+        if fr { "Configurer la sortie micro" } else { "Set up microphone output" },
+        if fr { "Choisir la sortie dans la soundboard, puis le micro dans l'appel" } else { "Choose the soundboard output, then the mic in your call" },
+        xt("Choose"),
+        Act::Extra(Do::Sound(sound::Step::Guide(true))),
+    );
+    l.section(if fr { "Réglages avancés" } else { "Advanced settings" });
     l.section(xt("Bar"));
     let dock = x.dock(cfg);
     l.switch(xt("Icons like in a dock"), xt("They grow under the pointer, and their neighbours make room"), dock, Act::Set(Rc::new(move |c| smooth_core::extras::set_dock(c, !dock))));
@@ -93,10 +121,13 @@ pub fn rows(l: &mut List) {
         glass,
         Act::Set(Rc::new(move |c| c.bar.start_button = if glass { StartButton::Smooth } else { StartButton::Search })),
     );
-    l.toggle(xt("Automatic updates"), xt("Installs new fork versions in the background"), x.auto_update, |c| c.extras.auto_update ^= true);
-    l.toggle(xt("Translate what is new online"), xt("Its public text goes to MyMemory, nothing else"), x.notes_online, |c| c.extras.notes_online ^= true);
     l.section(xt("Windows of all programs"));
-    l.button(xt("Themes"), xt("One click changes everything, another one undoes it"), xt("Choose"), Act::Open(What::Extra(Extra::Themes)));
+    let hint = match smooth_core::i18n::language_code() {
+        "fr" => "Essayez un style sur le bureau avant de l’appliquer",
+        "en" => "Try a style on your desktop before applying it",
+        _ => xt("One click changes everything, another one undoes it"),
+    };
+    l.button(xt("Themes"), hint, xt("Choose"), Act::Open(What::Extra(Extra::Themes)));
     l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Like Windows") => Theme::Auto, tr("Dark") => Theme::Dark, tr("Light") => Theme::Light));
     let bar_clear = ((0.95 - cfg.look.tint) / 0.65).clamp(0.0, 1.0);
     l.amount(xt("Bar transparency"), &percent((bar_clear * 100.0).round()), bar_clear, Slide::Extra(ExtraBar::Clearness));
@@ -114,7 +145,7 @@ pub fn rows(l: &mut List) {
     }
     l.pick(
         xt("Title bars"),
-        xt("Where Windows draws them. Many programs draw their own"),
+        if smooth_core::i18n::language_code() == "en" { "For title bars drawn by Windows" } else { xt("Where Windows draws them. Many programs draw their own") },
         picks!(x.bars, extras.bars; xt("As always") => Bars::Windows, xt("Coloured") => Bars::Colour, xt("Glass") => Bars::Glass),
     );
     l.pick(xt("Corners"), "", picks!(x.corners, extras.corners; xt("As always") => Corners::Windows, xt("Round") => Corners::Round, xt("Small") => Corners::Small, xt("Square") => Corners::Square));
@@ -185,6 +216,7 @@ pub fn rows(l: &mut List) {
         l.toggle(xt("Play videos and music at once"), "", x.look_plays, |c| c.extras.look_plays ^= true);
     }
     l.button(xt("Convert files"), xt("Pictures, sounds, films, PDF and Office files"), xt("Choose"), Act::Extra(Do::Convert(convert::Step::Open)));
+    l.button(if fr { "Téléchargements" } else { "Downloads" }, if fr { "Voir les fichiers reçus" } else { "See received files" }, xt("Choose"), Act::Extra(Do::Downloads(downloads::Step::Open)));
     l.toggle(xt("Convert with a right click"), xt("In Explorer; on Windows 11 below “Show more options”"), x.convert_menu, |c| c.extras.convert_menu ^= true);
     l.section(xt("Emojis"));
     l.toggle(xt("Emojis next to what was copied"), xt("The last page of what Win + V opens"), x.emoji, |c| c.extras.emoji ^= true);
@@ -213,4 +245,7 @@ pub fn rows(l: &mut List) {
     l.toggle(xt("Move the bar a little"), xt("By a pixel every two minutes, so that nothing burns in"), x.drift, |c| c.extras.drift ^= true);
     let min = |n: u32| format!("{n} {}", xt("min"));
     l.pick(xt("Fade the bar"), xt("While nobody touches the mouse or the keyboard"), picks!(x.fade, extras.fade; xt("Never") => 0, &min(1) => 1, &min(5) => 5, &min(15) => 15));
+    l.section("Maintenance");
+    l.toggle(xt("Automatic updates"), xt("Installs new fork versions in the background"), x.auto_update, |c| c.extras.auto_update ^= true);
+    l.toggle(xt("Translate what is new online"), xt("Its public text goes to MyMemory, nothing else"), x.notes_online, |c| c.extras.notes_online ^= true);
 }

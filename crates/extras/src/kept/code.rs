@@ -12,7 +12,8 @@ const LONG: usize = 30;
 const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 // The place in these lists is in the codes that are out there: only add at the end.
 // Byte 27 was reserved and always zero in earlier Opaline codes.
-const MATERIALS: [Material; 5] = [Material::Classic, Material::Clay, Material::Aurora, Material::Obsidian, Material::Cyberpunk];
+const MATERIALS: [Material; 10] =
+    [Material::Classic, Material::Clay, Material::Aurora, Material::Obsidian, Material::Cyberpunk, Material::Paper, Material::Bubble, Material::FrutigerAero, Material::Pixel, Material::Zen];
 const THEMES: [Theme; 3] = [Theme::Auto, Theme::Dark, Theme::Light];
 const GLASSES: [Glass; 3] = [Glass::Live, Glass::Wallpaper, Glass::Solid];
 const BORDERS: [Border; 3] = [Border::Normal, Border::Clear, Border::Off];

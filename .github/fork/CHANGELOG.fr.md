@@ -2,6 +2,44 @@
 
 La version française de [CHANGELOG.md](CHANGELOG.md), pour ceux qui ont le programme en français. Un point tient sur une seule ligne.
 
+## 0.7.129
+
+### Ajouté
+
+- Créez des compositions d’images fixes distinctes pour la veille Opaline facultative et le fond de l’écran verrouillé Windows. Disposez jusqu’à quatre images, ajustez chaque cadrage et prévisualisez les formats portrait ou ultralarge.
+- Faites défiler les compositions enregistrées de la veille, avec mouvement doux, heure, date et numéro de semaine ISO en option. Ajustez le cadrage d’une image pour un écran précis tout en conservant un cadrage commun.
+- Exportez un PNG pour Win+L et, si Windows le permet, appliquez-le au fond de l’écran verrouillé. Windows conserve ses contrôles de connexion et son horloge.
+
+- Survolez un thème ou une scène pour voir le résultat sur le bureau. Quittez la vignette pour revenir au style précédent. Smart Match peut suivre les couleurs du fond d’écran.
+- Enregistrez jusqu’à douze scènes et activez-les selon l’heure ou le mode. Associez un espace de travail pour replacer les fenêtres ouvertes quand vous cliquez sur Appliquer.
+- Dans Communauté, découvrez huit scènes du catalogue même hors ligne, actualisez la collection à la demande ou collez un code reçu de vos proches.
+- Dans chaque mode, choisissez les périphériques de communication et le volume des applications. Les réglages audio restent sur ce PC.
+- Dans Actions rapides, personnalisez les icônes épinglées du Smart Dock selon l’application active. Les applications ouvertes restent accessibles.
+- À l’entrée dans un mode, replacez les fenêtres ouvertes, lancez la concentration en mode Travail ou rappelez OBS Studio en mode Streaming. Ces actions facultatives restent suspendues en mode confidentiel.
+- Suivez la taille des téléchargements en cours dans Activités. Si une application expose un bouton d’appel compatible, confirmez en deux clics pour décrocher ou raccrocher.
+- Ajoutez de la pluie, de la neige, des particules ou des lumières en parallaxe. La barre peut réagir à la musique et les fenêtres inactives s’assombrir. Les effets se mettent en pause sur batterie et en jeu détecté.
+- Retrouvez les téléchargements des sept derniers jours, vérifiez leur destination et rangez votre sélection. Le classement automatique des prochains fichiers est facultatif.
+- Partagez les réglages d’un mode par code et relisez-les avant de les appliquer. Les applications, les périphériques audio et les espaces de travail restent locaux.
+- Retrouvez les thèmes, les scènes et la soundboard dans l’accueil. Les réglages Extras vous guident pour ajouter des sons et choisir la sortie micro.
+- Mettez des fenêtres de côté, créez des actions rapides, copiez le texte d’une zone de l’écran et modifiez le contenu de la réserve avant de le recopier.
+- Transférez des fichiers entre le PC et un téléphone sur le réseau local. Consultez les activités dans la capsule et installez des widgets sur le bureau.
+- Aurora s’anime et cinq styles rejoignent la galerie, Paper, Bubble, Frutiger Aero, Pixel et Zen.
+
+### Corrigé
+
+- Avec « S’effacer pour les jeux » actif, la barre se masque sur l’écran du jeu sans bordure reconnu au premier plan, même si sa fenêtre manque quelques pixels au bord. Elle reste disponible sur les autres écrans.
+- Une actualisation tardive du catalogue conserve la scène en cours d’essai jusqu’à son installation ou son annulation.
+- La capsule Activités évite de reconstruire ses lignes pour calculer sa taille et dessiner son en-tête.
+- Sur les petits écrans et avec un fort agrandissement, le calendrier, les réglages, les thèmes et les guides audio gardent leurs commandes accessibles.
+- Le mode confidentiel masque les dispositions et les listes d’applications déjà ouvertes. La restauration distingue les fenêtres dont Windows a réutilisé l’identifiant.
+- Le tri automatique ignore les fichiers masqués et respecte la sélection manuelle. L’extraction de liens reconnaît les adresses accolées.
+- Un chargement tardif de fond d’écran ne réapplique plus un style annulé ou dont le déclencheur a expiré.
+- La conversion CSV vers Excel reconnaît les virgules, les points-virgules et les tabulations, même si Windows utilise un autre séparateur.
+- Les widgets retrouvent leur écran après une renumérotation quand Windows fournit un identifiant stable. La liste audio se rafraîchit aussi au retrait d’un périphérique.
+- Le déplacement des widgets suit les coordonnées de chaque geste, même si Windows ne fournit pas la position actuelle du pointeur.
+- Smart Dock tient compte du point où vous relâchez une épingle, même lors d’un geste rapide. Si le profil change pendant le geste, les épingles du nouveau profil restent en place.
+- L’OCR rapide annule la sélection si une autre fenêtre prend le contrôle de la souris.
+
 ## 0.7.127
 
 ### Corrigé

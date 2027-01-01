@@ -1110,8 +1110,13 @@ impl Page {
     pub fn scroll(&mut self, cx: &Cx, w: &What, at: Option<(f32, f32)>, turn: crate::win::Wheel) -> Result<bool> {
         // A touchpad brings its own momentum. With a spring on top the list would trail behind the fingers.
         let spring = cx.motion.follow().filter(|_| !turn.fine).map(|s| Spring::new(s.omega, 1.0));
+        let rest_editor = matches!(w, What::Extra(crate::extras::Extra::Walls)) && crate::extras::walls::rest::editing(cx.st);
         match self.list(at) {
-            Some(b) => b.go(cx, w, b.scroll + turn.distance(crate::win::wheel_lines(), b.area.h), spring).map(|_| true),
+            Some(b) => {
+                let lines = crate::win::wheel_lines();
+                let distance = if rest_editor && b.day.is_none() { crate::extras::walls::rest::wheel_distance(turn, lines, b.area.h) } else { turn.distance(lines, b.area.h) };
+                b.go(cx, w, b.scroll + distance, spring).map(|_| true)
+            }
             None => Ok(false),
         }
     }
@@ -1243,7 +1248,7 @@ impl Surface {
             self.page.enter(cx.motion, self.glass.anchor())?;
         }
         // Previews are waited for.
-        let on = if matches!(self.what, What::Windows(_)) { cx.motion.follow() } else { cx.motion.panel() };
+        let on = if matches!(self.what, What::Windows(_)) { cx.motion.follow() } else { crate::extras::themes::response(cx.st.cfg.extras.material).spring(cx.motion, cx.motion.panel()) };
         self.glass.move_to(self.shape(cx, self.rect), on)?;
         self.glass.fade_in(cx.motion.content_in())
     }
@@ -1307,6 +1312,10 @@ impl Surface {
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
         self.glass.style(style, &cx.st.pal)?;
+        let shape = self.shape(cx, self.rect);
+        if self.glass.target().radius != shape.radius {
+            self.glass.move_to(shape, None)?;
+        }
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);
         }

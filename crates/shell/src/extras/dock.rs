@@ -7,6 +7,116 @@ use smooth_core::config::Bar;
 use views::bar::{H, SLOT};
 use windows::UI::Composition::ContainerVisual;
 
+/// A profile is selected only for a visible, active app. Private mode never
+/// reads an app profile or records the foreground app in the dock UI.
+pub fn active_app(st: &State) -> Option<&str> {
+    if st.extras.modes.private {
+        return None;
+    }
+    let w = st.wins.iter().find(|w| w.hwnd == st.active && !w.minimized && !st.away.contains(&w.hwnd))?;
+    st.owner.get(&w.hwnd).filter(|id| !id.is_empty()).map(String::as_str)
+}
+
+pub fn profile_app(st: &State) -> Option<&str> {
+    let id = active_app(st).filter(|_| st.extras.kept.dock_auto)?;
+    st.extras.kept.dock_apps.contains_key(id).then_some(id)
+}
+
+/// Apply the selected pin list to a view of the tasks. The base pin order and
+/// task order remain untouched, so switching apps always restores them.
+pub fn arrange(st: &State, mut all: Vec<smooth_core::tasks::Task>) -> Vec<smooth_core::tasks::Task> {
+    let Some(row) = profile_app(st).and_then(|id| st.extras.kept.dock_apps.get(id)) else { return all };
+    let mut out = Vec::with_capacity(all.len());
+    for id in row {
+        if !st.pins().contains(id) || out.iter().any(|t: &smooth_core::tasks::Task| t.id == *id) {
+            continue;
+        }
+        if let Some(i) = all.iter().position(|t| t.id == *id) {
+            out.push(all.remove(i));
+        }
+    }
+    for mut task in all {
+        if task.pinned && st.pins().contains(&task.id) {
+            if task.windows.is_empty() {
+                continue;
+            }
+            task.pinned = false;
+        }
+        out.push(task);
+    }
+    out
+}
+
+/// Old profiles may contain duplicates or pins since removed from the base dock.
+pub(crate) fn visible_pins(base: &[String], profile: &[String]) -> Vec<String> {
+    let mut pins = Vec::new();
+    for pin in profile {
+        if base.contains(pin) && !pins.contains(pin) {
+            pins.push(pin.clone());
+        }
+    }
+    pins
+}
+
+/// Dragging a visible profile pin edits that profile, never `State::order`.
+pub fn move_pin(st: &mut State, from: &str, to: &str) -> bool {
+    let Some(id) = profile_app(st).map(str::to_string) else { return false };
+    let Some(profile) = st.extras.kept.dock_apps.get(&id) else { return false };
+    let mut row = visible_pins(st.pins(), profile);
+    let (Some(a), Some(b)) = (row.iter().position(|p| p == from), row.iter().position(|p| p == to)) else { return false };
+    if a != b {
+        smooth_core::layout::move_item(&mut row, a, b);
+        st.extras.kept.dock_apps.insert(id, row);
+    }
+    true
+}
+
+pub fn rows(st: &State, menu: &crate::state::Menu) -> Vec<crate::extras::shelf::Row> {
+    use crate::extras::shelf::open;
+    use crate::extras::{quick::Step, Do};
+    use crate::state::{Act, Menu};
+    use crate::ui::g;
+    let Menu::SmartDock(requested) = menu else { return vec![] };
+    if st.extras.modes.private {
+        return vec![];
+    }
+    let act = |step| Act::Extra(Do::Quick(step));
+    let local = |en, fr| if smooth_core::i18n::language_code() == "fr" { fr } else { en };
+    let mut rows = vec![
+        (' ', "Smart Dock".into(), Act::None),
+        (g::BACK, local("Quick actions", "Actions rapides").into(), open(Menu::QuickAction(requested.clone()))),
+        (if st.extras.kept.dock_auto { g::CHECK } else { '\0' }, local("Switch with active app automatically", "Basculer selon l’appli active").into(), act(Step::DockAuto)),
+    ];
+    let Some(id) = active_app(st).filter(|id| requested.as_deref() == Some(*id)) else {
+        rows.push(('\u{1}', local("Activate an app to edit its dock", "Activer une appli pour modifier son dock").into(), Act::None));
+        return rows;
+    };
+    rows.push((' ', st.app_name(id), Act::None));
+    let base = st.pins();
+    if let Some(profile) = st.extras.kept.dock_apps.get(id) {
+        rows.push((g::PIN, local("Copy base pins again", "Recopier les icônes de base").into(), act(Step::DockSave(id.into()))));
+        let visible = visible_pins(base, profile);
+        let hidden = base.iter().filter(|pin| !visible.contains(pin));
+        for (pos, pin) in visible.iter().chain(hidden).enumerate() {
+            let selected = pos < visible.len();
+            rows.push((if selected { g::CHECK } else { '\0' }, st.app_name(pin), act(Step::DockToggle(id.into(), pin.clone()))));
+            if selected {
+                if pos > 0 {
+                    rows.push((g::UP, format!("{} · {}", st.app_name(pin), local("Move left", "Déplacer à gauche")), act(Step::DockShift(id.into(), pin.clone(), -1))));
+                }
+                if pos + 1 < visible.len() {
+                    rows.push((g::DOWN, format!("{} · {}", st.app_name(pin), local("Move right", "Déplacer à droite")), act(Step::DockShift(id.into(), pin.clone(), 1))));
+                }
+            }
+        }
+        rows.push((g::BACK, local("Use base dock for this app", "Utiliser le dock de base pour cette appli").into(), act(Step::DockRemove(id.into()))));
+    } else {
+        rows.push((g::ADD, local("Create from current base pins", "Créer à partir des icônes de base").into(), act(Step::DockSave(id.into()))));
+    }
+    rows.push(('\u{1}', local("Open apps remain visible", "Les applis ouvertes restent visibles").into(), Act::None));
+    rows
+}
+
 /// How far from the pointer icons still grow: three places, or a little more than two where nothing makes room.
 const REACH: f32 = 3.0 * SLOT;
 const SHORT: f32 = 92.0;
@@ -70,6 +180,7 @@ fn moorings(places: &[(Island, Rect)], apps: Rect, width: f32, margin: f32, clos
 /// The water between the islands, and what the pointer does to it.
 #[derive(Default)]
 pub struct Water {
+    material: smooth_core::extras::Material,
     /// It is there at all, and since the last look at things.
     on: bool,
     pool: Option<(Row, Pool)>,
@@ -84,6 +195,9 @@ struct Row {
     up: f32,
 }
 impl Water {
+    pub(super) fn response(&self) -> crate::extras::themes::Response {
+        crate::extras::themes::response(self.material)
+    }
     pub(super) fn point(&mut self, at: Option<(f32, f32)>) {
         self.pointer = at;
         if let Some((_, pool)) = &self.pool {
@@ -99,6 +213,7 @@ impl Overlay {
     /// Tell the wave how things are around the icons now.
     pub(super) fn swell(&mut self, st: &State, motion: Motion, held: Option<Island>) -> Result<()> {
         let (bar, k) = (&st.cfg.bar, self.scale);
+        self.water.material = st.cfg.extras.material;
         self.water.on = held.is_none() && st.pal.edge.is_none() && st.cfg.extras.wave && !motion.reduced && !bar.edge.upright() && !self.whole(st);
         if let Some((what, r)) = self.bar.iter().find(|b| b.0 == Island::Apps).map(|b| (&b.1.what, b.1.rect)) {
             let places: Vec<_> = self.bar.iter().map(|b| (b.0, b.1.rect)).collect();
@@ -186,8 +301,9 @@ impl Overlay {
         let (row, k) = (self.row(), self.scale);
         let at = self.water.over.filter(|i| self.water.on && !(*i == Island::Apps && self.lens.waves())).and_then(|i| row.iter().position(|r| r.0 == i));
         let mut moves = vec![(0.0, 0.0); row.len()];
+        let response = self.water.response();
         if let Some(n) = at {
-            let swell = if row[n].0 == Island::Apps { 0.0 } else { (6.0 / row[n].1.w).min(0.06) };
+            let swell = if row[n].0 == Island::Apps { 0.0 } else { (6.0 / row[n].1.w).min(response.swell) };
             moves[n].1 = swell;
             let near = CLOSES - swell * row[n].1.w / 2.0;
             let (mut by, mut m) = (near, n);
@@ -205,7 +321,7 @@ impl Overlay {
         }
         for ((i, _), (aside, swell)) in row.iter().zip(moves) {
             if let Some(b) = self.berth(*i) {
-                b.swim(aside * k, swell, motion.bounce())?;
+                b.swim(aside * k, swell, response.spring(motion, motion.bounce()))?;
             }
         }
         Ok(())
@@ -238,6 +354,92 @@ impl Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn switching_apps_across_screens_keeps_their_pins_and_open_windows_separate() {
+        use smooth_core::config::AppsOn;
+        use smooth_platform::wins::Win;
+        let mut st = crate::ui::tests::state();
+        st.bars = vec![1, 2];
+        st.main = 1;
+        st.cfg.bar.apps_on = AppsOn::Own;
+        let pins = ["a", "b", "c"].map(String::from).to_vec();
+        st.cfg.bar.pins = Some(pins.clone());
+        let windows = [(11, "a".to_owned()), (22, "b".to_owned())];
+        st.wins = vec![
+            Win { hwnd: 11, title: String::new(), aumid: String::new(), exe: "a.exe".into(), pid: 1, minimized: false, monitor: 1 },
+            Win { hwnd: 22, title: String::new(), aumid: String::new(), exe: "b.exe".into(), pid: 2, minimized: false, monitor: 2 },
+        ];
+        st.owner = windows.clone().into_iter().collect();
+        st.tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &windows, &[]);
+        st.extras.kept.dock_auto = true;
+        st.extras.kept.dock_apps.insert("a".into(), vec!["c".into(), "a".into()]);
+        st.extras.kept.dock_apps.insert("b".into(), vec!["b".into(), "c".into()]);
+        let ids = |st: &State, screen| st.tasks_on(screen).into_iter().map(|t| t.id).collect::<Vec<_>>();
+        st.active = 11;
+        assert_eq!(ids(&st, 1), ["c", "a"]);
+        assert_eq!(ids(&st, 2), ["b"]);
+        assert!(!st.tasks_on(2)[0].pinned);
+        assert!(move_pin(&mut st, "a", "c"));
+        st.active = 22;
+        assert_eq!(ids(&st, 1), ["b", "c", "a"]);
+        assert_eq!(ids(&st, 2), ["b"]);
+        assert!(!st.tasks_on(1)[2].pinned);
+        assert!(move_pin(&mut st, "c", "b"));
+        st.cfg.bar.apps_on = AppsOn::Everywhere;
+        for screen in [1, 2] {
+            assert_eq!(ids(&st, screen), ["c", "b", "a"]);
+        }
+        st.away.push(22);
+        assert_eq!(ids(&st, 2), pins);
+        st.active = 11;
+        assert_eq!(ids(&st, 1), ["a", "c", "b"]);
+        st.extras.modes.private = true;
+        assert_eq!(ids(&st, 1), pins);
+        assert!(!move_pin(&mut st, "b", "c"));
+        assert_eq!(st.order, pins);
+        assert_eq!(st.pins(), pins);
+    }
+
+    #[test]
+    fn contextual_pins_never_hide_open_apps_or_write_the_base_order() {
+        let mut st = crate::ui::tests::state();
+        st.wins = vec![smooth_platform::wins::Win { hwnd: 1, title: String::new(), aumid: String::new(), exe: "a.exe".into(), pid: 2, minimized: false, monitor: 1 }];
+        st.active = 1;
+        st.owner.insert(1, "editor".into());
+        let pins = ["a", "b", "c", "d"].map(String::from).to_vec();
+        st.cfg.bar.pins = Some(pins.clone());
+        st.extras.kept.dock_apps.insert("editor".into(), ["c", "b", "b", "stale"].map(String::from).to_vec());
+        let tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &[(1, "editor".into()), (2, "a".into())], &[]);
+        let order = st.order.clone();
+        assert_eq!(arrange(&st, tasks.clone()), tasks);
+        st.extras.kept.dock_auto = true;
+        let view = arrange(&st, tasks.clone());
+        assert_eq!(view.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["c", "b", "a", "editor"]);
+        assert!(!view[2].pinned);
+        assert_eq!(view[2].windows, vec![2]);
+        let toggles = |st: &State| {
+            rows(st, &crate::state::Menu::SmartDock(Some("editor".into())))
+                .into_iter()
+                .filter_map(|(_, _, action)| match action {
+                    crate::state::Act::Extra(crate::extras::Do::Quick(crate::extras::quick::Step::DockToggle(_, pin))) => Some(pin),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(toggles(&st), ["c", "b", "a", "d"]);
+        assert!(move_pin(&mut st, "b", "c"));
+        assert_eq!(toggles(&st), ["b", "c", "a", "d"]);
+        assert_eq!(st.extras.kept.dock_apps["editor"], ["b", "c"]);
+        assert!(!move_pin(&mut st, "b", "editor"));
+        assert_eq!(arrange(&st, tasks.clone())[0].id, "b");
+        assert_eq!(st.pins(), pins);
+        assert_eq!(st.order, order);
+        st.extras.modes.private = true;
+        assert_eq!(arrange(&st, tasks.clone()), tasks);
+        st.extras.modes.private = false;
+        st.wins[0].minimized = true;
+        assert_eq!(profile_app(&st), None);
+    }
 
     #[test]
     fn leaving_the_bar_releases_the_last_island_without_another_enter() -> Result<()> {
@@ -276,6 +478,20 @@ mod tests {
         screen.lift(Island::Pill, false, motion);
         screen.swell(&st, motion, None)?;
         assert!(screen.water.on && screen.water.over.is_none());
+        // Restyle the same row in place, including the switch back from square tiles.
+        for name in ["Paper", "Bubble", "Frutiger Aero", "Pixel", "Zen", "Aurora"] {
+            assert!(crate::extras::themes::sample(&mut st, name, 0.0));
+            screen.restyle(&st, motion, true, None)?;
+            screen.refresh(&st, motion, &Shown::default(), u32::MAX)?;
+            assert!(screen.water.pool.is_some());
+            assert_eq!(screen.water.material, st.cfg.extras.material);
+            let pill = &screen.bar.iter().find(|(i, _)| *i == Island::Pill).unwrap().1;
+            assert_eq!(pill.glass.target().radius == 0.0, name == "Pixel");
+            screen.lift(Island::Pill, true, motion);
+            assert_eq!(screen.water.over, Some(Island::Pill));
+            screen.lift(Island::Pill, false, motion);
+            assert!(screen.water.over.is_none());
+        }
         Ok(())
     }
 

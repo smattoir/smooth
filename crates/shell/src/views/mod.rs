@@ -58,7 +58,9 @@ pub mod topic {
 /// What a surface is called, for those who cannot see it.
 pub fn title(st: &State, w: &What) -> String {
     use smooth_core::i18n::tr;
-    if st.extras.modes.private && sensitive(w) { return crate::extras::modes::privacy_title().into(); }
+    if st.extras.modes.private && sensitive(w) {
+        return crate::extras::modes::privacy_title().into();
+    }
     match w {
         What::Private => crate::extras::modes::privacy_title().into(),
         What::Extra(e) => crate::extras::title(st, *e),
@@ -94,6 +96,8 @@ pub fn topics(w: &What) -> u32 {
     use smooth_core::config::Island as I;
     use topic::*;
     match w {
+        What::Extra(crate::extras::Extra::Activities) => MEDIA | ICONS | APPS | NOTES | CLOCK | AGENDA | SOUND | PRIVACY | VIEW | PILL,
+        What::Extra(crate::extras::Extra::Desktop(kind)) => crate::extras::widgets::topics(*kind),
         What::Extra(_) => crate::extras::TOPICS,
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | KEYBOARD | WEATHER,
         What::Island(I::Status) => CLOCK | SECOND | NET | SOUND | POWER | WEATHER | PRIVACY | KEYBOARD,
@@ -126,7 +130,8 @@ pub fn topics(w: &What) -> u32 {
         What::Windows(_) => APPS | ICONS | PLAYERS | MEDIA | SOUND,
         What::Carried(_) => APPS | ICONS,
         What::Menu(Menu::Keyboard) => VIEW | KEYBOARD,
-        What::Menu(Menu::Desktops) => VIEW | APPS,
+        What::Menu(Menu::ModeAudio(_) | Menu::ModeVolume(..)) => VIEW | SOUND,
+        What::Menu(Menu::Desktops | Menu::Shelf | Menu::ShelfPick | Menu::Bar | Menu::QuickAction(_) | Menu::SmartDock(_)) => VIEW | APPS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
         What::Private => VIEW,
@@ -166,7 +171,9 @@ pub fn change(old: &Key, new: &Key) -> Change {
 
 pub fn key(st: &State, w: &What, monitor: isize) -> Key {
     use smooth_core::config::Island as I;
-    if st.extras.modes.private && sensitive(w) { return Key { shell: "privacy".into(), content: String::new() }; }
+    if st.extras.modes.private && sensitive(w) {
+        return Key { shell: "privacy".into(), content: String::new() };
+    }
     let (shell, content) = match w {
         What::Extra(e) => crate::extras::key(st, *e),
         What::Clips if st.extras.signs.open => crate::extras::signs::key(st),
@@ -211,14 +218,45 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
 /// Panels replaced by a neutral card while privacy is active.
 pub fn sensitive(w: &What) -> bool {
     use crate::extras::Extra;
-    matches!(w, What::Home | What::Player | What::Calendar | What::Clips | What::Shot | What::Code | What::Note
-        | What::Windows(_) | What::Carried(_) | What::Extra(Extra::Look | Extra::Convert)
-        | What::Menu(Menu::File(_) | Menu::Stash(_) | Menu::SmartDrop(_) | Menu::RetryFiles(_) | Menu::Sender(..)))
+    matches!(
+        w,
+        What::Home
+            | What::Player
+            | What::Calendar
+            | What::Clips
+            | What::Shot
+            | What::Code
+            | What::Note
+            | What::Windows(_)
+            | What::Carried(_)
+            | What::Extra(Extra::Look | Extra::Convert | Extra::Review | Extra::Transfer | Extra::Activities | Extra::Desktop(_) | Extra::Downloads | Extra::Scenes)
+            | What::Menu(
+                Menu::Workspaces
+                    | Menu::Workspace(_)
+                    | Menu::WorkspaceConfirm(..)
+                    | Menu::ModeApps(_)
+                    | Menu::ModeAudio(_)
+                    | Menu::ModeVolume(..)
+                    | Menu::QuickAction(_)
+                    | Menu::SmartDock(_)
+                    | Menu::QuickMode(_)
+                    | Menu::QuickLayout(_)
+                    | Menu::Shelf
+                    | Menu::ShelfPick
+                    | Menu::File(_)
+                    | Menu::Stash(_)
+                    | Menu::SmartDrop(_)
+                    | Menu::RetryFiles(_)
+                    | Menu::Sender(..)
+            )
+    )
 }
 
 /// Size in units of the interface, before scaling.
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
-    if st.extras.modes.private && sensitive(w) { return (280.0, 100.0); }
+    if st.extras.modes.private && sensitive(w) {
+        return (280.0, 100.0);
+    }
     match w {
         What::Extra(e) => crate::extras::size(st, ctx, *e),
         What::Island(i) => bar::size(st, sh, ctx, *i),
@@ -239,7 +277,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Menu(m) => menu::size(st, sh, ctx, m),
         What::Note => note::size(st, sh),
         What::Tip(t) => (sh.measure(t, 12.5, 400, None).0.min(640.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
-        What::Settings(_) => (settings::W.min(ctx.w - 24.0), settings::H.min(ctx.h - 90.0)),
+        What::Settings(_) => settings::size(ctx),
         What::Welcome(_) => welcome::SIZE,
     }
 }
@@ -307,7 +345,9 @@ pub use home::ago;
 pub use home::{crowded_out, day, day_row};
 /// The scrolled part, if `draw` declared one. The area is as wide as the window onto it.
 pub fn body(ui: &mut Ui, w: &What) {
-    if ui.st.extras.modes.private && sensitive(w) { return; }
+    if ui.st.extras.modes.private && sensitive(w) {
+        return;
+    }
     match w {
         What::Extra(e) => crate::extras::body(ui, *e),
         What::Home | What::Player => home::body(ui),

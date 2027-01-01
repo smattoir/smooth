@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opaline · Transfert</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 12% 0%,#303f70,transparent 58%),#121422;color:#f5f6ff;font:16px/1.5 system-ui,sans-serif}
+main{width:min(92%,460px);margin:auto;padding:10vh 0 2em}header{font-weight:650;letter-spacing:.08em}header span{color:#acbefc}
+h1{font-size:28px;line-height:1.16;letter-spacing:-.03em}section{background:#24273bea;border:1px solid #ffffff24;border-radius:22px;padding:20px;margin-top:24px}
+p{margin:8px 0 18px}small{display:block;color:#bfcae9;margin-top:18px}strong{display:block;font:600 36px system-ui;letter-spacing:.12em;color:#aac6ff}
+button,input{width:100%;font:inherit}button{background:#abc6ff;color:#101d39;border:0;border-radius:13px;font-weight:600;min-height:48px;padding:10px;overflow-wrap:anywhere;cursor:pointer}
+li{overflow-wrap:anywhere;margin-bottom:8px}ul{padding:0;list-style:none}input::file-selector-button{border:0;border-radius:10px;padding:12px;background:#d7e3ff;margin-right:8px}button:disabled{opacity:.6}
+#cancel{margin-top:12px;color:#d7e3ff;background:#ffffff0b;border:1px solid #ffffff36}
+strong{font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums}strong span{margin-left:.35em}
+@media(max-height:650px){main{padding-top:4vh}}
+</style>
+<main><header>OPALINE <span id="label"> / TRANSFERT</span></header>
+<h1 id="title">Connexion au PC…</h1>
+<section><strong id="code"></strong><p id="status" role="status">Gardez cette page ouverte.</p>
+<input id="picker" hidden type="file" multiple><ul id="files"></ul><button id="action" hidden></button>
+<button id="cancel" hidden>Annuler le transfert</button></section>
+<small id="notice">Sur le même réseau de confiance uniquement. Connexion HTTP non chiffrée. La session se ferme après le transfert ou au bout de 5 minutes.</small>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const title=byId('title'), info=byId('status'), code=byId('code'), picker=byId('picker'), list=byId('files'), action=byId('action');
+const cancel=byId('cancel'), session=new AbortController();
+const french=navigator.language.startsWith('fr');
+const local=(fr,en)=>french?fr:en;
+if(!french){
+  document.documentElement.lang='en';
+  document.title='Opaline · Transfer';
+  byId('label').textContent=' / TRANSFER';
+  byId('notice').textContent='Only use a trusted local network. Unencrypted HTTP connection. The session closes after the transfer or after 5 minutes.';
+  title.textContent='Connecting to the PC…';
+  info.textContent='Leave this page open.';
+  cancel.textContent='Cancel transfer';
+}
+const token=location.hash.slice(1);
+history.replaceState(null,'','/');
+const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+let upload=false, selected=[], items=[], next=0;
+function finish(heading,message){
+  title.textContent=heading;
+  info.textContent=message;
+  code.textContent='';
+  action.hidden=picker.hidden=cancel.hidden=true;
+  picker.value='';
+  selected=[];
+}
+function fail(){
+  if(session.signal.aborted)return;
+  finish(local('Transfert interrompu','Transfer interrupted'),
+    local('Vérifiez le réseau, les fichiers et la session sur le PC. Recommencez avec un nouveau QR code si nécessaire.',
+          'Check your network, files and PC session. If necessary, start again with a new QR code.'));
+}
+async function request(path,body='',signal=session.signal){
+  const r=await fetch(path,{method:'POST',headers:{'X-Opaline':token,'X-Device':id},body,signal,cache:'no-store',credentials:'omit',redirect:'error'});
+  if(!r.ok) throw Error();
+  return r;
+}
+cancel.onclick=()=>{
+  session.abort();
+  list.replaceChildren();
+  finish(local('Transfert annulé','Transfer cancelled'),
+    local('Vérifiez sur le PC les fichiers déjà reçus et fermez la session si elle reste ouverte.',
+          'Check for completed files on the PC and close the session if it is still open.'));
+  request('/cancel','',null).catch(()=>{});
+};
+function button(label,fn){
+  action.hidden=false; action.disabled=false; action.textContent=label;
+  action.onclick=()=>{action.disabled=true;fn().catch(fail)};
+}
+function display(rows){
+  list.replaceChildren();
+  for(const f of rows){
+    const row=document.createElement('li');
+    const size=f.size<1024?f.size+local(' o',' B'):Math.ceil(f.size/1024)+local(' Ko',' KB');
+    row.textContent=f.name+' · '+size;
+    list.append(row);
+  }
+}
+function done(){
+  if(upload)finish(local('Fichiers envoyés','Files sent'),local('Retrouvez vos fichiers dans Téléchargements sur le PC.','Look in Downloads on the PC.'));
+  else finish(local('Téléchargements lancés','Downloads started'),local('Vérifiez les fichiers dans les téléchargements de votre navigateur.','Check your browser downloads for the files.'));
+}
+function receive(){
+  if(next===items.length)return done();
+  const file=items[next];
+  info.textContent=local('Fichier ','File ')+(next+1)+local(' sur ',' of ')+items.length;
+  button(local('Télécharger ','Download ')+file.name, async()=>{
+    info.textContent=local('Réception en cours…','Receiving…');
+    const blob=await (await request('/file/'+next)).blob();
+    if(blob.size!==file.size) throw Error();
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    next++;receive();
+  });
+}
+async function join(){
+  action.hidden=picker.hidden=true;
+  const manifest=selected.map(f=>({name:f.name,size:f.size}));
+  const digits=(await (await request('/join',JSON.stringify(manifest))).json()).code;
+  const tail=document.createElement('span');
+  tail.textContent=digits.slice(3);
+  code.replaceChildren(digits.slice(0,3),tail);
+  cancel.hidden=false;
+  info.textContent=local('Comparez ce code avec celui du PC, puis autorisez le transfert sur le PC.',
+                         'Compare this code with the one on the PC, then approve on the PC.');
+  for(;;){
+    await new Promise(resolve=>setTimeout(resolve,1100));
+    const s=await (await request('/status')).json();
+    if(s.waiting) continue;
+    items=s.items; next=s.next; break;
+  }
+  code.textContent='';display(items);
+  if(!upload)return receive();
+  while(next<selected.length){
+    info.textContent=local('Envoi de ','Sending ')+(next+1)+local(' sur ',' of ')+selected.length+'…';
+    await (await request('/file/'+next,selected[next])).json();next++;
+  }
+  done();
+}
+async function start(){
+  if(!/^[a-f0-9]{32}$/.test(token))throw Error();
+  upload=(await (await request('/mode')).json()).upload;
+  title.textContent=upload?local('Envoyer au PC','Send to PC'):local('Recevoir du PC','Receive from PC');
+  if(!upload)return join();
+  const limits=local('Choisissez 1 à 10 fichiers de 100 Mo maximum chacun, 250 Mo au total.',
+                     'Choose 1 to 10 files, up to 100 MB each and 250 MB in total.');
+  info.textContent=limits;
+  picker.setAttribute('aria-label',limits);
+  picker.hidden=false;
+  picker.onchange=()=>{
+    selected=Array.from(picker.files);display(selected);
+    const valid=selected.length>0&&selected.length<=10&&selected.every(f=>f.size<=104857600)&&selected.reduce((sum,f)=>sum+f.size,0)<=262144000;
+    action.hidden=true;
+    if(!valid)info.textContent=limits;
+    else if(new Set(selected.map(f=>f.name.toLowerCase())).size!==selected.length)
+      info.textContent=local('Choisissez des fichiers de noms différents.','Choose files with different names.');
+    else{
+      info.textContent=local('Le PC devra confirmer votre sélection.','The PC will need to approve your selection.');
+      button(local('Demander le transfert','Request transfer'),join);
+    }
+  };
+}
+start().catch(fail);
+</script></html>

@@ -75,6 +75,8 @@ pub enum Ev {
     Resumed,
     /// The screen went on or off, or the session was locked or unlocked.
     Visible(bool),
+    /// Session authentication is separate from display power.
+    Session(bool),
     Power,
     /// Another power plan is in use.
     Plan,
@@ -367,8 +369,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 _ => push(Ev::Power),
             },
             WM_WTSSESSION_CHANGE => match w.0 as u32 {
-                WTS_SESSION_LOCK => push(Ev::Visible(false)),
-                WTS_SESSION_UNLOCK => push(Ev::Visible(true)),
+                WTS_SESSION_LOCK => {
+                    push(Ev::Session(false));
+                    push(Ev::Visible(false));
+                }
+                WTS_SESSION_UNLOCK => {
+                    push(Ev::Session(true));
+                    push(Ev::Visible(true));
+                }
                 _ => {}
             },
             WM_QUERYENDSESSION => {

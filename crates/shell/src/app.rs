@@ -40,6 +40,8 @@ use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+mod saver;
+
 /// Milliseconds until the computer is measured again; `None` when nobody would see it. `looks`: how often it was since somebody could see it.
 fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u64> {
     match () {
@@ -261,6 +263,7 @@ pub struct Run {
 }
 
 pub struct App {
+    saver: saver::Saver,
     pub gfx: Rc<Gfx>,
     pub st: State,
     pub extras: crate::extras::Own,
@@ -477,6 +480,7 @@ impl App {
             store::Writer::new(move |p| link.send(Msg::NotSaved(p.to_path_buf())))
         };
         let mut a = App {
+            saver: saver::Saver::new(),
             gfx,
             st,
             extras: Default::default(),
@@ -594,7 +598,7 @@ impl App {
         wins::watch(a.link.post(Msg::Windows));
         wins::watch_xbox(a.link.post(Msg::Xbox));
         os::privacy::watch(a.link.post(Msg::InUse));
-        if a.st.cfg.alerts.downloads {
+        if a.st.cfg.alerts.downloads || a.st.extras.kept.auto_sort_downloads {
             os::downloads::watch(a.link.post(Msg::Downloaded));
         }
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
@@ -688,6 +692,29 @@ impl App {
 
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
+        let saver_settings = &self.st.extras.kept.rest.screensaver;
+        let saver_next = if self.saver.due(saver_settings) {
+            self.saver.poll(
+                saver_settings,
+                saver_settings.enabled
+                    && !self.run.trial
+                    && !self.run.hands_off
+                    && self.visible
+                    && !self.game
+                    && !self.xbox
+                    && !self.st.extras.scenes.game
+                    && !self.st.extras.modes.private
+                    && self.st.in_use.microphone.is_empty()
+                    && self.st.in_use.camera.is_empty()
+                    && !self.st.track.as_ref().is_some_and(|t| t.playing)
+                    && !os::privacy::shared()
+                    && wins::fullscreen(wins::foreground()).is_none(),
+                saver_settings.motion && self.st.battery.is_none_or(|battery| battery.plugged) && self.st.moves() && !self.st.saving() && !self.motion.reduced,
+                self.host,
+            )
+        } else {
+            self.saver.next()
+        };
         if self.dirty != 0 {
             if self.dirty & topic::TRAY != 0 {
                 self.check_tray();
@@ -712,7 +739,7 @@ impl App {
         }
         // Scrolling paints on its own, without a refresh.
         self.fetch();
-        self.timers.iter().map(|t| t.1).chain(next).min()
+        self.timers.iter().map(|t| t.1).chain(next).chain(saver_next).min()
     }
 
     /// The pill of an upright bar says in full what has just begun, before it goes on in short.
@@ -725,6 +752,20 @@ impl App {
     }
 
     fn refresh(&mut self, dirty: u32) {
+        use crate::extras::{scenes, Extra};
+        if !matches!(self.panel(), Some(What::Extra(Extra::Themes | Extra::Scenes))) || self.st.extras.modes.private {
+            self.st.extras.scenes.dismiss();
+        }
+        let paused = scenes::paused(&self.st, self.visible, self.game, self.motion.style == Style::Calm);
+        let changed = std::mem::replace(&mut self.st.extras.scenes.paused, paused) != paused || self.st.extras.scenes.preview() != self.st.extras.scenes.painted.as_ref();
+        let snapshot = scenes::enter(&mut self.st);
+        let dirty = if changed {
+            self.paint_style();
+            self.st.extras.scenes.painted = self.st.extras.scenes.preview().cloned();
+            topic::ALL
+        } else {
+            dirty
+        };
         let mut failed = false;
         let mut whole = dirty == topic::ALL;
         let motion = if self.st.extras.modes.redact_frame { Motion { reduced: true, ..self.motion } } else { self.motion };
@@ -733,10 +774,12 @@ impl App {
         }
         // The graphics device can be taken away at any time: a driver update, a crash, sleep.
         if failed && self.gfx.recover() {
+            self.extras.desktop.clear();
+            self.extras.studio.clear();
             for s in &mut self.screens {
                 s.recover_thumbs();
             }
-            self.restyle();
+            self.paint_style();
             (failed, whole) = (false, true);
             for s in &mut self.screens {
                 failed |= s.refresh(&self.st, motion, &self.shown, topic::ALL).is_err();
@@ -753,6 +796,16 @@ impl App {
             self.after(Tick::Restyle, 250 << self.unpainted);
             self.unpainted += 1;
         }
+        self.sync_desktop(if whole { topic::ALL } else { dirty });
+        let enabled = !paused && !self.run.trial && !self.run.hands_off && !failed;
+        self.extras.studio.sync(&self.screens, &self.st, enabled);
+        self.extras.dimmer.sync(enabled && self.st.extras.kept.dim);
+        if !scenes::reactive(&self.st) {
+            for s in &self.screens {
+                s.music_glow(None);
+            }
+        }
+        scenes::leave(&mut self.st, snapshot);
         self.take_off();
         if std::mem::take(&mut self.reveal) {
             if let Some((n, slot)) = self.front() {
@@ -804,7 +857,7 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        if let Some(ms) = measure_every(self.shows(Island::meter), widget.is_some_and(Island::meter), self.game, self.looks) {
+        if let Some(ms) = measure_every(self.shows(Island::meter) || self.visible && self.desktop_stats(), widget.is_some_and(Island::meter), self.game, self.looks) {
             if !self.waiting(Tick::Stats) {
                 self.after(Tick::Stats, ms);
             }
@@ -820,13 +873,14 @@ impl App {
             self.after(Tick::Clock, 0);
         }
         self.look_at_devices();
-        let mixing = match self.panel() {
-            Some(What::Quick(Quick::Sound) | What::Windows(_) | What::Extra(crate::extras::Extra::Sound)) => true,
-            Some(What::Quick(Quick::Main)) => self.st.mixer,
-            Some(What::Home) => self.st.cfg.home.media && self.st.track.is_some(),
-            Some(What::Player) => true,
-            _ => false,
-        };
+        let mixing = self.shown.menu.as_ref().is_some_and(|p| matches!(&p.what, What::Menu(Menu::ModeAudio(_) | Menu::ModeVolume(..))))
+            || match self.panel() {
+                Some(What::Menu(Menu::ModeAudio(_) | Menu::ModeVolume(..)) | What::Quick(Quick::Sound) | What::Windows(_) | What::Extra(crate::extras::Extra::Sound)) => true,
+                Some(What::Quick(Quick::Main)) => self.st.mixer,
+                Some(What::Home) => self.st.cfg.home.media && self.st.track.is_some(),
+                Some(What::Player) => true,
+                _ => false,
+            };
         if mixing != std::mem::replace(&mut self.mixing, mixing) {
             let _ = self.to.audio.send(audio::Cmd::Watch(mixing));
         }
@@ -889,7 +943,7 @@ impl App {
         // Also during a game: a screen that it covers shows no wave, and the others are still looked at. While the keys of
         // the music are there, the wave is only away for a moment.
         let wave = self.st.keys.is_some() || self.screens.iter().any(|s| s.has_wave());
-        let dance = self.visible && playing && !self.motion.reduced && !self.st.saving() && wave;
+        let dance = self.visible && playing && !self.motion.reduced && !self.st.saving() && (wave || crate::extras::scenes::reactive(&self.st));
         let player = self.st.track.as_ref().filter(|_| dance).map(|t| t.app.clone());
         if player != self.listening {
             self.listening = player.clone();
@@ -901,6 +955,7 @@ impl App {
                 let time = if self.motion.reduced { Duration::from_millis(1) } else { Duration::from_millis(250) };
                 for s in &self.screens {
                     s.levels(&[0.0; 5], time);
+                    s.music_glow(None);
                 }
             }
         }
@@ -926,6 +981,7 @@ impl App {
                 self.look_at_keyboard();
                 self.screen_time();
                 self.expire_clips();
+                self.st.extras.downloads.expire();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Clock => {
@@ -954,7 +1010,7 @@ impl App {
                     disks: disks || disk,
                     disk_activity: disks || disk && self.st.cfg.bar.disk == DiskShows::Activity,
                     adapter: self.st.cfg.bar.adapter.clone(),
-                    gpu: card || gpu,
+                    gpu: card || gpu || self.visible && self.desktop_stats(),
                     card: self.st.cfg.bar.card.clone(),
                     celsius: card || gpu && self.st.cfg.bar.gpu == GpuShows::Temperature,
                     top: match widget {
@@ -1261,9 +1317,13 @@ impl App {
                 self.look_at_keyboard();
                 self.after(Tick::Display, 400);
             }
-            Ev::Display => self.after(Tick::Display, 400),
+            Ev::Display => {
+                self.saver.stop();
+                self.after(Tick::Display, 400);
+            }
             Ev::Plugged => self.after(Tick::Drives, 500),
             Ev::Resumed => {
+                self.saver.stop();
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
                 for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
@@ -1275,6 +1335,9 @@ impl App {
                 self.refresh_power();
             }
             Ev::Visible(on) => {
+                if !on {
+                    self.saver.stop();
+                }
                 self.screen_time();
                 self.visible = on;
                 self.look_at_keyboard();
@@ -1287,6 +1350,7 @@ impl App {
                     }
                 }
             }
+            Ev::Session(unlocked) => self.saver.session(unlocked),
             Ev::Power => {
                 if self.power() {
                     self.refresh_power();
@@ -1578,6 +1642,9 @@ impl App {
         }
         st.silent = t.as_ref().filter(|t| !t.playing).map(|_| st.silent.unwrap_or_else(Instant::now));
         st.track = t;
+        if st.track.as_ref().is_some_and(|t| t.playing) {
+            self.saver.stop();
+        }
         self.dirty |= topic::MEDIA;
         self.lyrics();
         if self.st.track.is_none() && self.panel() == Some(&What::Player) {
@@ -1621,6 +1688,13 @@ impl App {
                 let Some(v) = active_levels(self.listening.is_some(), playing, v) else { return };
                 st.levels = v;
                 let flat = v == [0.0; os::audio::BANDS];
+                if crate::extras::scenes::reactive(st) {
+                    let accent = st.pal.accent;
+                    let pulse = (v[0] * 0.55 + v[1] * 0.3 + v[2] * 0.15).clamp(0.0, 1.0);
+                    for s in &self.screens {
+                        s.music_glow(Some((accent, pulse)));
+                    }
+                }
                 for s in self.screens.iter().filter(|s| flat || s.has_wave()) {
                     s.levels(&v, Duration::from_millis(60));
                 }
@@ -1677,6 +1751,9 @@ impl App {
                 }
             }
             Msg::InUse(v) => {
+                if !v.microphone.is_empty() || !v.camera.is_empty() {
+                    self.saver.stop();
+                }
                 if st.extras.modes.effects.focus_audio {
                     let _ = self.to.audio.send(audio::Cmd::Focus(audio::call_active(&v.microphone)));
                 }
@@ -1749,7 +1826,8 @@ impl App {
                     st.top = t;
                 }
                 // A curve always moves on, and a panel shows more than the bar.
-                self.dirty |= if matches!(self.shown.panel.as_ref().map(|p| &p.what), Some(What::Widget(_))) {
+                let desktop = !st.extras.modes.private && st.extras.kept.widgets.contains_key(&smooth_extras::kept::Widget::System);
+                self.dirty |= if desktop || matches!(self.shown.panel.as_ref().map(|p| &p.what), Some(What::Widget(_))) {
                     topic::STATS
                 } else {
                     views::bar::meters(st).iter().zip(&was).filter(|(now, was)| now != was).fold(views::bar::curves(st), |all, (m, _)| all | m.0)
@@ -2056,13 +2134,17 @@ impl App {
         self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && (!util::live_glass() || self.st.saving()))
     }
     pub fn restyle(&mut self) {
+        self.st.extras.scenes.painted = None;
+        self.paint_style();
+        self.dirty = topic::ALL;
+    }
+    fn paint_style(&mut self) {
         let solid = self.solid();
         let use_wall = self.wallpaper_glass();
         for s in &mut self.screens {
             let wall = self.walls.get(&s.m.id).filter(|_| use_wall);
             let _ = s.restyle(&self.st, self.motion, solid, wall);
         }
-        self.dirty = topic::ALL;
     }
     pub fn wallpaper(&self) {
         let glass = self.wallpaper_glass();
@@ -2089,6 +2171,7 @@ impl App {
         c.bar.bars(&self.st.displays.iter().map(|d| d.key.as_str()).collect::<Vec<_>>())
     }
     fn build(&mut self) -> Result<()> {
+        self.extras.desktop.clear();
         self.screens.clear();
         // A game that changes the resolution brings us here while it has the screen.
         let full = wins::fullscreen(wins::foreground());
@@ -2099,7 +2182,9 @@ impl App {
         for s in &self.screens {
             crate::drop::accept(s.input);
         }
-        if self.st.extras.modes.private { self.apply_affinity(true); }
+        if self.st.extras.modes.private {
+            self.apply_affinity(true);
+        }
         self.st.monitor = self.screens.first().map_or(0, |s| s.m.id);
         self.st.main = self.st.monitor;
         self.st.bars = self.screens.iter().map(|s| s.m.id).collect();
@@ -2467,6 +2552,9 @@ impl App {
         // Older windows are at the back.
         let new: Vec<isize> = list.iter().rev().map(|w| w.hwnd).filter(|h| !st.opened.contains(h)).collect();
         st.opened.extend(new);
+        if st.extras.shelf.refresh(&list) {
+            self.dirty |= topic::APPS;
+        }
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.recent.retain(|h| wins::exists(*h));
         for h in self.switch_all.clone() {
@@ -2509,11 +2597,29 @@ impl App {
         if detect {
             self.st.extras.modes.share_detected = automatic && os::privacy::shared();
             self.cancel(Tick::Privacy);
-            if automatic { self.after(Tick::Privacy, 1500); }
+            if automatic {
+                self.after(Tick::Privacy, 1500);
+            }
         }
         let private = self.st.extras.modes.privacy_requested(automatic);
-        if self.st.extras.modes.private == private { return; }
+        if self.st.extras.modes.private == private {
+            return;
+        }
         self.st.extras.modes.private = private;
+        if private {
+            self.saver.stop();
+            self.st.extras.plus.clear();
+            self.st.extras.transfer.clear();
+            self.st.extras.smart_downloads.clear();
+            self.st.extras.live.clear();
+            self.st.extras.scenes.dismiss();
+            self.st.extras.walls.cancel_pending_scene();
+            self.st.extras.modes.import = None;
+            self.st.extras.restoring = None;
+            self.cancel(Tick::Extra(crate::extras::Beat::Workspace));
+            self.st.extras.downloads = Default::default();
+            self.extras.desktop.clear();
+        }
         self.apply_affinity(private);
         if private {
             self.st.toast = None;
@@ -2541,18 +2647,33 @@ impl App {
     }
 
     fn sync_modes(&mut self, game: bool) {
+        let obs = self.st.extras.kept.modes.get(&3).is_some_and(|p| p.detect_obs) && crate::extras::modes::obs_window(&self.st).is_some();
         let x = &mut self.st.extras;
         let old = &x.modes.effects;
-        let (active, effects) = x.modes.resolve(&x.kept.modes, game, |id| self.st.owner.values().any(|v| v == id));
-        if x.modes.active == active && old == &effects { return; }
+        let previous = x.modes.active;
+        let (active, effects) = x.modes.resolve_with_obs(&x.kept.modes, game, obs, |id| self.st.owner.values().any(|v| v == id));
+        if x.modes.active == active && old == &effects {
+            return;
+        }
         let calm = old.calm != effects.calm;
         let hide = old.hide != effects.hide;
         if effects.quiet {
             self.st.toast = None;
             self.st.code = None;
         }
-        if old.output != effects.output || old.microphone != effects.microphone {
-            let _ = self.to.audio.send(audio::Cmd::Profile(effects.output.clone(), effects.microphone.clone()));
+        if old.output != effects.output
+            || old.microphone != effects.microphone
+            || old.communication_output != effects.communication_output
+            || old.communication_microphone != effects.communication_microphone
+            || old.application_volumes != effects.application_volumes
+        {
+            let _ = self.to.audio.send(audio::Cmd::Profile(audio::Profile {
+                output: effects.output.clone(),
+                microphone: effects.microphone.clone(),
+                communication_output: effects.communication_output.clone(),
+                communication_microphone: effects.communication_microphone.clone(),
+                application_volumes: effects.application_volumes.clone(),
+            }));
         }
         if old.focus_audio != effects.focus_audio {
             let _ = self.to.audio.send(audio::Cmd::Focus(effects.focus_audio && audio::call_active(&self.st.in_use.microphone)));
@@ -2560,13 +2681,24 @@ impl App {
         x.modes.active = active;
         x.modes.effects = effects;
         self.sync_privacy(false);
+        if previous != active {
+            let tick = |n| Tick::Extra(crate::extras::Beat::EnterMode(n));
+            if let Some(n) = previous {
+                self.cancel(tick(n));
+            }
+            if let Some(n) = active.filter(|_| !self.st.extras.modes.private) {
+                self.after(tick(n), 250);
+            }
+        }
         self.dirty = topic::ALL;
         if calm {
             self.look();
             self.restyle();
             self.wallpaper();
         }
-        if hide { self.reserve(); }
+        if hide {
+            self.reserve();
+        }
     }
 
     /// Step aside on screens where something covers everything; respect the Start and switcher preferences in games.
@@ -2576,7 +2708,28 @@ impl App {
         let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
         let mut covered: Vec<isize> = vec![];
         let behind = wins::behind_desktop();
+        self.extras.desktop.above_shell(&behind);
         let scaled = wins::scaled();
+        let near_game = near_game_for_step_aside(
+            self.st.cfg.games.step_aside,
+            front == foreground && !behind.contains(&front),
+            || wins::near_fullscreen_game(front),
+            || {
+                let exe = self
+                    .st
+                    .wins
+                    .iter()
+                    .find(|w| w.hwnd == front)
+                    .map(|w| w.exe.as_str())
+                    .filter(|p| !p.is_empty())
+                    .map(str::to_owned)
+                    .or_else(|| wins::process_path_of(front))
+                    .unwrap_or_default()
+                    .to_lowercase();
+                known_game_exe(&exe, &self.st.cfg.games.exes)
+            },
+        )
+        .filter(|m| self.screens.iter().any(|s| s.m.id == *m && !wins::lies_over(front, s.input)));
         self.reached.clear();
         for s in &self.screens {
             let reaches = |w: &wins::Win| wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
@@ -2587,6 +2740,7 @@ impl App {
             let top = in_sight(&self.st.wins, &behind).find(|w| w.monitor == s.m.id).map(|w| w.hwnd);
             if self.xbox
                 || scaled.contains(&s.m.id)
+                || near_game == Some(s.m.id)
                 || [Some(front).filter(|h| !behind.contains(h)), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id) && !wins::lies_over(h, s.input))
             {
                 covered.push(s.m.id);
@@ -2599,14 +2753,26 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
         }
-        let front_is_game = !covered.is_empty() && {
-            let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
-            let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
-            let large = || wins::fullscreen(front).is_some() || scaled.contains(&wins::monitor_of(front));
-            self.xbox || known && large() || wins::game_running()
-        };
+        let front_is_game = !covered.is_empty()
+            && (self.xbox
+                || near_game.is_some_and(|m| covered.contains(&m))
+                || {
+                    let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
+                    known_game_exe(&exe, &self.st.cfg.games.exes) && (wins::fullscreen(front).is_some() || scaled.contains(&wins::monitor_of(front)))
+                }
+                || wins::game_running());
         self.sync_modes(front_is_game);
         let front_is_shell_overlay = self.game && !front_is_game && wins::shell_overlay(front);
+        let in_game = front_is_game || self.st.extras.scenes.game && wins::shell_overlay(front);
+        if in_game {
+            self.saver.stop();
+        }
+        if std::mem::replace(&mut self.st.extras.scenes.game, in_game) != in_game {
+            self.dirty |= topic::VIEW;
+        }
+        if self.st.extras.scenes.preview().map_or(self.st.extras.kept.dim, |s| s.dim) {
+            self.extras.dimmer.sync(!in_game && !self.st.extras.scenes.paused && !self.run.trial && !self.run.hands_off && self.visible);
+        }
         let game = step_aside_game(self.st.cfg.games.step_aside, self.game, !covered.is_empty(), front_is_game, front_is_shell_overlay);
         let changed = game != self.game;
         if changed {
@@ -2639,7 +2805,7 @@ impl App {
             self.leave_to_game();
         }
         // The settings stay open next to other windows, but not on top of a video.
-        if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && self.covered.contains(&p.monitor) && wins::fullscreen(front) == Some(p.monitor)) {
+        if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && self.covered.contains(&p.monitor) && wins::fullscreen(front).or(near_game) == Some(p.monitor)) {
             self.close(false);
         }
         self.aside();
@@ -2778,6 +2944,19 @@ impl App {
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
         let what = if self.st.extras.modes.private && crate::views::sensitive(&what) { What::Private } else { what };
         let what = self.back(what);
+        if what != What::Extra(crate::extras::Extra::Review) {
+            self.st.extras.plus.clear();
+        }
+        if what != What::Extra(crate::extras::Extra::Transfer) {
+            self.st.extras.transfer.clear();
+        }
+        if what != What::Extra(crate::extras::Extra::Downloads) {
+            self.st.extras.smart_downloads.clear();
+        }
+        if what != crate::extras::activities::PANEL {
+            self.st.extras.live.clear();
+        }
+        self.st.extras.scenes.dismiss();
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
             self.let_go();
@@ -2857,7 +3036,20 @@ impl App {
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
-        if self.st.extras.modes.private && crate::views::sensitive(&what) { return; }
+        self.st.extras.live.clear();
+        if self.st.extras.modes.private && crate::views::sensitive(&what) {
+            return;
+        }
+        if self.panel() == Some(&What::Extra(crate::extras::Extra::Review)) {
+            self.st.extras.plus.clear();
+        }
+        if self.panel() == Some(&What::Extra(crate::extras::Extra::Transfer)) {
+            self.st.extras.transfer.clear();
+        }
+        if self.panel() == Some(&What::Extra(crate::extras::Extra::Downloads)) {
+            self.st.extras.smart_downloads.clear();
+        }
+        self.st.extras.scenes.dismiss();
         self.shown.panel = Some(Panel { what, monitor, from });
         self.shown.tip = None;
         self.soft = true;
@@ -2867,7 +3059,7 @@ impl App {
     fn watch(&mut self, panel: Option<&What>) {
         let main = matches!(panel, Some(What::Quick(Quick::Main)));
         let has = |t| main && self.st.cfg.quick.tiles.contains(&t);
-        let microphones = has(Tile::Microphones);
+        let microphones = has(Tile::Microphones) || panel == Some(&crate::extras::activities::PANEL);
         let net = net::Watch { hotspot: has(Tile::Hotspot), vpn: has(Tile::Vpn) || matches!(panel, Some(What::Quick(Quick::Vpn))) };
         if std::mem::replace(&mut self.microphones, microphones) != microphones {
             let _ = self.to.audio.send(audio::Cmd::WatchMicrophones(microphones));
@@ -2879,6 +3071,10 @@ impl App {
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
         self.watch(Some(w));
+        if *w == crate::extras::activities::PANEL {
+            self.arm_activities();
+            self.start_activities();
+        }
         self.st.mixer = false;
         if self.st.reads.is_none() && matches!(w, What::Clips | What::Shot | What::Home) {
             jobs::reads(&self.link);
@@ -2960,6 +3156,17 @@ impl App {
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
     pub fn close(&mut self, back: bool) {
+        self.st.extras.live.clear();
+        if self.panel() == Some(&What::Extra(crate::extras::Extra::Review)) {
+            self.st.extras.plus.clear();
+        }
+        if self.panel() == Some(&What::Extra(crate::extras::Extra::Transfer)) {
+            self.st.extras.transfer.clear();
+        }
+        if self.panel() == Some(&What::Extra(crate::extras::Extra::Downloads)) {
+            self.st.extras.smart_downloads.clear();
+        }
+        self.st.extras.scenes.dismiss();
         self.leaving(back);
         self.end_peek();
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
@@ -2985,6 +3192,7 @@ impl App {
             self.set(|c| c.general.welcomed = true);
         }
         self.watch(None);
+        self.cancel(Tick::Extra(crate::extras::Beat::FoldActivities));
         self.show_focus(None);
         self.soft = false;
         self.switch_cursor = None;
@@ -3233,7 +3441,9 @@ impl App {
     }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
-        if self.st.extras.modes.private { return; }
+        if self.st.extras.modes.private {
+            return;
+        }
         let n = notify::Note {
             id: 0,
             app: smooth_core::APP.into(),
@@ -3617,6 +3827,12 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if self.st.extras.kept.match_before.is_some()
+            && ((was.look.accent != now.look.accent && !now.look.accent.is_empty()) || (was.extras.second != now.extras.second && !now.extras.second.is_empty()))
+        {
+            self.st.extras.kept.match_before = None;
+            self.keep_extras();
+        }
         if was.look != now.look
             || was.general.language != now.general.language
             || was.bar.round_icons != now.bar.round_icons
@@ -3658,7 +3874,11 @@ impl App {
             media::quiet(&now.pill.quiet);
             let _ = self.to.media.send(media::Cmd::Sessions);
         }
-        if was.alerts.downloads != now.alerts.downloads {
+        if !now.alerts.downloads || !now.alerts.in_pill {
+            self.st.extras.downloads = Default::default();
+            self.st.extras.live.partials.clear();
+        }
+        if was.alerts.downloads != now.alerts.downloads && !self.st.extras.kept.auto_sort_downloads {
             os::downloads::stop();
             if now.alerts.downloads {
                 os::downloads::watch(self.link.post(Msg::Downloaded));
@@ -3827,6 +4047,7 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        self.saver.stop();
         let (done, restored) = std::sync::mpsc::channel();
         if self.to.audio.send(audio::Cmd::Restore(done)).is_ok() {
             let _ = restored.recv_timeout(Duration::from_secs(2));
@@ -3843,6 +4064,7 @@ impl App {
         tray::stop();
         smooth_platform::indicator::stop();
         self.tray_hover.end();
+        self.extras.desktop.clear();
         self.screens.clear();
         if !self.run.trial {
             taskbar::give_back(Duration::from_secs(2));
@@ -3867,6 +4089,14 @@ impl App {
 /// instead of opening Smooth's bar and Start menu underneath it.
 fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: bool, front_is_shell_overlay: bool) -> bool {
     enabled && (covered && front_is_game || was_game && front_is_shell_overlay)
+}
+
+fn near_game_for_step_aside(enabled: bool, current: bool, candidate: impl FnOnce() -> Option<isize>, recognized: impl FnOnce() -> bool) -> Option<isize> {
+    (enabled && current).then(candidate).flatten().filter(|_| recognized())
+}
+
+fn known_game_exe(exe: &str, configured: &[String]) -> bool {
+    !exe.is_empty() && (exe.contains("\\steamapps\\common\\") || configured.iter().any(|e| !e.is_empty() && exe.ends_with(&e.to_lowercase())) || wins::listed_game(exe))
 }
 
 /// Does a game have this screen? One that is not seen on any may have them all.
@@ -3952,6 +4182,31 @@ mod tests {
         // Disabling the setting exits game mode immediately even while native Start is open.
         assert!(!step_aside_game(false, true, true, true, false));
         assert!(!step_aside_game(false, true, true, false, true));
+    }
+    #[test]
+    fn near_screen_game_requires_opt_in_foreground_and_recognition() {
+        use std::cell::Cell;
+        let calls = Cell::new(0);
+        let candidate = || {
+            calls.set(calls.get() + 1);
+            Some(1)
+        };
+        let recognized = || {
+            calls.set(calls.get() + 1);
+            true
+        };
+        assert_eq!(near_game_for_step_aside(false, true, candidate, recognized), None);
+        assert_eq!(near_game_for_step_aside(true, false, candidate, recognized), None, "Alt+Tab or Win+D");
+        assert_eq!(calls.get(), 0, "disabled and unfocused paths do no extra work");
+        assert_eq!(near_game_for_step_aside(true, true, candidate, || false), None);
+        assert_eq!(near_game_for_step_aside(true, true, candidate, recognized), Some(1));
+        assert_eq!(calls.get(), 3);
+        assert!(known_game_exe(r"h:\steam\steamapps\common\sample\game.exe", &[]));
+        assert!(known_game_exe(r"h:\games\example.exe", &["example.exe".into()]));
+        assert!(!known_game_exe("", &[String::new()]));
+        assert!(!known_game_exe("", &["example.exe".into()]));
+        let covered = [2];
+        assert!(!Some(1).is_some_and(|m| covered.contains(&m)), "a different covered screen does not validate this game");
     }
     #[test]
     fn a_game_has_only_the_screens_it_covers() {

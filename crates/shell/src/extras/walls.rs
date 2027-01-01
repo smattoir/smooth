@@ -20,6 +20,9 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[path = "walls/rest.rs"]
+pub mod rest;
+
 const PAD: f32 = 18.0;
 /// The line with the name, the sections, and the line below the pictures.
 const TOP: f32 = 34.0;
@@ -44,6 +47,7 @@ const CALM: i64 = 15;
 
 #[derive(Clone, Debug)]
 pub enum Step {
+    Rest(rest::Step),
     Section(Daily),
     Star(String),
     Scene(String),
@@ -116,9 +120,18 @@ impl Changes {
     }
 }
 
+struct Pending {
+    scene: smooth_extras::kept::Scene,
+    workspace: Option<u8>,
+    /// Only automatic choices expire when the trigger stops matching.
+    slot: Option<u8>,
+}
+
 /// What there is to see. A part of the state.
 #[derive(Default)]
 pub struct Walls {
+    pub(super) rest: rest::Editor,
+    pending: Option<Pending>,
     /// The section somebody chose.
     at: Option<Daily>,
     /// What is looked for instead, as `words::plain` leaves it.
@@ -136,13 +149,29 @@ pub struct Walls {
     notice: Option<&'static str>,
     shelves: HashMap<Place, Shelf>,
     /// The files with the small pictures.
-    small: HashMap<Pick, String>,
+    pub(super) small: HashMap<Pick, String>,
     /// What is on the desktop.
     now: Option<Pick>,
     changes: Changes,
     trouble: Option<Trouble>,
 }
 impl Walls {
+    /// Windows may already be setting the picture. Discard its associated style
+    /// and any queued scene, leaving independent wallpaper clicks alone.
+    pub(crate) fn cancel_pending_scene(&mut self) {
+        let pending = self.pending.take();
+        let favorite = self.changes.scene.take();
+        if pending.is_some() || favorite.is_some() {
+            self.changes.next = None;
+        }
+    }
+    fn expire_trigger(&mut self, due: Option<u8>) -> bool {
+        if self.pending.as_ref().is_some_and(|p| p.slot.is_some() && p.slot != due) {
+            self.cancel_pending_scene();
+            return true;
+        }
+        false
+    }
     fn pictures(&self, at: &Place) -> &[Picture] {
         self.shelves.get(at).map_or(&[], |s| &s.pictures)
     }
@@ -159,6 +188,9 @@ fn local(en: &'static str, fr: &'static str) -> &'static str {
 }
 fn animated(id: &str) -> bool {
     gallery::remote(id) || id.starts_with("we-")
+}
+fn selector_navigation(s: &Step) -> bool {
+    matches!(s, Step::Section(_) | Step::Favorites | Step::Filter(_) | Step::Again | Step::More)
 }
 impl Walls {
     fn visible<'a>(&'a self, at: &Place) -> Vec<&'a Picture> {
@@ -295,7 +327,7 @@ pub fn title() -> String {
     xt("Wallpapers").into()
 }
 pub fn key(st: &State) -> (String, String) {
-    ("walls".into(), format!("{:?}-{:?}-{}", place(st), st.extras.walls.filters, st.extras.walls.favorites))
+    ("walls".into(), format!("{:?}-{:?}-{}-{:?}", place(st), st.extras.walls.filters, st.extras.walls.favorites, st.extras.walls.rest.mode()))
 }
 pub fn size(ctx: Ctx) -> (f32, f32) {
     ((WIDE * 3.0 + BETWEEN * 2.0 + PAD * 2.0).min(ctx.w - 40.0), 720.0f32.min(ctx.h - 90.0))
@@ -327,11 +359,14 @@ fn whole_about(p: &Picture) -> String {
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let w = &st.extras.walls;
+    if w.rest.editing() {
+        return rest::draw(ui);
+    }
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut top = a.cut_top(TOP);
     ui.icon_button(top.cut_right(32.0).center(32.0, 32.0), g::CLOSE, xt("Close"), Act::Close);
     top.cut_right(10.0);
-    if !w.manager && !w.favorites {
+    if !w.manager && !w.favorites && !w.rest.selecting() {
         let daily = xt("A new one every day");
         let at = place(st);
         let on = daily_place(st) == at;
@@ -343,18 +378,29 @@ pub fn draw(ui: &mut Ui) {
     ui.text(xt("Wallpapers"), top, 18.0, 600, c.text);
     a.cut_top(GAP);
     let mut line = a.cut_top(LINE);
-    for (label, on, step) in [("Sources", w.manager, Step::Sources), (local("Favorites", "Favoris"), w.favorites, Step::Favorites)] {
-        ui.button(line.cut_right(92.), None, label, if on { Kind::Primary } else { Kind::Normal }, act(step));
+    if w.rest.selecting() {
+        ui.button(line.cut_left(112.), None, local("Back to editor", "Retour éditeur"), Kind::Normal, act(Step::Rest(rest::Step::Back)));
+        line.cut_left(8.);
+    } else {
+        ui.button(line.cut_left(112.), None, local("Rest & lock", "Veille et verrou"), Kind::Primary, act(Step::Rest(rest::Step::Open)));
+        line.cut_left(8.);
+    }
+    if !w.rest.selecting() {
+        ui.button(line.cut_right(92.), None, "Sources", if w.manager { Kind::Primary } else { Kind::Normal }, act(Step::Sources));
         line.cut_right(8.);
     }
+    ui.button(line.cut_right(92.), None, local("Favorites", "Favoris"), if w.favorites { Kind::Primary } else { Kind::Normal }, act(Step::Favorites));
+    line.cut_right(8.);
     if w.manager {
         ui.text(local("Wallpaper sources", "Banques de fonds d’écran"), line, 15., 600, c.dim);
         a.cut_top(GAP);
         return manager(ui, w, a);
     }
-    let any = ui.icon_button(line.cut_right(LINE).center(36.0, 36.0), SURPRISE, xt("Surprise me"), act(Step::Surprise));
-    any.tip = Some(xt("Surprise me").into());
-    line.cut_right(8.0);
+    if !w.rest.selecting() {
+        let any = ui.icon_button(line.cut_right(LINE).center(36.0, 36.0), SURPRISE, xt("Surprise me"), act(Step::Surprise));
+        any.tip = Some(xt("Surprise me").into());
+        line.cut_right(8.0);
+    }
     ui.field(line, SEARCH, xt("A place, an animal, a game, a series…"), Some(g::SEARCH), 14.5);
     a.cut_top(GAP);
 
@@ -401,6 +447,15 @@ const SURPRISE: char = '\u{E8B1}';
 /// Below the pictures: what went wrong, or what is on the desktop.
 fn foot(ui: &mut Ui, w: &Walls, at: &Place, mut a: Rect) {
     let c = ui.c;
+    if w.rest.selecting() {
+        return ui.text(
+            w.rest.selector_notice().unwrap_or(local("Still image or animated item's still thumbnail · desktop unchanged", "Image fixe ou vignette fixe d’un élément animé · bureau inchangé")),
+            a,
+            12.5,
+            400,
+            c.dim,
+        );
+    }
     if w.favorites && w.trouble.is_none() && w.notice.is_none() {
         return ui.text(&format!("{} · {}", local("Favorites", "Favoris"), w.visible(at).len()), a, 12.5, 400, c.dim);
     }
@@ -455,6 +510,9 @@ fn cells<'a>(w: &'a Walls, at: &Place) -> Vec<Cell<'a>> {
     own.into_iter().chain(all.iter().copied().map(Cell::One)).chain((more && !w.pictures(at).is_empty()).then_some(Cell::More)).collect()
 }
 pub fn body(ui: &mut Ui) {
+    if ui.st.extras.walls.rest.editing() {
+        return rest::body(ui);
+    }
     let st = ui.st;
     let w = &st.extras.walls;
     let at = place(st);
@@ -483,7 +541,7 @@ fn more(ui: &mut Ui, asking: bool, r: Rect) {
 }
 fn card(ui: &mut Ui, w: &Walls, pick: &Pick, about: &str, i: usize, r: Rect) {
     let c = ui.c;
-    let (on, coming) = (w.changes.last().or(w.now.as_ref()) == Some(pick), w.changes.last() == Some(pick));
+    let (on, coming) = (!w.rest.selecting() && w.changes.last().or(w.now.as_ref()) == Some(pick), !w.rest.selecting() && w.changes.last() == Some(pick));
     if ui.p.sees(r) {
         match w.small.get(pick).and_then(|f| ui.st.icon(&format!("{PICTURES}{f}"))) {
             Some(b) => ui.p.image(&b, r, ROUND, 1.0),
@@ -520,6 +578,9 @@ fn card(ui: &mut Ui, w: &Walls, pick: &Pick, about: &str, i: usize, r: Rect) {
     // What it is called is written on that one already.
     s.tip = (*pick != Pick::Yours && !about.is_empty()).then_some(label);
     if let Pick::Picture(id) = pick {
+        if w.rest.selecting() {
+            return;
+        }
         let favorite = w.stars.iter().any(|p| p.id == *id);
         let heart = rect(r.x + 6., r.y + 6., 30., 30.);
         ui.p.circle(heart.cx(), heart.cy(), 15., Color::BLACK.alpha(0.55));
@@ -564,7 +625,17 @@ fn due(of: Daily, now: i64, last: Option<(i64, i64, u32)>) -> i64 {
 }
 
 impl App {
-    fn post_walls(&self) -> Post<walls::News> {
+    pub(super) fn queue_scene(&mut self, p: Pick, s: smooth_extras::kept::Scene, slot: Option<u8>, workspace: Option<u8>) {
+        self.st.extras.scenes.notice = super::workspace::local("Loading wallpaper…", "Chargement du fond…");
+        let w = &mut self.st.extras.walls;
+        w.pending = Some(Pending { scene: s, slot, workspace });
+        w.changes.scene = None;
+        w.trouble = None;
+        if let Some(p) = w.changes.click(p) {
+            walls::choose(self.post_walls(), p);
+        }
+    }
+    pub(super) fn post_walls(&self) -> Post<walls::News> {
         self.link.post(|n| Msg::Extra(News::Walls(n)))
     }
     /// After every painting.
@@ -693,9 +764,25 @@ impl App {
     }
 
     pub fn walls_step(&mut self, s: Step) {
+        if let Step::Rest(step) = s {
+            self.rest_step(step);
+            self.dirty |= topic::VIEW;
+            return;
+        }
+        if self.st.extras.walls.rest.selecting() {
+            if let Step::Choose(pick) = s {
+                self.rest_select(pick);
+                self.dirty |= topic::VIEW;
+                return;
+            }
+            if !selector_navigation(&s) {
+                return;
+            }
+        }
         let at = place(&self.st);
         let w = &mut self.st.extras.walls;
         match s {
+            Step::Rest(_) => unreachable!("handled above"),
             Step::Filter(i) => {
                 w.filters[i] = (w.filters[i] + 1) % [3, 4, 4, 5][i];
             }
@@ -827,6 +914,7 @@ impl App {
                 }
                 w.trouble = None;
                 w.notice = None;
+                w.pending = None;
                 w.changes.scene = match &p {
                     Pick::Picture(id) if w.favorites => self.st.extras.kept.scenes.get(id).cloned(),
                     _ => None,
@@ -839,6 +927,12 @@ impl App {
         self.dirty |= topic::VIEW;
     }
     pub fn walls_told(&mut self, n: walls::News) {
+        if matches!(n, walls::News::Changed(_)) {
+            let due = super::scenes::scheduled(&self.st);
+            if self.st.extras.walls.expire_trigger(due) {
+                self.st.extras.scenes.notice = "";
+            }
+        }
         let at = place(&self.st);
         let w = &mut self.st.extras.walls;
         match n {
@@ -887,7 +981,15 @@ impl App {
                 w.trouble = done.err();
                 if let Some(p) = w.changes.done() {
                     walls::choose(self.post_walls(), p);
+                } else if let Some(Pending { scene, workspace, .. }) = w.pending.take() {
+                    if w.trouble.is_none() {
+                        self.commit_scene(scene, workspace);
+                    } else {
+                        self.st.extras.scenes.notice = super::workspace::local("Wallpaper unavailable · style unchanged", "Fond indisponible · style inchangé");
+                    }
                 } else if let Some(scene) = w.changes.completed_scene(w.trouble.is_none()) {
+                    self.st.extras.kept.match_before = None;
+                    self.keep_extras();
                     self.keep_yours();
                     self.set(|c| scene.put(c));
                 }
@@ -907,6 +1009,11 @@ impl App {
 
 /// For pictures of the interface: `walls`, or `walls=nature`.
 pub fn show(st: &mut State, what: &str) {
+    if matches!(what.split_once('-').map_or(what, |(name, _)| name), "rest" | "lock") {
+        st.extras.walls.mask = 31;
+        rest::pose(st, what);
+        return;
+    }
     // `walls=?forest`: as if that was looked for.
     let words = what.strip_prefix('?').unwrap_or("");
     let of = sources::ALL.into_iter().find(|s| sources::name(*s) == what).unwrap_or(Daily::All);
@@ -961,6 +1068,30 @@ mod tests {
         assert!(w.visible(&at).is_empty());
         assert_eq!(gallery::workshop("sw-123").unwrap(), "https://steamcommunity.com/sharedfiles/filedetails/?id=123");
         assert!(gallery::workshop("sw-12&x").is_none());
+    }
+    #[test]
+    fn late_wallpaper_results_respect_privacy_manual_choices_and_expired_triggers() {
+        let mut w = Walls::default();
+        w.changes.click(Pick::Picture("loading".into()));
+        w.changes.click(Pick::Picture("queued".into()));
+        w.pending = Some(Pending { scene: Default::default(), slot: Some(1), workspace: None });
+        w.expire_trigger(Some(1));
+        assert!(w.pending.is_some());
+        w.expire_trigger(None);
+        assert!(w.pending.is_none() && w.changes.done().is_none());
+        w.changes.click(Pick::Picture("manual".into()));
+        w.pending = Some(Pending { scene: Default::default(), slot: None, workspace: Some(2) });
+        w.expire_trigger(None);
+        assert!(w.pending.is_some());
+        w.cancel_pending_scene();
+        assert!(w.pending.is_none() && w.changes.done().is_none());
+        w.changes.scene = Some(Default::default());
+        w.cancel_pending_scene();
+        assert!(w.changes.completed_scene(true).is_none());
+        w.changes.click(Pick::Picture("independent".into()));
+        w.changes.click(Pick::Yours);
+        w.cancel_pending_scene();
+        assert_eq!(w.changes.done(), Some(Pick::Yours));
     }
     #[test]
     fn failed_and_superseded_wallpapers_do_not_apply_scenes() {
@@ -1033,5 +1164,13 @@ mod tests {
         assert_eq!(grid(770.0, 25), (3, 151.0, 9));
         assert_eq!(grid(500.0, 25).0, 2);
         assert_eq!(grid(120.0, 3), (1, 78.0, 3));
+    }
+    #[test]
+    fn selector_cannot_trigger_desktop_or_external_actions() {
+        for s in [Step::EveryDay, Step::Surprise, Step::Scene("ps-1".into()), Step::Sources, Step::Toggle(0), Step::Key(5), Step::Star("ps-1".into())] {
+            assert!(!selector_navigation(&s));
+        }
+        assert!(selector_navigation(&Step::Favorites));
+        assert!(selector_navigation(&Step::Section(Daily::All)));
     }
 }

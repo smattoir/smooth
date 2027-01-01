@@ -77,6 +77,11 @@ pub enum Material {
     Aurora,
     Obsidian,
     Cyberpunk,
+    Paper,
+    Bubble,
+    FrutigerAero,
+    Pixel,
+    Zen,
 }
 impl Material {
     pub fn rounding(self) -> f32 {
@@ -84,6 +89,11 @@ impl Material {
             Self::Cyberpunk => 0.12,
             Self::Obsidian => 0.38,
             Self::Aurora => 0.8,
+            Self::Paper => 0.23,
+            Self::Bubble => 1.24,
+            Self::FrutigerAero => 0.68,
+            Self::Pixel => 0.0,
+            Self::Zen => 0.52,
             _ => 1.0,
         }
     }

@@ -39,6 +39,8 @@ pub enum Backdrop {
 
 pub struct GlassStyle {
     pub backdrop: Backdrop,
+    pub(crate) finish: crate::finish::Finish,
+    pub(crate) sky: Option<CompositionSurfaceBrush>,
     /// None at all, if nobody wants one.
     shadow: Option<CompositionNineGridBrush>,
     shadow_reach: f32,
@@ -66,7 +68,16 @@ impl GlassStyle {
         };
         let shadow = if strength > 0.0 { Some(make()?) } else { None };
         let drop = (reach * 0.18).round();
-        Ok(GlassStyle { backdrop, shadow_strength: strength, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop), liquid: Default::default() })
+        Ok(GlassStyle {
+            backdrop,
+            shadow_strength: strength,
+            shadow,
+            shadow_reach: reach,
+            shadow_drop: (way.0 * drop, way.1 * drop),
+            liquid: Default::default(),
+            finish: Default::default(),
+            sky: None,
+        })
     }
 }
 
@@ -111,6 +122,7 @@ pub struct Glass {
     pub(crate) tint: SpriteVisual,
     /// Hardly a trace of white, and only while the glass is drawn anew.
     veil: SpriteVisual,
+    pulse: RefCell<Option<(SpriteVisual, Color)>>,
     pub(crate) rim: ShapeVisual,
     pub(crate) line_geo: CompositionRoundedRectangleGeometry,
     pub(crate) overlay: (f32, f32),
@@ -204,6 +216,7 @@ impl Glass {
             backdrop,
             tint,
             veil,
+            pulse: RefCell::new(None),
             shadow,
             rim,
             line_geo: line,
@@ -238,6 +251,34 @@ impl Glass {
         let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(e)?;
         x.SetReferenceParameter(h!("g"), &self.props)?;
         Ok(x)
+    }
+
+    /// Optional accent behind the content. The host supplies existing player levels.
+    pub fn music_glow(&self, level: Option<(Color, f32)>) -> Result<()> {
+        let mut pulse = self.pulse.borrow_mut();
+        let Some((accent, strength)) = level else {
+            if let Some((v, _)) = pulse.take() {
+                self.content.Children()?.Remove(&v)?;
+            }
+            return Ok(());
+        };
+        let c = &self.gfx.compositor;
+        if pulse.is_none() {
+            let v = c.CreateSpriteVisual()?;
+            v.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
+            v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
+            v.SetBrush(&c.CreateColorBrushWithColor(ui_color(accent))?)?;
+            self.content.Children()?.InsertAtBottom(&v)?;
+            *pulse = Some((v, accent));
+        }
+        if let Some((v, color)) = pulse.as_mut() {
+            if *color != accent {
+                v.SetBrush(&c.CreateColorBrushWithColor(ui_color(accent))?)?;
+                *color = accent;
+            }
+            v.SetOpacity(strength.clamp(0.0, 1.0) * 0.22)?;
+        }
+        Ok(())
     }
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
@@ -279,12 +320,7 @@ impl Glass {
             self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
             self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
         }
-        let tint = c.CreateLinearGradientBrush()?;
-        tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
-        self.tint.SetBrush(&tint)?;
+        self.tint.SetBrush(&s.tint_brush(c, p, None)?)?;
 
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;

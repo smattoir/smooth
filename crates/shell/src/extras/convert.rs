@@ -131,7 +131,9 @@ fn middle(x: &Convert) -> f32 {
 }
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let x = &st.extras.convert;
-    if x.rename.is_some() { return (660.0_f32.min(ctx.w - 40.), 422.); }
+    if x.rename.is_some() {
+        return (660.0_f32.min(ctx.w - 40.), 422.);
+    }
     (WIDE.min(ctx.w - 40.0), PAD * 2.0 + HEAD + GAP + middle(x) + GAP + FOOT)
 }
 
@@ -199,7 +201,9 @@ fn told(o: &Outcome) -> (String, String) {
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let x = &st.extras.convert;
-    if let Some(p) = &x.rename { return rename::draw(ui, p); }
+    if let Some(p) = &x.rename {
+        return rename::draw(ui, p);
+    }
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut top = a.cut_top(HEAD);
     ui.icon_button(top.cut_right(32.0).center(32.0, 32.0), g::CLOSE, xt("Close"), Act::Close);
@@ -362,7 +366,9 @@ impl App {
             Step::Rename(files) => self.start_rename(files),
             Step::ApplyNames => self.apply_names(),
             Step::Page(page) => {
-                if let Some(p) = &mut x.rename { p.page = page; }
+                if let Some(p) = &mut x.rename {
+                    p.page = page;
+                }
                 self.dirty |= topic::VIEW;
             }
             Step::Open => {

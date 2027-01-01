@@ -346,6 +346,13 @@ impl<'a, 'p> Ui<'a, 'p> {
     pub fn card(&self, r: Rect) {
         self.plate(r, 16.0, self.c.card);
     }
+    fn control_radius(&self, radius: f32) -> f32 {
+        use smooth_core::extras::Material;
+        match self.st.cfg.extras.material {
+            m @ (Material::Paper | Material::Bubble | Material::FrutigerAero | Material::Pixel | Material::Zen) if self.c.edge.is_none() => radius * m.rounding(),
+            _ => radius,
+        }
+    }
     /// A shape with a faint fill: a card, a field, a key.
     pub fn plate(&self, r: Rect, radius: f32, col: Color) {
         use smooth_core::extras::Material;
@@ -356,19 +363,26 @@ impl<'a, 'p> Ui<'a, 'p> {
             self.p.stroke(r, radius, 1.0, Color::WHITE.alpha(0.76));
         }
         plate(self.p, &self.c, r, radius, col);
+        if col.a > 0.0 {
+            crate::extras::themes::detail(self.p, material, &self.c, r, radius);
+        }
     }
     /// The same for the one that is on.
     pub fn chosen(&self, r: Rect, radius: f32, strength: f32) {
         match self.c.edge {
             Some(_) => self.p.stroke(r.inset(1.0, 1.0), radius - 1.0, 2.0, self.c.accent),
-            None => self.p.fill(r, radius, self.c.accent.alpha(strength)),
+            None => self.p.fill(r, self.control_radius(radius), self.c.accent.alpha(strength)),
         }
     }
     /// The same in the colour of a song, fading towards the end of the line.
     pub fn wash(&self, r: Rect, radius: f32, tint: Color, to: f32) {
         match self.c.edge {
             Some(_) => self.plate(r, radius, self.c.card),
-            None => self.p.fill_gradient(r, radius, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(to))], true),
+            None => {
+                let q = self.control_radius(radius);
+                self.p.fill_gradient(r, q, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(to))], true);
+                crate::extras::themes::detail(self.p, self.st.cfg.extras.material, &self.c, r, q);
+            }
         }
     }
     /// Make an area clickable.
@@ -380,7 +394,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             label: label.into(),
             detail: String::new(),
             role: Role::Button,
-            glow: Some(glow),
+            glow: Some(self.control_radius(glow)),
             value: 0.0,
             tip: None,
             drag: None,
@@ -406,7 +420,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         if kind == Kind::Normal {
             self.plate(r, q, bg);
         } else {
-            self.p.fill(r, q, bg);
+            self.p.fill(r, self.control_radius(q), bg);
         }
         match glyph {
             Some(gl) if label.is_empty() => self.p.icon(gl, r, 14.0, fg),

@@ -27,6 +27,10 @@ Pour publier un changement du fork :
 1. l'écrire en anglais dans [`fork/CHANGELOG.md`](CHANGELOG.md), sous le numéro qui vient, et en français dans [`CHANGELOG.fr.md`](CHANGELOG.fr.md), un point par ligne ;
 2. `gh workflow run fork.yml -R smattoir/smooth -f release=true`.
 
+Lorsqu’une bêta locale n’a pas été publiée, regrouper ses nouveautés dans les deux journaux sous le numéro qui sera diffusé.
+Passer ce numéro avec `-f version=0.7.129` en plus de `-f release=true` pour sauter la bêta.
+Le numéro doit dépasser la dernière publication et rester dans la série de la version d’origine. Sans cette option, le calcul habituel s’applique.
+
 ## Ajouter une fonction sans casser la synchronisation
 
 L'original change très vite, surtout `shell/src/app.rs`, `config.rs`, `state.rs`, `views/settings.rs` et les fichiers de langue. Donc :

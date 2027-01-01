@@ -240,6 +240,8 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
     match i {
         Island::Pill => Some(match st.pill(monitor) {
             Pill::Idle if st.extras.modes.private => (resting(st), Act::Open(What::Menu(Menu::Privacy))),
+            Pill::Idle if !st.extras.kept.classic_pill => crate::extras::activities::button(),
+            Pill::Media if !st.extras.kept.classic_pill && !st.cfg.pill.player => crate::extras::activities::button(),
             Pill::Toast => super::note::whole(st.toast.as_ref()?),
             Pill::Agents => match st.busy_agents()[..] {
                 [a] => (pair(&a.title, doing(a.phase)), Act::Agent(a.id.clone())),
@@ -1011,7 +1013,12 @@ pub struct AppButton {
 pub fn button(st: &State, t: &smooth_core::tasks::Task) -> AppButton {
     let id = t.id.clone();
     match st.one(t) {
-        Some(w) => AppButton { name: if st.extras.modes.private { st.app_name(&id) } else { w.title.clone() }, act: Act::One(id.clone(), w.hwnd), key: st.icon_of(&id, w.hwnd), menu: Act::Open(What::Menu(Menu::One(id, w.hwnd))) },
+        Some(w) => AppButton {
+            name: if st.extras.modes.private { st.app_name(&id) } else { w.title.clone() },
+            act: Act::One(id.clone(), w.hwnd),
+            key: st.icon_of(&id, w.hwnd),
+            menu: Act::Open(What::Menu(Menu::One(id, w.hwnd))),
+        },
         None => AppButton { name: st.app_name(&id), act: Act::App(id.clone()), key: id.clone(), menu: Act::Open(What::Menu(Menu::App(id))) },
     }
 }
@@ -1184,7 +1191,9 @@ pub fn greeting(st: &State) -> String {
 }
 /// What the pill says while nothing is going on.
 fn resting(st: &State) -> String {
-    if st.extras.modes.private { return crate::extras::modes::privacy_title().into(); }
+    if st.extras.modes.private {
+        return crate::extras::modes::privacy_title().into();
+    }
     match st.cfg.pill.at_rest {
         AtRest::Date | AtRest::Weather => smooth_core::i18n::capital(&st.long_date(Date::of(st.now))),
         AtRest::Words if !st.cfg.pill.words.trim().is_empty() => st.cfg.pill.words.trim().into(),
@@ -1320,6 +1329,12 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             f.gap(8.0);
             f.add(30.0, |ui, r| {
                 let r = r.center(30.0, 30.0);
+                if !st.extras.kept.classic_pill && st.cfg.pill.player {
+                    let (label, action) = crate::extras::activities::button();
+                    let cover = ui.spot(r, &label, 9.0, action);
+                    cover.tip = Some(label);
+                    cover.alt = Act::Open(What::Menu(Menu::Bar));
+                }
                 match &st.cover {
                     Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
                     None => ui.picture(&IconRef::App(t.app.clone()), r),
@@ -1572,6 +1587,12 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             f.gap(8.0);
             f.add(30.0, |ui, r| {
                 let r = r.center(30.0, 30.0);
+                if !st.extras.kept.classic_pill && st.cfg.pill.player {
+                    let (label, action) = crate::extras::activities::button();
+                    let cover = ui.spot(r, &label, 9.0, action);
+                    cover.tip = Some(label);
+                    cover.alt = Act::Open(What::Menu(Menu::Bar));
+                }
                 match &st.cover {
                     Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
                     None => ui.picture(&IconRef::App(t.app.clone()), r),

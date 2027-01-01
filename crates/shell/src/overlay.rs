@@ -1,6 +1,7 @@
 //! One screen: its two windows, the islands and whatever is open above them.
 #[path = "extras/dock.rs"]
 pub mod dock;
+
 use crate::clips::Flight;
 use crate::layout;
 use crate::state::*;
@@ -29,10 +30,14 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
+#[path = "extras/desktop.rs"]
+pub mod desktop;
 #[path = "extras/parked.rs"]
 pub mod parked;
 #[path = "extras/still.rs"]
 pub mod still;
+#[path = "extras/studio.rs"]
+pub mod studio;
 
 /// The three buttons of a window together, in pixels at 100 % scaling.
 const BUTTONS: f32 = 138.0;
@@ -78,7 +83,7 @@ pub fn floats(st: &State, w: &What) -> bool {
 /// The island that normally expands, even when the panel is set to float.
 pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
-        What::Private | What::Home | What::Player | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
+        What::Extra(crate::extras::Extra::Activities) | What::Private | What::Home | What::Player | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
         What::Quick(_) | What::Extra(crate::extras::Extra::SoundBar) => Some(Island::Status),
         _ => layout::widget_owner(w),
     }
@@ -128,7 +133,8 @@ fn centred(st: &State, w: &What) -> bool {
     *w == What::Start && st.cfg.search.start_at == StartAt::Middle
 }
 pub fn in_the_middle(w: &What) -> bool {
-    matches!(w, What::Extra(e) if !matches!(e, crate::extras::Extra::SoundBar | crate::extras::Extra::Level)) || matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher)
+    matches!(w, What::Extra(e) if !matches!(e, crate::extras::Extra::SoundBar | crate::extras::Extra::Level | crate::extras::Extra::Activities))
+        || matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher)
 }
 
 /// Room around the bar for its shadow, for magnified apps and for the light where the pointer calls it.
@@ -445,12 +451,10 @@ impl Overlay {
             }
             None => Backdrop::Live,
         };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0))?.with_liquid(
-            &self.gfx,
-            self.scale,
-            st.pal.dark,
-            crate::extras::themes::optics(&st.cfg, &st.pal),
-        )?;
+        use crate::extras::themes;
+        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0))?
+            .with_liquid(&self.gfx, self.scale, st.pal.dark, themes::optics(&st.cfg, &st.pal))?
+            .with_finish(&self.gfx, &st.pal, themes::finish(st.cfg.extras.material, &st.pal), themes::animate(st, motion));
         self.feel(st)?;
         let mut done = Ok(());
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
@@ -662,6 +666,8 @@ impl Overlay {
             }
         };
         let mut shut = false;
+        let response = crate::extras::themes::response(st.cfg.extras.material);
+        let opening = response.spring(motion, motion.panel());
         let mut old = std::mem::take(&mut self.bar);
         for (i, r) in &places {
             let what = panel.as_ref().map(|p| &p.what).filter(|_| grown.is_some_and(|(owner, _)| owner == *i)).cloned().unwrap_or(What::Island(*i));
@@ -675,7 +681,7 @@ impl Overlay {
                     let spring = match panel {
                         _ if held || unseen => None,
                         None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
-                        _ => motion.panel(),
+                        _ => opening,
                     };
                     let mut update = || -> Result<()> {
                         // It is raised in any case: when painting is tried again, it counts as open already.
@@ -794,7 +800,7 @@ impl Overlay {
                     let jump = matches!(p.what, What::Menu(_)) && s.what != p.what;
                     // From one app to the next the pointer is waiting for the pictures.
                     let quick = s.what == p.what || matches!((&s.what, &p.what), (What::Windows(_), What::Windows(_)));
-                    note(s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| quick).or(motion.panel()) }));
+                    note(s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| quick).or(opening) }));
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
@@ -804,7 +810,7 @@ impl Overlay {
                                 Some(i) => {
                                     let mut s = self.leaving.remove(i).0;
                                     self.panels.Children()?.Remove(&s.glass.root)?;
-                                    s.update(&cx, &p.what, r, views::topic::ALL, motion.panel())?;
+                                    s.update(&cx, &p.what, r, views::topic::ALL, opening)?;
                                     s
                                 }
                                 None => Surface::new(&cx, &self.style, size, &p.what, r, anchor)?,
@@ -1240,6 +1246,11 @@ impl Overlay {
         self.edge.turn((x - r.x, y - r.y)).0 * self.scale
     }
 
+    pub fn music_glow(&self, level: Option<(smooth_core::color::Color, f32)>) {
+        for (island, s) in &self.bar {
+            let _ = s.glass.music_glow(level.filter(|_| self.side.shows(*island)));
+        }
+    }
     pub fn levels(&self, v: &[f32; 5], time: Duration) {
         for (_, s) in &self.bar {
             s.page.levels(v, time);
@@ -1379,8 +1390,9 @@ impl Overlay {
         let floating = self.wade(i, up, motion);
         let up = up && !floating;
         let Some(s) = self.surface(Slot::Bar(i)).filter(|s| i != Island::Apps && (!up || matches!(s.what, What::Island(_)))) else { return };
-        let by = if up && !motion.reduced { (3.0 * self.scale).round() } else { 0.0 };
-        let _ = s.glass.lift(self.edge.inward(by), motion.follow());
+        let response = self.water.response();
+        let by = if up && !motion.reduced { (response.lift * self.scale).round() } else { 0.0 };
+        let _ = s.glass.lift(self.edge.inward(by), response.spring(motion, motion.follow()));
     }
     /// Would something of this size show here, with the pointer there on the desktop?
     pub fn touches(&self, (w, h): (f32, f32), at: (i32, i32)) -> bool {

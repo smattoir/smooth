@@ -13,3 +13,6 @@ windows.workspace = true
 windows-core.workspace = true
 windows-collections.workspace = true
 windows-future.workspace = true
+
+[dev-dependencies]
+windows = { workspace = true, features = ["Win32_System_StationsAndDesktops"] }

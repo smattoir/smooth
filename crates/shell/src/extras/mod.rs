@@ -1,17 +1,27 @@
 //! What this fork adds, as it is shown. Smooth knows of it through one entry in each of its lists, `What::Extra`, `Act::Extra`
 //! and so on, and through a few single lines. So a new version of Smooth can be taken over without anybody's help.
+pub mod activities;
 pub mod back;
+mod community;
 pub mod convert;
+pub mod dimmer;
+pub mod downloads;
 pub mod level;
 pub mod look;
+pub mod modes;
 pub mod pad;
+pub mod plus;
+pub mod quick;
+pub mod scenes;
+pub mod shelf;
 pub mod signs;
 pub mod sound;
 pub mod themes;
+pub mod transfer;
 pub mod tray;
 pub mod walls;
+pub mod widgets;
 pub mod workspace;
-pub mod modes;
 
 use crate::acts::At;
 use crate::app::{file, App, Tick};
@@ -34,6 +44,12 @@ const NOTES: &str = "notes.json";
 /// A panel of ours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Extra {
+    Scenes,
+    Downloads,
+    Activities,
+    Desktop(smooth_extras::kept::Widget),
+    Review,
+    Transfer,
     /// What is in the file that is chosen in Explorer.
     Look,
     /// Wallpapers from the internet.
@@ -52,6 +68,10 @@ pub enum Extra {
 /// What can be clicked in them.
 #[derive(Clone, Debug)]
 pub enum Do {
+    Call(smooth_platform::calls::Control),
+    Scene(scenes::Step),
+    Downloads(downloads::Step),
+    Widget(widgets::Step),
     /// To the emojis, and to the notes, from wherever one is.
     Signs,
     Notes,
@@ -62,6 +82,10 @@ pub enum Do {
     Sign(signs::Pick),
     Walls(walls::Step),
     Workspace(workspace::Step),
+    Shelf(shelf::Step),
+    Quick(quick::Step),
+    Plus(plus::Step),
+    Transfer(transfer::Step),
     Mode(modes::Step),
     Convert(convert::Step),
     Themes(themes::Step),
@@ -109,6 +133,12 @@ pub enum Bar {
 /// What happens at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Beat {
+    PollDownloads,
+    PollCalls,
+    EnterMode(u8),
+    HoverScene,
+    Parallax,
+    FoldActivities,
     /// The film has gone on.
     Film,
     /// What was on show is out of sight.
@@ -132,6 +162,7 @@ pub enum Beat {
     /// Nobody has typed for a moment, so wallpapers are looked for.
     Seek,
     Workspace,
+    Shelf,
     Rename,
     /// Windows is to take over other colours.
     Colours,
@@ -146,6 +177,9 @@ pub enum Beat {
 }
 /// What arrives from other threads.
 pub enum News {
+    Live(activities::Update),
+    Community(Option<Vec<community::Entry>>),
+    Desktop(crate::overlay::desktop::Event),
     /// A panel that was left is wanted again.
     Back(Option<crate::overlay::parked::Told>),
     Look(look::Told),
@@ -154,8 +188,11 @@ pub enum News {
     /// Pictures of those it has.
     Painted(smooth_extras::brush::Done),
     Walls(smooth_extras::walls::News),
+    Rest(walls::rest::Event),
     Convert(smooth_extras::convert::News),
     Names(convert::rename::Report),
+    Review(plus::ResultReady),
+    Transfer(u64, smooth_extras::transfer::Event),
     Pointers(smooth_extras::panes::cursors::News),
     Windhawk(smooth_extras::panes::windhawk::Done),
     Sound(sound::Event),
@@ -168,6 +205,8 @@ pub enum News {
 /// What there is to show. A part of the state.
 #[derive(Default)]
 pub struct Shows {
+    pub scenes: scenes::Session,
+    pub smart_downloads: downloads::Session,
     /// The screen with the card for the volume, and until when.
     pub level: Option<(isize, std::time::Instant)>,
     /// How loud the tabs of a browser were made just now.
@@ -178,6 +217,11 @@ pub struct Shows {
     pub walls: walls::Walls,
     pub modes: modes::Session,
     pub restoring: Option<workspace::Restore>,
+    pub shelf: shelf::Shelf,
+    pub plus: plus::Session,
+    pub transfer: transfer::Session,
+    pub downloads: activities::Recent,
+    pub live: activities::Live,
     pub convert: convert::Convert,
     pub themes: themes::Themes,
     pub sound: sound::Sound,
@@ -188,6 +232,9 @@ pub struct Shows {
 /// What is behind it. A part of the program.
 #[derive(Default)]
 pub struct Own {
+    pub studio: crate::overlay::studio::Studio,
+    pub dimmer: dimmer::Dimmer,
+    pub desktop: crate::overlay::desktop::Desktop,
     back: back::Own,
     look: look::Own,
     signs: signs::Own,
@@ -225,6 +272,12 @@ impl Page {
 
 pub fn title(st: &State, e: Extra) -> String {
     match e {
+        Extra::Scenes => scenes::title().into(),
+        Extra::Downloads => downloads::title().into(),
+        Extra::Activities => activities::title().into(),
+        Extra::Desktop(kind) => widgets::name(kind).into(),
+        Extra::Transfer => transfer::title().into(),
+        Extra::Review => plus::title(st).into(),
         Extra::Look => look::title(st),
         Extra::Walls => walls::title(),
         Extra::Convert => convert::title(),
@@ -238,6 +291,12 @@ pub const TOPICS: u32 = topic::VIEW | topic::ICONS | topic::EDIT | topic::SOUND;
 /// As in `views::key`: the panel, and the list in it.
 pub fn key(st: &State, e: Extra) -> (String, String) {
     match e {
+        Extra::Scenes => ("scenes".into(), String::new()),
+        Extra::Downloads => ("downloads".into(), String::new()),
+        Extra::Activities => ("activities".into(), String::new()),
+        Extra::Desktop(kind) => (format!("desk{kind:?}"), String::new()),
+        Extra::Transfer => transfer::key(st),
+        Extra::Review => (format!("review{}", st.extras.plus.turn), String::new()),
         Extra::Look => (format!("look{}", look::path(st)), String::new()),
         Extra::Walls => walls::key(st),
         Extra::Convert => convert::key(st),
@@ -249,6 +308,12 @@ pub fn key(st: &State, e: Extra) -> (String, String) {
 }
 pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
     match e {
+        Extra::Scenes => scenes::size(ctx),
+        Extra::Downloads => downloads::size(st, ctx),
+        Extra::Activities => activities::size(st, ctx),
+        Extra::Desktop(kind) => widgets::size(kind),
+        Extra::Transfer => (534.0f32.min(ctx.w - 24.0), 440.0f32.min(ctx.h - 24.0)),
+        Extra::Review => (560.0f32.min(ctx.w - 24.0), 356.0f32.min(ctx.h - 24.0)),
         Extra::Look => look::size(st, ctx),
         Extra::Walls => walls::size(ctx),
         Extra::Convert => convert::size(st, ctx),
@@ -260,6 +325,12 @@ pub fn size(st: &State, ctx: Ctx, e: Extra) -> (f32, f32) {
 }
 pub fn draw(ui: &mut Ui, e: Extra) {
     match e {
+        Extra::Scenes => scenes::draw(ui),
+        Extra::Downloads => downloads::draw(ui),
+        Extra::Activities => activities::draw(ui),
+        Extra::Desktop(kind) => widgets::draw(ui, kind),
+        Extra::Transfer => transfer::draw(ui),
+        Extra::Review => plus::draw(ui),
         Extra::Look => look::draw(ui),
         Extra::Walls => walls::draw(ui),
         Extra::Convert => convert::draw(ui),
@@ -271,6 +342,11 @@ pub fn draw(ui: &mut Ui, e: Extra) {
 }
 pub fn body(ui: &mut Ui, e: Extra) {
     match e {
+        Extra::Scenes | Extra::Downloads => (),
+        Extra::Activities => activities::body(ui),
+        Extra::Desktop(_) => (),
+        Extra::Transfer => transfer::body(ui),
+        Extra::Review => plus::body(ui),
         Extra::Look => look::body(ui),
         Extra::Walls => walls::body(ui),
         Extra::Themes => themes::body(ui),
@@ -286,6 +362,10 @@ pub fn body(ui: &mut Ui, e: Extra) {
 pub fn pose(st: &mut State, name: &str) -> Option<What> {
     let (view, what) = name.split_once('=').unwrap_or((name, ""));
     match view {
+        "scenes" => Some(scenes::pose(st, what)),
+        "downloads" => Some(downloads::pose(st, what)),
+        "activities" => Some(activities::pose(st, what)),
+        "desktop" => widgets::pose(st, what),
         "level" => {
             st.louder = st.tasks.iter().find(|t| !t.windows.is_empty()).map(|t| (t.id.clone(), 0.4));
             Some(What::Extra(Extra::Level))
@@ -310,15 +390,18 @@ pub fn pose(st: &mut State, name: &str) -> Option<What> {
             convert::show(st, what);
             Some(What::Extra(Extra::Convert))
         }
-        "themes" | "themes-shared" | "pointers" => {
+        "themes" | "themes-shared" | "themes-trial" | "pointers" => {
             if view == "themes-shared" {
                 // Neon with the glass of another.
                 st.extras.kept.shared = smooth_extras::kept::Yours::from_code("opaline-AQEAAS8DAgIFDkGbAjJOAv9P2AIn4P8COL34AAWW");
             }
             themes::show(st, view == "pointers");
+            if view == "themes-trial" {
+                scenes::pose(st, "trial");
+            }
             Some(What::Extra(Extra::Themes))
         }
-        "sound" | "sound-online" | "routing" => {
+        "sound-guide" | "mic-guide" | "sound" | "sound-online" | "routing" => {
             sound::show(st, view);
             Some(What::Extra(Extra::Sound))
         }
@@ -423,6 +506,7 @@ impl App {
         self.mind_walls();
         self.mind_convert();
         self.mind_themes();
+        self.mind_scenes(lit);
         self.mind_sound();
         self.mind_still(lit);
         self.mind_back();
@@ -494,7 +578,7 @@ impl App {
             to.finish();
         }
     }
-    pub fn extra(&mut self, d: Do, _at: At) {
+    pub fn extra(&mut self, d: Do, at: At) {
         match d {
             Do::Signs => self.signs_by_key(),
             Do::Notes => {
@@ -510,7 +594,24 @@ impl App {
             Do::Sign(p) => self.signs_step(p),
             Do::Walls(s) => self.walls_step(s),
             Do::Mode(s) => self.mode_action(s),
+            Do::Call(c) => self.call_action(c),
             Do::Workspace(s) => self.workspace(s),
+            Do::Widget(s) => self.widget_action(s, at),
+            Do::Shelf(s) => self.shelf_action(s),
+            Do::Quick(s) => self.quick_action(s, at),
+            Do::Plus(s) => self.plus_action(s),
+            Do::Scene(s) => self.scene_step(s),
+            Do::Downloads(s) => {
+                let was = self.st.extras.kept.auto_sort_downloads;
+                self.downloads_step(s);
+                if was != self.st.extras.kept.auto_sort_downloads && !self.st.cfg.alerts.downloads {
+                    smooth_platform::downloads::stop();
+                    if !was {
+                        smooth_platform::downloads::watch(self.link.post(Msg::Downloaded));
+                    }
+                }
+            }
+            Do::Transfer(s) => self.transfer_action(s),
             Do::Convert(s) => self.convert_step(s),
             Do::Themes(s) => self.themes_step(s),
             Do::Sound(s) => self.sound_step(s),
@@ -518,12 +619,18 @@ impl App {
     }
     pub fn extra_news(&mut self, n: News) {
         match n {
+            News::Community(list) => self.community_ready(list),
+            News::Live(update) => self.update_activities(update),
+            News::Desktop(e) => self.desktop_event(e),
             News::Back(t) => self.come_back(t),
             News::Look(n) => self.look_told(n),
             News::Missing(m) => self.signs_missing(m),
             News::Painted(d) => self.signs_painted(d),
             News::Walls(n) => self.walls_told(n),
+            News::Rest(n) => self.rest_told(n),
             News::Names(r) => self.names_ready(r),
+            News::Review(r) => self.review_ready(r),
+            News::Transfer(turn, event) => self.transfer_event(turn, event),
             News::Convert(n) => self.convert_told(n),
             News::Pointers(n) => self.pointers_told(n),
             News::Windhawk(d) => self.windhawk_told(d),
@@ -544,6 +651,17 @@ impl App {
     }
     pub fn extra_beat(&mut self, b: Beat) {
         match b {
+            Beat::HoverScene => self.show_hover_scene(),
+            Beat::EnterMode(n) => self.enter_mode(n),
+            Beat::Parallax => {
+                if self.extras.studio.active_parallax() {
+                    self.extras.studio.tick();
+                    self.after(Tick::Extra(Beat::Parallax), 50);
+                }
+            }
+            Beat::FoldActivities => self.fold_activities(),
+            Beat::PollDownloads => self.poll_activities(false),
+            Beat::PollCalls => self.poll_activities(true),
             Beat::Film => self.film_went_on(),
             Beat::Gone => self.look_gone(),
             Beat::Type => self.go_on_typing(),
@@ -560,6 +678,7 @@ impl App {
                     self.place_workspace();
                 }
             }
+            Beat::Shelf => self.windows(),
             Beat::Rename => self.check_names(),
             Beat::Seek => self.seek_walls(),
             Beat::Colours => self.tell_windows(),
@@ -616,6 +735,32 @@ mod tests {
     use super::*;
     use crate::search::results;
     use crate::ui::tests::state;
+
+    #[test]
+    fn compact_extras_leave_a_full_row_and_reachable_buttons() {
+        let easel = crate::ui::tests::Easel::new();
+        for (w, h) in [(683., 384.), (768., 432.), (960., 540.), (1366., 768.)] {
+            let ctx = Ctx { w, ..crate::ui::tests::screen(h) };
+            for name in ["themes", "themes-trial", "sound-guide", "mic-guide", "scenes", "scenes=hub"] {
+                let mut st = state();
+                let Some(What::Extra(e)) = pose(&mut st, name) else { panic!("{name}") };
+                let size = size(&st, ctx, e);
+                let out = easel.draw(&st, ctx, size, |ui| draw(ui, e));
+                assert!(size.1 <= h - 24.);
+                match e {
+                    Extra::Scenes => {
+                        let tiles = out.spots.iter().filter(|s| matches!(s.act, Act::Extra(Do::Scene(scenes::Step::Pick(_)))) && s.r.h >= 80.);
+                        assert_eq!(tiles.count(), 4, "{name} on {h}");
+                    }
+                    Extra::Sound => {
+                        assert!(out.body.unwrap().0.h >= 64., "{name} on {h}");
+                        assert!(out.spots.iter().any(|s| matches!(s.act, Act::Extra(Do::Sound(sound::Step::AddClips))) && s.r.h >= 30.));
+                    }
+                    _ => assert!(out.body.unwrap().0.h >= 124., "{name} on {h}"),
+                }
+            }
+        }
+    }
 
     #[test]
     fn start_finds_what_is_ours() {

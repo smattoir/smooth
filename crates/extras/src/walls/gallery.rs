@@ -194,7 +194,7 @@ pub(super) fn small(post: &Post<News>, p: &Picture, file: &Path) {
     post(News::Small(Pick::Picture(p.id.clone()), path.clone()));
     if let Ok(px) = smooth_platform::image::load(&path, 32) {
         let mut rgb = [0u64; 3];
-        for pixel in px.bgra.chunks_exact(4) {
+        for pixel in px.bgra.as_chunks::<4>().0 {
             for i in 0..3 {
                 rgb[i] += pixel[2 - i] as u64
             }

@@ -645,14 +645,21 @@ impl<'a> Painter<'a> {
     }
     /// The image covering `a` (cropped, never stretched), with rounded corners.
     pub fn image(&self, b: &Bitmap, a: Rect, radius: f32, opacity: f32) {
+        let k = (a.w / b.w as f32).max(a.h / b.h as f32);
+        self.bitmap_fill(b, a, radius, opacity, (k, k));
+    }
+    /// Map a normalized material texture onto the whole shape.
+    pub(crate) fn texture(&self, b: &Bitmap, a: Rect, radius: f32) {
+        self.bitmap_fill(b, a, radius, 1.0, (a.w / b.w as f32, a.h / b.h as f32));
+    }
+    fn bitmap_fill(&self, b: &Bitmap, a: Rect, radius: f32, opacity: f32, (sx, sy): (f32, f32)) {
         if !self.sees(a) {
             return;
         }
         let Some(img) = self.upload(b) else { return };
         let a = self.at(a);
-        let k = (a.w / b.w as f32).max(a.h / b.h as f32);
-        let (w, h) = (b.w as f32 * k, b.h as f32 * k);
-        let m = Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: a.cx() - w / 2.0, M32: a.cy() - h / 2.0 };
+        let (w, h) = (b.w as f32 * sx, b.h as f32 * sy);
+        let m = Matrix3x2 { M11: sx, M12: 0.0, M21: 0.0, M22: sy, M31: a.cx() - w / 2.0, M32: a.cy() - h / 2.0 };
         unsafe {
             let props = D2D1_BITMAP_BRUSH_PROPERTIES1 { extendModeX: D2D1_EXTEND_MODE_CLAMP, extendModeY: D2D1_EXTEND_MODE_CLAMP, interpolationMode: D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC };
             let bp = D2D1_BRUSH_PROPERTIES { opacity, transform: m };

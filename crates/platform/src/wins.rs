@@ -303,6 +303,11 @@ pub fn is_consent(h: isize) -> bool {
     minimized(h) && class(hwnd(h)) == "Credential Dialog Xaml Host"
 }
 pub fn activate(h: isize) {
+    restore_minimized(h);
+    front(h);
+}
+/// Restore the native placement without explicitly requesting keyboard focus for each window in a batch.
+pub fn restore_minimized(h: isize) {
     unsafe {
         let w = hwnd(h);
         // Windows refuses this for programs that run as administrator, but lets us switch to them,
@@ -314,7 +319,6 @@ pub fn activate(h: isize) {
             SwitchToThisWindow(w, true);
         }
     }
-    front(h);
 }
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
@@ -465,11 +469,13 @@ pub fn workspace_bounds(h: isize) -> Option<(isize, [f32; 4], bool)> {
             // Normal placement is in workspace coordinates for taskbar windows.
             b = from(p.rcNormalPosition);
             let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-            if !GetMonitorInfoW(m, &mut info).as_bool() { return None; }
+            if !GetMonitorInfoW(m, &mut info).as_bool() {
+                return None;
+            }
             b.x += work.x - info.rcMonitor.left as f32;
             b.y += work.y - info.rcMonitor.top as f32;
         }
-        let bounds = [(b.x-work.x)/work.w, (b.y-work.y)/work.h, b.w/work.w, b.h/work.h];
+        let bounds = [(b.x - work.x) / work.w, (b.y - work.y) / work.h, b.w / work.w, b.h / work.h];
         (b.w > 0. && b.h > 0.).then_some((id_of(m), bounds, maximized))
     }
 }
@@ -479,13 +485,15 @@ fn work_area(m: HMONITOR) -> Option<Rect> {
     let area = from(info.rcWork);
     (ok && area.w > 0. && area.h > 0.).then_some(area)
 }
-fn fitted(area: Rect, [x,y,w,h]: [f32; 4]) -> Rect {
+fn fitted(area: Rect, [x, y, w, h]: [f32; 4]) -> Rect {
     let w = (w * area.w).round().clamp(120_f32.min(area.w), area.w);
     let h = (h * area.h).round().clamp(80_f32.min(area.h), area.h);
     rect(area.x + (x * area.w).round().clamp(0., area.w - w), area.y + (y * area.h).round().clamp(0., area.h - h), w, h)
 }
 pub fn restore_workspace(h: isize, process: u32, monitor: isize, bounds: [f32; 4], maximized: bool) -> bool {
-    if !exists(h) || pid(hwnd(h)) != process || elsewhere(h) || !bounds.iter().all(|n| n.is_finite()) { return false; }
+    if !exists(h) || pid(hwnd(h)) != process || elsewhere(h) || !bounds.iter().all(|n| n.is_finite()) {
+        return false;
+    }
     let Some(area) = work_area(HMONITOR(monitor as _)) else { return false };
     let place = fitted(area, bounds);
     move_to(h, &Landing { monitor, seen: place, place, maximized })
@@ -643,6 +651,24 @@ fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT,
     !framed || exclusive()
 }
 
+/// A borderless game may leave a narrow strip at an edge when Windows reports its window rectangle.
+/// Bound the *total* difference on each axis, including any part outside the monitor.
+fn nearly_covers(r: RECT, q: RECT) -> bool {
+    let width = (i64::from(q.right) - i64::from(q.left)).max(0) as u32;
+    let height = (i64::from(q.bottom) - i64::from(q.top)).max(0) as u32;
+    let x = width / 100;
+    let y = height / 100;
+    x > 0 && y > 0 && r.left.abs_diff(q.left).saturating_add(r.right.abs_diff(q.right)) <= x.min(16) && r.top.abs_diff(q.top).saturating_add(r.bottom.abs_diff(q.bottom)) <= y.min(16)
+}
+fn is_near_fullscreen_game_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT, q: RECT) -> bool {
+    !covers(r, q)
+        && nearly_covers(r, q)
+        && style.contains(WS_POPUP)
+        && style.0 & (WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZE).0 == 0
+        && !zoomed
+        && is_fullscreen_window(class, style, false, q, q, || false)
+}
+
 /// A window can have the size of the screen and show nothing there. `alpha` is how solid it is as a whole and `cut` the part of it that
 /// is there, if it has either.
 fn unseen(alpha: Option<u8>, cut: Option<RECT>, r: RECT, q: RECT) -> bool {
@@ -663,10 +689,21 @@ pub fn behind_desktop() -> Vec<isize> {
 
 /// The monitor a window covers completely, taskbar area included.
 pub fn fullscreen(h: isize) -> Option<isize> {
+    fullscreen_with(h, false)
+}
+/// A near-full-screen borderless foreground window. The caller must also establish that it is a game.
+pub fn near_fullscreen_game(h: isize) -> Option<isize> {
+    fullscreen_with(h, true)
+}
+/// Read the executable path with the same limited process access used by the window list.
+pub fn process_path_of(h: isize) -> Option<String> {
+    (h != 0).then(|| process_path(pid(hwnd(h)))).flatten()
+}
+fn fullscreen_with(h: isize, near: bool) -> Option<isize> {
     unsafe {
         let w = hwnd(h);
         // The property is how a window says itself that it is not one in full screen.
-        if h == 0 || !IsWindowVisible(w).as_bool() || cloaked(w) || !GetPropW(w, w!("NonRudeHWND")).is_invalid() {
+        if h == 0 || !IsWindowVisible(w).as_bool() || cloaked(w) || !GetPropW(w, w!("NonRudeHWND")).is_invalid() || near && (GetForegroundWindow() != w || IsIconic(w).as_bool()) {
             return None;
         }
         let mut pid = 0;
@@ -686,7 +723,11 @@ pub fn fullscreen(h: isize) -> Option<isize> {
             return None;
         }
         let style = WINDOW_STYLE(GetWindowLongW(w, GWL_STYLE) as u32);
-        let full = is_fullscreen_window(&class(w), style, IsZoomed(w).as_bool(), r, i.rcMonitor, || GetForegroundWindow() == w && game_running());
+        let full = if near {
+            is_near_fullscreen_game_window(&class(w), style, IsZoomed(w).as_bool(), r, i.rcMonitor)
+        } else {
+            is_fullscreen_window(&class(w), style, IsZoomed(w).as_bool(), r, i.rcMonitor, || GetForegroundWindow() == w && game_running())
+        };
         (full && !unseen(crate::taskbar::alpha(w), cut(w), r, i.rcMonitor)).then_some(m.0 as isize)
     }
 }
@@ -1092,6 +1133,9 @@ pub fn says(exe: &str, what: &str) -> Option<String> {
 }
 
 #[cfg(test)]
+mod windows_live_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1172,6 +1216,27 @@ mod tests {
         assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_THICKFRAME, false, screen, screen, || false));
         assert!(!is_fullscreen_window("IslandWindow", WS_POPUP, false, screen, screen, || false));
         assert!(!is_fullscreen_window("Windows.UI.Core.CoreWindow", WS_POPUP, false, screen, screen, || false));
+    }
+    #[test]
+    fn only_a_near_screen_borderless_game_window_is_a_candidate() {
+        let screen = RECT { left: 0, top: 0, right: 2560, bottom: 1440 };
+        let short = RECT { bottom: 1431, ..screen };
+        let normal = WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZE;
+        assert!(is_near_fullscreen_game_window("LaunchUnrealUWindowsClient", WINDOW_STYLE(0x9400_0000), false, short, screen));
+        assert!(is_near_fullscreen_game_window("AWindowWithAnotherName", WS_POPUP, false, short, screen), "no game title or class allowlist");
+        assert!(!is_fullscreen_window("LaunchUnrealUWindowsClient", WS_POPUP, false, short, screen, || false), "strict path stays strict");
+        assert!(!is_near_fullscreen_game_window("LaunchUnrealUWindowsClient", WS_POPUP, false, screen, screen));
+        assert!(!is_near_fullscreen_game_window("LaunchUnrealUWindowsClient", WS_POPUP, false, RECT { bottom: 1425, ..screen }, screen));
+        assert!(!is_near_fullscreen_game_window("LaunchUnrealUWindowsClient", WS_POPUP, false, RECT { left: 9, right: 2552, ..screen }, screen), "total x gap exceeds 16");
+        assert!(!is_near_fullscreen_game_window("LaunchUnrealUWindowsClient", WS_POPUP, false, RECT { right: 1920, ..screen }, screen));
+        assert!(!is_near_fullscreen_game_window("LaunchUnrealUWindowsClient", normal, true, short, screen), "maximised normal app");
+        assert!(!is_near_fullscreen_game_window("LaunchUnrealUWindowsClient", WS_POPUP | WS_THICKFRAME, false, short, screen));
+        assert!(!is_near_fullscreen_game_window("WorkerW", WS_POPUP, false, short, screen));
+        let other = RECT { left: 2560, right: 5120, ..screen };
+        assert!(!is_near_fullscreen_game_window("LaunchUnrealUWindowsClient", WS_POPUP, false, short, other));
+        assert!(unseen(Some(0), None, short, screen));
+        assert!(unseen(None, Some(RECT { left: 0, top: 0, right: 2560, bottom: 1431 }), short, screen), "a cropped region stays excluded");
+        assert!(unseen(None, Some(RECT { left: 0, top: 0, right: 2560, bottom: 1400 }), short, screen));
     }
     #[test]
     fn a_window_that_shows_nothing_covers_nothing() {

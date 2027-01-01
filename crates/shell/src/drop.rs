@@ -346,6 +346,37 @@ mod tests {
         }
     }
     #[test]
+    fn explorer_drop_preserves_all_paths_and_cancel_does_not_drop() {
+        let _ = unsafe { OleInitialize(None) };
+        let files = [r"H:\QA\été 1.txt", r"H:\QA\東京.png"];
+        // CF_HDROP carries a 20-byte DROPFILES header, then a double-NUL-terminated list.
+        let mut bytes = vec![0u8; 20];
+        bytes[0] = 20;
+        bytes[16] = 1; // fWide
+        bytes.extend(format!("{}\0\0", files.join("\0")).encode_utf16().flat_map(u16::to_le_bytes));
+        let data: IDataObject = unsafe { SHCreateDataObject(None, None, None) }.unwrap();
+        unsafe { put(&data, format(CF_HDROP), &bytes) };
+        let target: IDropTarget = Target { win: 17, load: Cell::new(Load::Other), helper: None, data: Default::default(), said: Default::default() }.into();
+        let pt = POINTL { x: -47, y: 201 };
+        let mut effect = DROPEFFECT_COPY;
+        let enter = || unsafe {
+            let mut effect = DROPEFFECT_COPY;
+            target.DragEnter(&data, MODIFIERKEYS_FLAGS(0), pt, &mut effect).unwrap();
+            assert_eq!(effect, DROPEFFECT_COPY);
+            assert!(matches!(crate::win::next(), Some(Ev::Drag(17, Load::Files, Some((-47, 201))))));
+        };
+        enter();
+        unsafe { target.DragLeave().unwrap() };
+        assert!(matches!(crate::win::next(), Some(Ev::Drag(17, Load::Files, None))));
+        assert!(crate::win::next().is_none());
+        enter();
+        unsafe { target.Drop(&data, MODIFIERKEYS_FLAGS(0), pt, &mut effect).unwrap() };
+        assert_eq!(effect, DROPEFFECT_COPY);
+        assert!(matches!(crate::win::next(), Some(Ev::Drop(17, Load::Files, (-47, 201), got, pictures, None)) if got == files && pictures.is_empty()));
+        assert!(crate::win::next().is_none());
+    }
+
+    #[test]
     fn a_picture_from_a_page_is_more_than_its_address() {
         for as_stream in [false, true] {
             let d = dragged(&["cat.png"], as_stream);

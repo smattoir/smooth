@@ -65,6 +65,7 @@ pub enum Step {
     OpenRouting,
     /// Open the full Soundboard window (optionally directly on a tab).
     OpenFull(Tab),
+    Guide(bool),
     AddClips,
     Play(usize),
     ToggleFav(usize),
@@ -110,6 +111,7 @@ pub enum Event {
 
 #[derive(Default)]
 pub struct Sound {
+    guide: Option<bool>,
     pub tab: Tab,
     pub fav_only: bool,
     /// The sound that gets another name.
@@ -162,7 +164,7 @@ pub fn key_bar(st: &State) -> (String, String) {
     ("soundbar".into(), st.extras.sound.fav_only.to_string())
 }
 pub fn size(ctx: Ctx) -> (f32, f32) {
-    (680.0f32.min(ctx.w - 40.0), 560.0f32.min(ctx.h - 90.0))
+    (680.0f32.min(ctx.w - 40.0), (ctx.h - 90.0).clamp(390.0, 560.0).min(ctx.h - 24.0))
 }
 pub fn size_bar(st: &State, ctx: Ctx) -> (f32, f32) {
     let n = visible_pads(st, st.extras.sound.fav_only).len();
@@ -178,6 +180,11 @@ pub fn picture(src: &str) -> Option<Pixels> {
 /// For `render`: `sound`, `sound-online`, or `routing`.
 pub fn show(st: &mut State, view: &str) {
     let s = &mut st.extras.sound;
+    s.guide = match view {
+        "sound-guide" => Some(false),
+        "mic-guide" => Some(true),
+        _ => None,
+    };
     s.tab = match view {
         "routing" => Tab::Routing,
         "sound-online" => Tab::Online,
@@ -293,7 +300,7 @@ pub fn draw(ui: &mut Ui) {
         (xt("Online").into(), s.tab == Tab::Online, act(Step::Tab(Tab::Online))),
         (xt("App routing").into(), s.tab == Tab::Routing, act(Step::Tab(Tab::Routing))),
     ];
-    let tabs_w = (tabs.iter().map(|t| ui.p.measure(&t.0, 12.5, 600) + 28.0).sum::<f32>()).clamp(290.0, top.w * 0.65);
+    let tabs_w = (tabs.iter().map(|t| ui.p.measure(&t.0, 12.5, 600) + 28.0).sum::<f32>()).max(290.0).min(top.w * 0.65);
     ui.segments(top.cut_right(tabs_w), &tabs);
     let heading = match s.tab {
         Tab::Board => xt("Soundboard"),
@@ -313,6 +320,29 @@ pub fn draw(ui: &mut Ui) {
 fn draw_board(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let s = &st.extras.sound;
+    let compact = a.h < 308.0;
+    let gap = if compact { 4.0 } else { GAP };
+    if let Some(mic) = s.guide {
+        use super::workspace::local;
+        let (first, second) = if mic {
+            (
+                local("With VB-Cable, select CABLE Input below.", "Avec VB-Cable, choisissez CABLE Input en sortie micro."),
+                local("Use CABLE Output in your call. Voice mixing is separate.", "Dans l’appel, choisissez CABLE Output. La voix se mixe à part."),
+            )
+        } else {
+            (
+                local("Add sounds, then turn on Hear locally.", "Cliquez sur « Ajouter des sons », puis « M’entendre aussi »."),
+                local("Choose your headphones and lower the volume before playing.", "Choisissez votre casque et baissez le volume avant l’écoute."),
+            )
+        };
+        let mut help = a.cut_top(if compact { 44.0 } else { 56.0 });
+        ui.plate(help, 12.0, c.well);
+        help = help.inset(12.0, if compact { 2.0 } else { 6.0 });
+        ui.button(help.cut_right(68.0).center(68.0, 32.0), None, "OK", Kind::Normal, act(Step::Tab(Tab::Board)));
+        ui.text(first, help.cut_top(if compact { 20.0 } else { 22.0 }), 13.0, 600, c.text);
+        ui.text(second, help, 12.0, 400, c.dim);
+        a.cut_top(if compact { 6.0 } else { 8.0 });
+    }
     let ctl = a.cut_top(122.0);
     ui.plate(ctl, 12.0, c.card);
     let mut inner = ctl.inset(12.0, 8.0);
@@ -356,10 +386,10 @@ fn draw_board(ui: &mut Ui, mut a: Rect) {
     ui.right(&percent(vol as f32), r3.cut_right(44.0), 12.5, 600, c.dim);
     r3.cut_right(6.0);
     ui.slider(r3, vol as f32 / 100.0, None, xt("Soundboard volume"), Slide::Extra(ExtraBar::BoardVolume));
-    a.cut_top(GAP);
+    a.cut_top(gap);
 
     let mut foot = a.cut_bottom(LINE);
-    a.cut_bottom(GAP);
+    a.cut_bottom(gap);
     let add_lbl = xt("Add sounds");
     let add_w = ui.p.measure(add_lbl, 13.0, 600) + 52.0;
     ui.button(foot.cut_right(add_w), Some(g::ADD), add_lbl, Kind::Primary, act(Step::AddClips));
@@ -909,6 +939,7 @@ impl App {
         match s {
             Step::Extension => self.show_extension(),
             Step::Tab(tab) => {
+                self.st.extras.sound.guide = None;
                 self.st.extras.sound.tab = tab;
                 self.st.extras.sound.error = None;
                 match tab {
@@ -925,7 +956,13 @@ impl App {
                 self.st.extras.sound.tab = Tab::Routing;
                 self.open(PANEL, Some(self.here()), None);
             }
+            Step::Guide(mic) => {
+                self.st.extras.sound.guide = Some(mic);
+                self.st.extras.sound.tab = Tab::Board;
+                self.open(PANEL, Some(self.here()), None);
+            }
             Step::OpenFull(tab) => {
+                self.st.extras.sound.guide = None;
                 self.st.extras.sound.tab = tab;
                 self.open(PANEL, Some(self.here()), None);
                 if tab == Tab::Online && !self.st.extras.sound.fetched_once {

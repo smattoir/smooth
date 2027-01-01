@@ -10,6 +10,10 @@ on:
         description: Publish a build even if the original has no new version
         type: boolean
         default: false
+      version:
+        description: Optional fork version when skipping an unpublished beta (requires release)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -46,6 +50,7 @@ jobs:
       - id: version
         env:
           FORCED: ${{ inputs.release }}
+          REQUESTED: ${{ inputs.version }}
         run: |
           tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
           [[ $tag =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]
@@ -54,7 +59,17 @@ jobs:
           first=$((BASH_REMATCH[3] * 100))
           last=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' \
             | awk -F. -v line="v$line" -v a="$first" '($1 "." $2) == line && $3 >= a && $3 < a + 100 {print $3}' | sort -n | tail -1)
-          if [ -z "$last" ]; then
+          if [ -n "$REQUESTED" ]; then
+            # Keep manual releases inside the original's current block of 100 versions.
+            [[ "$FORCED" == true && "$last" =~ ^[0-9]+$ && "${REQUESTED%.*}" == "$line" ]]
+            number=${REQUESTED##*.}
+            [[ "$number" =~ ^[1-9][0-9]{0,8}$ ]]
+            (( number > last && number < first + 100 ))
+            for notes in .github/fork/CHANGELOG{,.fr}.md; do
+              grep -Fxq "## $REQUESTED" "$notes"
+            done
+            echo "version=$REQUESTED" >> "$GITHUB_OUTPUT"
+          elif [ -z "$last" ]; then
             echo "version=$line.$first" >> "$GITHUB_OUTPUT"
           elif [ "$FORCED" = true ]; then
             [ "$last" -lt $((first + 99)) ]

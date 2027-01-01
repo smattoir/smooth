@@ -65,9 +65,13 @@ fn meant(sessions: &[Vec<u32>], pid: Option<u32>) -> Vec<usize> {
 /// Change the volume of a program by hundredths, or only that of the window of `pid` where it has a sound of its own. Returns
 /// how loud it is now, `None` if it makes no sound.
 pub fn step(e: &IMMDeviceEnumerator, first: &IMMDevice, exe: &str, pid: Option<u32>, n: i32) -> Option<f32> {
-    let (mut all, others): (Vec<Control>, Vec<Control>) = everywhere(e, first).into_iter().partition(|c| c.2.eq_ignore_ascii_case(exe));
+    step_sessions(&everywhere(e, first), exe, pid, n)
+}
+
+pub(crate) fn step_sessions(controls: &[Control], exe: &str, pid: Option<u32>, n: i32) -> Option<f32> {
+    let mut all: Vec<_> = controls.iter().filter(|c| c.2.eq_ignore_ascii_case(exe)).collect();
     if all.is_empty() {
-        all = others.into_iter().filter(|c| plays_for(c, exe)).collect();
+        all = controls.iter().filter(|c| plays_for(c, exe)).collect();
     }
     let lines: Vec<Vec<u32>> = match pid {
         Some(_) if all.len() > 1 => all.iter().map(|c| unsafe { c.0.GetProcessId() }.map(ancestry).unwrap_or_default()).collect(),

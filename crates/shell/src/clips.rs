@@ -82,7 +82,7 @@ pub fn sweep(stash: &Stash) {
 
 impl App {
     /// Is this text to be on the list?
-    fn remembers(&self, t: &str) -> bool {
+    pub(crate) fn remembers(&self, t: &str) -> bool {
         let f = &self.st.cfg.feeds;
         f.clipboard && !(f.skip_secrets && looks_secret(t))
     }
@@ -127,10 +127,17 @@ impl App {
         }
     }
     /// A download is complete: offer it, to be opened or dragged away.
-    pub fn downloaded(&mut self, d: smooth_platform::downloads::Download) {
+    pub fn downloaded(&mut self, mut d: smooth_platform::downloads::Download) {
+        if let Some(path) = self.sort_download(&d) {
+            d.path = path;
+        }
         if !self.st.cfg.alerts.downloads || self.quiet() || !self.st.cfg.alerts.in_pill {
             return;
         }
+        if self.st.extras.modes.private {
+            return;
+        }
+        self.st.extras.downloads.add(&d.path, d.bytes);
         // Only what is in the list can be dragged out of it.
         if self.st.cfg.feeds.clipboard {
             self.keep(StashKind::Files(vec![d.path.clone()]));
@@ -139,6 +146,33 @@ impl App {
         self.say(&name, &format!("{} · {}", tr("Downloaded"), crate::ui::bytes(d.bytes)));
         if let Some(t) = &mut self.st.toast {
             t.to = To::File(d.path);
+        }
+    }
+    /// Keep existing Opaline references usable when the user sorts a download.
+    pub fn download_moved(&mut self, old: &str, new: &str) {
+        self.st.extras.downloads.moved(old, new);
+        let replace = |path: &mut String| {
+            let matched = path.eq_ignore_ascii_case(old);
+            if matched {
+                new.clone_into(path);
+            }
+            matched
+        };
+        if let Some(To::File(path)) = self.st.toast.as_mut().map(|t| &mut t.to) {
+            replace(path);
+        }
+        let mut changed = false;
+        for item in &mut self.st.stash.items {
+            if let StashKind::Files(paths) = &mut item.kind {
+                for path in paths {
+                    changed |= replace(path);
+                }
+            }
+        }
+        if changed {
+            self.unsaved.stash = true;
+            self.after(Tick::Save, 500);
+            self.dirty |= topic::LISTS;
         }
     }
     pub fn keep(&mut self, k: StashKind) {
@@ -333,6 +367,9 @@ impl App {
     }
     /// Text was read from a picture.
     pub fn words(&mut self, found: Result<String, String>) {
+        if self.st.extras.modes.private {
+            return;
+        }
         match found {
             Ok(t) if t.is_empty() => self.say(tr("No text in this picture"), ""),
             Ok(t) => {
@@ -482,7 +519,9 @@ impl App {
     // Dragging it into another program.
 
     pub fn take_out(&mut self, id: u64, scale: f32) {
-        if self.st.extras.modes.private { return; }
+        if self.st.extras.modes.private {
+            return;
+        }
         let Some(item) = self.st.stash.get(id).cloned() else { return };
         let load = match &item.kind {
             StashKind::Text(t) | StashKind::Code { code: t, .. } => Load::Text(t.clone()),
@@ -564,7 +603,9 @@ impl App {
         }
     }
     fn hang(&mut self) {
-        if self.st.extras.modes.private { return; }
+        if self.st.extras.modes.private {
+            return;
+        }
         let Some(t) = &self.taking else { return };
         for s in &mut self.screens {
             let _ = s.hold(self.motion, &t.look, t.size, t.at, t.lean);

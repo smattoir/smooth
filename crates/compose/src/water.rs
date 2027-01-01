@@ -279,11 +279,13 @@ impl Pool {
         root.SetSize(size)?;
         let raw = sample(c, &field.cast()?, size, y)?;
         let source = CompositionEffectSourceParameter::Create(h!("drops"))?;
-        let blur = Effect::blur(source.cast()?, SIGMA * k);
+        // Square tiles still stretch into contact, with only a narrow antialiasing fringe.
+        let sigma = if matches!(style.finish, crate::finish::Finish::Gradient { crisp_edges: true, .. }) { 0.8 } else { SIGMA } * k;
+        let blur = Effect::blur(source.cast()?, sigma);
         let blurred = c.CreateEffectFactory(&blur)?.CreateBrush()?;
         blurred.SetSourceParameter(h!("drops"), &raw)?;
         let field = sample(c, &sprite(c, size, &blurred.cast()?)?.cast()?, size, 0.0)?;
-        let pixel = 0.399 / (SIGMA * k);
+        let pixel = 0.399 / sigma;
         let mask = |input: &CompositionSurfaceBrush, fx: windows::Graphics::Effects::IGraphicsEffect| -> Result<CompositionSurfaceBrush> {
             let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
             brush.SetSourceParameter(h!("drops"), input)?;
@@ -336,7 +338,7 @@ impl Pool {
         if let (Some(b), Some(src)) = (&bevel, g.refraction()) {
             paint(b, &src)?.SetOpacity(0.75 * o.refract.clamp(0.0, 1.0))?;
         }
-        paint(&body, &gradient(p.tint.0, p.tint.1)?)?;
+        paint(&body, &style.tint_brush(c, p, Some((top - y, bottom - y, size.Y)))?)?;
         if let Some(b) = &bevel {
             let light = o.shine.clamp(0.0, 1.0);
             let strength = o.refract.clamp(0.0, 1.0);

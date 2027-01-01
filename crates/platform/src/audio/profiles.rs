@@ -8,22 +8,22 @@ pub fn call_active(recorders: &[String]) -> bool {
     recorders.iter().any(|exe| communication(exe))
 }
 
-pub(super) fn microphone(e: &IMMDeviceEnumerator) -> Result<Device> {
+pub(super) fn endpoint(e: &IMMDeviceEnumerator, flow: EDataFlow, role: ERole) -> Result<Device> {
     unsafe {
-        let d = e.GetDefaultAudioEndpoint(eCapture, eMultimedia)?;
+        let d = e.GetDefaultAudioEndpoint(flow, role)?;
         let key = PROPERTYKEY { fmtid: DEVPKEY_Device_FriendlyName.fmtid, pid: DEVPKEY_Device_FriendlyName.pid };
         Ok(Device { id: take(d.GetId()?), name: d.OpenPropertyStore(STGM_READ)?.GetValue(&key)?.to_string(), headphones: false })
     }
 }
 
-fn current(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<String> {
-    unsafe { Ok(take(e.GetDefaultAudioEndpoint(flow, eMultimedia)?.GetId()?)) }
+fn current(e: &IMMDeviceEnumerator, flow: EDataFlow, role: ERole) -> Result<String> {
+    unsafe { Ok(take(e.GetDefaultAudioEndpoint(flow, role)?.GetId()?)) }
 }
-fn select(id: &str) -> Result<()> {
+fn select(id: &str, role: ERole) -> Result<()> {
     unsafe {
         let policy: IPolicyConfig = CoCreateInstance(&POLICY, None, CLSCTX_ALL)?;
         let id = HSTRING::from(id);
-        policy.SetDefaultEndpoint(PCWSTR(id.as_ptr()), eMultimedia).ok()
+        policy.SetDefaultEndpoint(PCWSTR(id.as_ptr()), role).ok()
     }
 }
 
@@ -37,12 +37,12 @@ impl<T: PartialEq> Change<T> {
         (now == &self.written).then_some(&self.before)
     }
 }
-fn lower<T>(saved: &mut HashMap<String, (T, Change<f32>)>, id: String, session: T, read: impl Fn(&T) -> Option<f32>, write: impl Fn(&T, f32) -> bool) {
+fn set_once<T>(saved: &mut HashMap<String, (T, Change<f32>)>, id: String, session: T, level: Option<u8>, read: impl Fn(&T) -> Option<f32>, write: impl Fn(&T, f32) -> bool) {
     if saved.contains_key(&id) {
         return;
     }
     let Some(before) = read(&session) else { return };
-    let target = before * 0.3;
+    let target = level.map_or(before * 0.3, |pct| f32::from(pct.min(100)) / 100.);
     if write(&session, target) {
         let written = read(&session).unwrap_or(target);
         saved.insert(id, (session, Change { before, written }));
@@ -52,16 +52,16 @@ fn lower<T>(saved: &mut HashMap<String, (T, Change<f32>)>, id: String, session: 
 #[derive(Default)]
 struct Route(Option<Change<String>>);
 impl Route {
-    fn switch(&mut self, e: &IMMDeviceEnumerator, flow: EDataFlow, want: Option<&str>) {
-        let Ok(now) = current(e, flow) else { return };
+    fn switch(&mut self, e: &IMMDeviceEnumerator, flow: EDataFlow, role: ERole, want: Option<&str>) {
+        let Ok(now) = current(e, flow, role) else { return };
         let base = self.0.take().and_then(|c| c.undo(&now).cloned()).unwrap_or_else(|| now.clone());
         let target = want.unwrap_or(&base);
-        if now == target || select(target).is_ok() {
+        if now == target || select(target, role).is_ok() {
             if target != base {
                 self.0 = Some(Change { before: base.clone(), written: target.to_owned() });
             }
         } else if now != base {
-            let _ = select(&base);
+            let _ = select(&base, role);
         }
     }
 }
@@ -70,31 +70,51 @@ impl Route {
 pub(super) struct Overrides {
     output: Route,
     input: Route,
+    communication_output: Route,
+    communication_input: Route,
     level: Option<(IAudioEndpointVolume, Change<f32>)>,
-    saved: Option<(String, u8)>,
-    mic: Option<String>,
+    saved: Profile,
     pub focus: bool,
     lowered: HashMap<String, (ISimpleAudioVolume, Change<f32>)>,
+    applications: HashMap<String, (ISimpleAudioVolume, Change<f32>)>,
 }
 impl Overrides {
-    pub fn apply(&mut self, e: &IMMDeviceEnumerator, output: Option<&(String, u8)>, mic: Option<&str>) {
-        if self.mic.as_deref() != mic {
-            let available = mic.filter(|id| microphones(e).is_ok_and(|list| list.iter().any(|d| d.0 == *id)));
-            self.input.switch(e, eCapture, available);
-            self.mic = mic.map(str::to_owned);
-        }
-        if self.saved.as_ref() == output {
+    pub fn needs_refresh(&self) -> bool {
+        self.focus || !self.saved.application_volumes.is_empty()
+    }
+    pub fn apply(&mut self, e: &IMMDeviceEnumerator, want: &Profile) {
+        if self.saved == *want {
             return;
         }
-        self.saved = output.cloned();
+        if self.saved.application_volumes != want.application_volumes {
+            self.restore_focus();
+            self.restore_applications();
+        }
+        if self.saved.microphone != want.microphone {
+            let available = want.microphone.as_deref().filter(|id| microphones(e).is_ok_and(|list| list.iter().any(|d| d.0 == *id)));
+            self.input.switch(e, eCapture, eMultimedia, available);
+        }
+        if self.saved.communication_microphone != want.communication_microphone {
+            let available = want.communication_microphone.as_deref().filter(|id| microphones(e).is_ok_and(|list| list.iter().any(|d| d.0 == *id)));
+            self.communication_input.switch(e, eCapture, eCommunications, available);
+        }
+        if self.saved.communication_output != want.communication_output {
+            let available = want.communication_output.as_deref().filter(|id| devices(e).is_ok_and(|list| list.iter().any(|d| d.id == *id)));
+            self.communication_output.switch(e, eRender, eCommunications, available);
+        }
+        let output_changed = self.saved.output != want.output;
+        self.saved = want.clone();
+        if !output_changed {
+            return;
+        }
         unsafe {
             if let Some((v, c)) = self.level.take() {
                 if let Some(old) = v.GetMasterVolumeLevelScalar().ok().and_then(|x| c.undo(&x)) {
                     let _ = v.SetMasterVolumeLevelScalar(*old, std::ptr::null());
                 }
             }
-            let target = output.filter(|(id, _)| devices(e).is_ok_and(|list| list.iter().any(|d| d.id == *id)));
-            self.output.switch(e, eRender, target.map(|p| p.0.as_str()));
+            let target = want.output.as_ref().filter(|(id, _)| devices(e).is_ok_and(|list| list.iter().any(|d| d.id == *id)));
+            self.output.switch(e, eRender, eMultimedia, target.map(|p| p.0.as_str()));
             let Some((id, pct)) = target else { return };
             let Ok(d) = e.GetDefaultAudioEndpoint(eRender, eMultimedia) else { return };
             if d.GetId().map(take).as_ref().ok() != Some(id) {
@@ -109,27 +129,47 @@ impl Overrides {
             }
         }
     }
-    pub fn mix(&mut self, e: &IMMDeviceEnumerator) {
+    fn restore_focus(&mut self) {
+        unsafe {
+            for (_, (v, c)) in self.lowered.drain() {
+                if let Some(old) = v.GetMasterVolume().ok().and_then(|x| c.undo(&x)) {
+                    let _ = v.SetMasterVolume(*old, std::ptr::null());
+                }
+            }
+        }
+    }
+    fn restore_applications(&mut self) {
+        unsafe {
+            for (_, (v, c)) in self.applications.drain() {
+                if let Some(old) = v.GetMasterVolume().ok().and_then(|x| c.undo(&x)) {
+                    let _ = v.SetMasterVolume(*old, std::ptr::null());
+                }
+            }
+        }
+    }
+    pub fn mix(&mut self, sessions: &[Control]) {
         unsafe {
             if !self.focus {
-                for (_, (v, c)) in self.lowered.drain() {
-                    if let Some(old) = v.GetMasterVolume().ok().and_then(|x| c.undo(&x)) {
-                        let _ = v.SetMasterVolume(*old, std::ptr::null());
-                    }
-                }
+                self.restore_focus();
+            }
+            if self.saved.application_volumes.is_empty() && !self.focus {
                 return;
             }
-            let Ok(list) = devices_of(e) else { return };
-            for d in list {
-                let Ok(sessions) = controls(&d) else { continue };
-                for (ctrl, v, exe) in sessions {
-                    if exe.is_empty() || communication(&exe) {
-                        continue;
-                    }
-                    let Ok(id) = ctrl.GetSessionInstanceIdentifier().map(take) else { continue };
-                    if ctrl.GetState() == Ok(AudioSessionStateActive) {
-                        lower(&mut self.lowered, id, v, |v| v.GetMasterVolume().ok(), |v, x| v.SetMasterVolume(x, std::ptr::null()).is_ok());
-                    }
+            for (ctrl, v, exe) in sessions {
+                if exe.is_empty() || ctrl.GetState() != Ok(AudioSessionStateActive) {
+                    continue;
+                }
+                let level = self.saved.application_volumes.iter().find(|(path, _)| path.eq_ignore_ascii_case(exe));
+                let lower = self.focus && !communication(exe);
+                if level.is_none() && !lower {
+                    continue;
+                }
+                let Ok(id) = ctrl.GetSessionInstanceIdentifier().map(take) else { continue };
+                if let Some((_, level)) = level {
+                    set_once(&mut self.applications, id.clone(), v.clone(), Some(*level), |v| v.GetMasterVolume().ok(), |v, x| v.SetMasterVolume(x, std::ptr::null()).is_ok());
+                }
+                if lower {
+                    set_once(&mut self.lowered, id, v.clone(), None, |v| v.GetMasterVolume().ok(), |v, x| v.SetMasterVolume(x, std::ptr::null()).is_ok());
                 }
             }
             // Keep handles until the call ends, even when enumeration fails transiently.
@@ -154,10 +194,11 @@ mod tests {
         let mut saved = HashMap::new();
         for _ in 0..3 {
             for (id, value) in [("music", &music), ("game", &game)] {
-                lower(
+                set_once(
                     &mut saved,
                     id.into(),
                     value,
+                    None,
                     |v| Some(v.get()),
                     |v, x| {
                         v.set(x);
@@ -176,6 +217,35 @@ mod tests {
         assert_eq!((music.get(), game.get()), (0.8, 0.5));
     }
     #[test]
+    fn profile_then_focus_restore_in_reverse_and_respect_manual_changes() {
+        use std::cell::Cell;
+        for manual in [None, Some(0.61)] {
+            let volume = Cell::new(0.82);
+            let read = |s: &&Cell<f32>| Some(s.get());
+            let write = |s: &&Cell<f32>, x| {
+                s.set(x);
+                true
+            };
+            let mut profile = HashMap::new();
+            let mut call = HashMap::new();
+            for _ in 0..3 {
+                set_once(&mut profile, "a".into(), &volume, Some(40), read, write);
+                set_once(&mut call, "a".into(), &volume, None, read, write);
+            }
+            assert!((volume.get() - 0.12).abs() < 0.0001);
+            if let Some(level) = manual {
+                volume.set(level);
+                set_once(&mut profile, "a".into(), &volume, Some(40), read, write);
+            }
+            for (_, change) in [call.remove("a").unwrap(), profile.remove("a").unwrap()] {
+                if let Some(old) = change.undo(&volume.get()) {
+                    volume.set(*old);
+                }
+            }
+            assert_eq!(volume.get(), manual.unwrap_or(0.82));
+        }
+    }
+    #[test]
     fn respect_manual_volume_and_device_changes() {
         let level = Change { before: 0.8, written: 0.24 };
         assert_eq!(level.undo(&0.24), Some(&0.8));
@@ -185,3 +255,7 @@ mod tests {
         assert_eq!(route.undo(&"usb"), None);
     }
 }
+
+#[cfg(all(test, windows))]
+#[path = "profiles_windows_live_tests.rs"]
+mod windows_live_tests;

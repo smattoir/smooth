@@ -66,6 +66,11 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 v.extend(group.jumps.iter().map(|j| i(glyph, &j.label, act(j))));
                 v.push(None);
             }
+            if let [w] = st.windows_on(id, ctx.monitor).as_slice() {
+                if let Some((glyph, label, act)) = crate::extras::shelf::shortcut(st, w) {
+                    v.push(i(glyph, &label, act));
+                }
+            }
             if open && !game {
                 v.push(i(g::ADD, tr("New window"), Act::NewWindow(id.clone())));
             } else if !open {
@@ -105,6 +110,9 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
         Menu::One(id, window) => {
             let mut v = items(st, ctx, &Menu::App(id.clone()));
             if st.windows_on(id, ctx.monitor).len() > 1 {
+                if let Some((glyph, label, act)) = st.wins.iter().find(|w| w.hwnd == *window).and_then(|w| crate::extras::shelf::shortcut(st, w)) {
+                    v.push(i(glyph, &label, act));
+                }
                 v.push(i(g::CLOSE, tr("Close window"), Act::CloseWindow(*window)));
             }
             v
@@ -168,6 +176,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
+        Menu::DesktopWidgets => crate::extras::widgets::menu(st).into_iter().map(|(gl, label, act)| i(gl, label, act)).collect(),
         Menu::Bar => {
             let mut v = vec![];
             if st.update.newer().is_some() {
@@ -177,6 +186,12 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 v.extend([i(g::WIFI[4], tr("Quick settings"), Act::Open(What::Quick(Quick::Main))), None]);
             }
             v.extend([i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))), i(g::ISLANDS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands))), None]);
+            if !st.extras.modes.private {
+                v.push(i(g::TEXT, crate::extras::plus::screen_label(), crate::extras::plus::screen()));
+                v.push(i(g::PHONE, crate::extras::transfer::receive(), crate::extras::transfer::open(None)));
+            }
+            v.push(i(g::ISLANDS, crate::extras::widgets::title(), Act::Open(What::Menu(Menu::DesktopWidgets))));
+            v.extend(crate::extras::shelf::bar(st).into_iter().map(|(gl, l, a)| i(gl, &l, a)));
             v.extend(crate::extras::bar_menu(st).into_iter().map(|(gl, l, a)| i(gl, l, a)));
             v.extend([
                 None,
@@ -343,23 +358,30 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
-        Menu::RetryFiles(files) => files.iter().filter_map(|file| {
-            let (glyph, _, act) = crate::extras::convert::entry(std::slice::from_ref(file))?;
-            let name = std::path::Path::new(file).file_name()?.to_string_lossy();
-            Some(i(glyph, &name, act))
-        }).collect(),
-        Menu::Modes | Menu::Privacy | Menu::Mode(_) | Menu::ModeApps(_) | Menu::ModeAudio(_) => {
-            crate::extras::modes::rows(st,m).into_iter().map(|(glyph,label,act)| i(glyph,&label,act)).collect()
+        Menu::RetryFiles(files) => files
+            .iter()
+            .filter_map(|file| {
+                let (glyph, _, act) = crate::extras::convert::entry(std::slice::from_ref(file))?;
+                let name = std::path::Path::new(file).file_name()?.to_string_lossy();
+                Some(i(glyph, &name, act))
+            })
+            .collect(),
+        Menu::Modes | Menu::Privacy | Menu::Mode(_) | Menu::ModeApps(_) | Menu::ModeAudio(_) | Menu::ModeVolume(..) => {
+            crate::extras::modes::rows(st, m).into_iter().map(|(glyph, label, act)| i(glyph, &label, act)).collect()
         }
-        Menu::Workspaces | Menu::Workspace(_) | Menu::WorkspaceConfirm(..) => {
-            crate::extras::workspace::rows(st,m).into_iter().map(|(glyph,label,act)| i(glyph,&label,act)).collect()
-        }
+        Menu::Shelf | Menu::ShelfPick => crate::extras::shelf::rows(st, m).into_iter().map(|(glyph, label, act)| i(glyph, &label, act)).collect(),
+        Menu::QuickAction(_) | Menu::QuickMode(_) | Menu::QuickLayout(_) => crate::extras::quick::rows(st, m).into_iter().map(|(glyph, label, act)| i(glyph, &label, act)).collect(),
+        Menu::SmartDock(_) => crate::overlay::dock::rows(st, m).into_iter().map(|(glyph, label, act)| i(glyph, &label, act)).collect(),
+        Menu::Workspaces | Menu::Workspace(_) | Menu::WorkspaceConfirm(..) => crate::extras::workspace::rows(st, m).into_iter().map(|(glyph, label, act)| i(glyph, &label, act)).collect(),
         Menu::SmartDrop(id) => {
             let Some(StashKind::Files(files)) = st.stash.get(*id).map(|item| &item.kind) else { return vec![] };
             let mut v = vec![i(QUESTION, &format!("Smart Drop · {}", files.len()), Act::None)];
             v.extend(crate::extras::convert::drop_actions(files).into_iter().map(|(glyph, label, act)| i(glyph, &label, act)));
             v.push(None);
             if !files.is_empty() {
+                if !st.extras.modes.private {
+                    v.push(i(g::PHONE, crate::extras::transfer::send(), crate::extras::transfer::open(Some(*id))));
+                }
                 v.push(i('\u{E72D}', &format!("{} ({})", crate::extras::convert::share_label(), files.len()), Act::StashShare(*id)));
             }
             v.push(i(g::COPY, tr("Copy"), Act::StashCopy(*id)));
@@ -376,6 +398,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 i(if x.pinned { g::UNPIN } else { g::PIN }, if x.pinned { tr("Unpin") } else { tr("Keep") }, Act::StashPin(*id)),
                 None,
             ];
+            v.extend(crate::extras::plus::rows(st, x).into_iter().map(|(gl, label, act)| i(gl, label, act)));
             match &x.kind {
                 StashKind::Files(f) => {
                     if let Some(f) = f.first() {
@@ -423,8 +446,27 @@ fn letters(ui: &mut Ui) {
 
 /// So much of a list without end is seen at once. The half row says that there is more.
 const SEEN: f32 = 10.5 * ROW;
-fn scrolls(m: &Menu) -> bool {
-    matches!(m, Menu::Fonts | Menu::Modes | Menu::Privacy | Menu::ModeApps(_) | Menu::ModeAudio(_) | Menu::Mode(_) | Menu::RetryFiles(_) | Menu::Workspace(_))
+fn scrolls(m: &Menu, ctx: Ctx, items: &[Option<Item>]) -> bool {
+    if *m == Menu::Bar {
+        return height(items, 20.0) > ctx.h - 90.0;
+    }
+    matches!(
+        m,
+        Menu::Shelf
+            | Menu::ShelfPick
+            | Menu::SmartDock(_)
+            | Menu::QuickAction(_)
+            | Menu::QuickLayout(_)
+            | Menu::Fonts
+            | Menu::Modes
+            | Menu::Privacy
+            | Menu::ModeApps(_)
+            | Menu::ModeAudio(_)
+            | Menu::ModeVolume(..)
+            | Menu::Mode(_)
+            | Menu::RetryFiles(_)
+            | Menu::Workspace(_)
+    )
 }
 /// The languages are read down one column after the other, so that all of them are seen at once.
 fn columns(m: &Menu) -> usize {
@@ -464,7 +506,12 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let cols = columns(m);
     let w = w.fold(if cols > 1 { 0.0 } else { 120.0 }, f32::max).min(if matches!(m, Menu::App(_)) { 400.0 } else { 320.0 });
     let first = &v[..v.len().div_ceil(cols)];
-    let h = if scrolls(m) { height(&v, ROW).min(SEEN) } else { height(first, row_height(ctx, first)) };
+    let h = if scrolls(m, ctx, &v) {
+        let limit = if *m == Menu::Bar { (ctx.h - 90.0).max(ROW) } else { SEEN.min((crate::layout::room(st, ctx) - 14.0).max(ROW)) };
+        height(&v, ROW).min(limit)
+    } else {
+        height(first, row_height(ctx, first))
+    };
     ((w.ceil() + 54.0) * cols as f32 + 14.0, h + 14.0)
 }
 
@@ -474,7 +521,7 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
     }
     let mut a = ui.p.area().inset(7.0, 7.0);
     let mut items = items(ui.st, ui.ctx, m);
-    if scrolls(m) {
+    if scrolls(m, ui.ctx, &items) {
         ui.out.body = Some((a, height(&items, ROW)));
         return;
     }
@@ -532,9 +579,60 @@ mod tests {
         assert!(menu.iter().flatten().any(|i| i.label == "ZIP (3)"));
         assert!(menu.iter().flatten().any(|i| matches!(i.act, Act::StashCopy(n) if n == id)));
         assert!(menu.iter().flatten().any(|i| matches!(i.act, Act::StashShare(n) if n == id)));
+        assert!(menu.iter().flatten().any(|i| matches!(i.act, Act::Extra(crate::extras::Do::Transfer(crate::extras::transfer::Step::Open(Some(n)))) if n == id)));
         let retry = items(&st, ctx, &Menu::RetryFiles(files.clone()));
         assert_eq!(retry.into_iter().flatten().map(|i| i.label).collect::<Vec<_>>(), files);
     }
+    #[test]
+    fn a_profile_menu_scrolls_to_the_last_command_above_the_bar() {
+        let mut st = crate::ui::tests::state();
+        st.cfg.bar.floating_panels = true;
+        let ctx = crate::ui::tests::screen(384.);
+        let menu = Menu::Mode(1);
+        let d = crate::ui::tests::Easel::new();
+        let room = crate::layout::room(&st, ctx);
+        let out = d.draw(&st, ctx, (360., room), |ui| {
+            assert!(size(&st, ui.p.shared(), ctx, &menu).1 <= room);
+            draw(ui, &menu);
+        });
+        let (r, h) = out.body.unwrap();
+        assert!(h > r.h);
+        let list = d.draw(&st, ctx, (r.w, h), |ui| body(ui, &menu));
+        assert!(list.spots.iter().any(|s| matches!(s.act, Act::Extra(crate::extras::Do::Mode(crate::extras::modes::Step::Preview(1)))) && s.r.bottom() <= h));
+    }
+
+    #[test]
+    fn bar_menu_scrolls_only_when_it_would_clip() {
+        let st = crate::ui::tests::state();
+        let short = crate::ui::tests::screen(380.0);
+        let tall = crate::ui::tests::screen(900.0);
+        let list = items(&st, short, &Menu::Bar);
+        assert!(scrolls(&Menu::Bar, short, &list));
+        assert!(!scrolls(&Menu::Bar, tall, &list));
+        let d = crate::ui::tests::Easel::new();
+        let out = d.draw(&st, short, (270.0, 304.0), |ui| draw(ui, &Menu::Bar));
+        let (r, h) = out.body.unwrap();
+        assert!(h > r.h);
+        let content = d.draw(&st, short, (r.w, h), |ui| body(ui, &Menu::Bar));
+        assert!(content.spots.iter().any(|s| matches!(s.act, Act::Open(What::Menu(Menu::DesktopWidgets)))));
+        assert!(content.spots.iter().any(|s| matches!(s.act, Act::Quit) && s.r.y + s.r.h <= h));
+    }
+
+    #[test]
+    fn quick_transfer_requires_a_visible_non_private_session() {
+        let mut st = crate::ui::tests::state();
+        let ctx = crate::ui::tests::screen(800.0);
+        st.stash.push(StashKind::Files(vec!["Rivage.txt".into()]), 1, None);
+        let id = st.stash.items[0].id;
+        let has_transfer = |st: &State, m| items(st, ctx, &m).iter().flatten().any(|i| matches!(i.act, Act::Extra(crate::extras::Do::Transfer(_))));
+        assert!(has_transfer(&st, Menu::Bar));
+        assert!(has_transfer(&st, Menu::SmartDrop(id)));
+        st.extras.modes.private = true;
+        assert!(!has_transfer(&st, Menu::Bar));
+        assert!(!has_transfer(&st, Menu::SmartDrop(id)));
+        assert!(super::super::sensitive(&What::Extra(crate::extras::Extra::Transfer)));
+    }
+
     #[test]
     fn the_typeface_in_use_comes_first_and_only_once() {
         let mut st = crate::ui::tests::state();

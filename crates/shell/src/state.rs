@@ -124,6 +124,14 @@ pub enum Menu {
     Mode(u8),
     ModeApps(u8),
     ModeAudio(u8),
+    ModeVolume(u8, String),
+    Shelf,
+    ShelfPick,
+    DesktopWidgets,
+    QuickAction(Option<String>),
+    QuickMode(Option<String>),
+    QuickLayout(Option<String>),
+    SmartDock(Option<String>),
     Workspaces,
     Workspace(u8),
     WorkspaceConfirm(u8, bool),
@@ -997,7 +1005,9 @@ impl State {
     }
     /// Whether things move, or are where they belong at once.
     pub fn moves(&self) -> bool {
-        if self.extras.modes.effects.calm { return false; }
+        if self.extras.modes.effects.calm {
+            return false;
+        }
         match self.cfg.look.animations {
             Animations::Windows => self.look.animations,
             Animations::On => true,
@@ -1006,7 +1016,9 @@ impl State {
     }
     /// Whether to go easy on the battery: calm, with the wallpaper as glass, and nothing that keeps moving.
     pub fn saving(&self) -> bool {
-        if self.extras.modes.effects.calm { return true; }
+        if self.extras.modes.effects.calm {
+            return true;
+        }
         match self.cfg.look.saving {
             Saving::Windows => self.saver != 0,
             Saving::Always => true,
@@ -1225,7 +1237,9 @@ impl State {
         self.choice().iter().find(|d| d.monitor == monitor).map_or("", |d| &d.key)
     }
     pub fn hide_on(&self, monitor: isize) -> Hide {
-        if self.extras.modes.effects.hide { return Hide::Always; }
+        if self.extras.modes.effects.hide {
+            return Hide::Always;
+        }
         self.cfg.bar.hide_on(self.key(monitor))
     }
     /// The islands of a screen, from left to right.
@@ -1286,10 +1300,12 @@ impl State {
     }
     /// The apps of one screen.
     pub fn apps_on(&self, monitor: isize) -> Vec<Task> {
-        if !self.own_only(monitor) {
-            return self.tasks.clone();
-        }
-        smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && self.belongs(w, monitor)))
+        let all = if !self.own_only(monitor) {
+            self.tasks.clone()
+        } else {
+            smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && self.belongs(w, monitor)))
+        };
+        crate::overlay::dock::arrange(self, all)
     }
     /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
     /// Whether somebody who points at this app gets to see its windows.
@@ -1354,7 +1370,9 @@ impl State {
     }
     /// What it shows when that moment is over.
     pub fn pill_below(&self, monitor: isize) -> Pill {
-        if self.extras.modes.private { return Pill::Idle; }
+        if self.extras.modes.private {
+            return Pill::Idle;
+        }
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && self.tells(monitor) && self.cfg.alerts.card == Corner::Off);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
@@ -1373,7 +1391,9 @@ impl State {
     }
     /// What it shows when nothing has just happened. That can last for hours.
     pub fn pill_rest(&self) -> Pill {
-        if self.extras.modes.private { return Pill::Idle; }
+        if self.extras.modes.private {
+            return Pill::Idle;
+        }
         if self.timer.is_some() {
             Pill::Timer
         } else if self.music().is_some_and(|t| t.playing || self.keys.is_some_and(|k| k.hold)) {

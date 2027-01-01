@@ -51,10 +51,14 @@ mod tests {
     use super::*;
     use std::path::Path;
 
+    fn find_call(code: &str, call: &str) -> Option<usize> {
+        code.match_indices(call).map(|(i, _)| i).find(|&i| !code[..i].chars().next_back().is_some_and(|c| c == '_' || c.is_alphanumeric()))
+    }
+
     /// Every text between `call` and the next quote.
     fn texts(code: &str, call: &str, into: &mut Vec<String>) {
         let mut rest = code;
-        while let Some(i) = rest.find(call) {
+        while let Some(i) = find_call(rest, call) {
             rest = &rest[i + call.len()..];
             let quoted = rest.trim_start();
             if let Some(q) = quoted.strip_prefix('"') {
@@ -88,7 +92,7 @@ mod tests {
             }
             // Both forms of a number.
             let mut rest = code;
-            while let Some(i) = rest.find("many(") {
+            while let Some(i) = find_call(rest, "many(") {
                 rest = &rest[i + 5..];
                 let mut open = 1;
                 let end = rest.find(|c| {
@@ -113,6 +117,19 @@ mod tests {
         for (en, fr) in french {
             assert_eq!(en.matches("{}").count(), fr.matches("{}").count(), "{en}");
         }
+    }
+
+    #[test]
+    fn finds_only_calls_at_identifier_boundaries() {
+        assert_eq!(find_call("xt(\"start\")", "xt("), Some(0));
+        let code = "text(\"no\"); context(\"no\"); next1(\"no\");xt1(\"one\", 1); _xt(\"no\");42xt(\"no\");mod::xt(\"two\"); xt(\"three\");";
+        let mut said = vec![];
+        texts(code, "xt(", &mut said);
+        texts(code, "xt1(", &mut said);
+        assert_eq!(said, ["two", "three", "one"]);
+        assert!(find_call("somemany(1, \"no\", \"no\")", "many(").is_none());
+        let many_code = "somemany(1, \"no\", \"no\");many(2, \"one\", \"many\")";
+        assert_eq!(find_call(many_code, "many("), many_code.find(";many(").map(|i| i + 1));
     }
 
     #[test]
